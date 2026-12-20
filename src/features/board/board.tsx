@@ -75,7 +75,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             </p>
           )}
         </div>
-        <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pb-6">
+        {/* Relative, so the columns' sr-only text is clipped here instead of widening the page. */}
+        <div className="relative flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pb-6">
           {data.columns.map((column) => (
             <BoardColumn
               key={column.id}
