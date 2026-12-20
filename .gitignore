@@ -13,3 +13,6 @@ dist/
 .env.*
 !.env.example
 supabase/.env
+
+# the Vercel CLI's link to the project (its .env.local is covered by .env.* above)
+.vercel
