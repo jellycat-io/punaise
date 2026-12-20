@@ -37,8 +37,9 @@ export function PrivacyNotice() {
       <section>
         <h2>How long</h2>
         <p>
-          Your account and what you wrote are kept until you delete your account. Logs are kept as long as the providers
-          below hold them: <Fact value={null} missing="log retention of each provider, per plan" />.
+          Your account and what you wrote are kept until you delete your account. Supabase keeps its request and sign-in
+          logs for one day and makes no backups on the plan Punaise uses; Vercel keeps the MCP server&apos;s logs for
+          one day.
         </p>
       </section>
       <section>
@@ -52,8 +53,9 @@ export function PrivacyNotice() {
           </li>
         </ul>
         <p>
-          Data is stored in <Fact value={null} missing="the region chosen for each provider" />. These companies are
-          based in the United States; transfers rely on <Fact value={null} missing="the transfer mechanism" />.
+          The database is in Paris (Supabase, on AWS eu-west-3) and the MCP server runs in Paris (Vercel, cdg1). Vercel
+          and GitHub are based in the United States and Supabase in Singapore. Transfers are protected by the standard
+          contractual clauses in each provider&apos;s data processing agreement.
         </p>
       </section>
       <section>

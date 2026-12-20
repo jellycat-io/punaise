@@ -1,6 +1,6 @@
 import { AppLink } from '@/app/link.tsx';
 import { Fact, LegalPage } from './legal-page.tsx';
-import { HOST, PUBLISHER } from './publisher.ts';
+import { HOSTS, PUBLISHER } from './publisher.ts';
 
 /** The mentions légales French law asks of a published site (LCEN, article 6). */
 export function LegalNotice() {
@@ -10,12 +10,7 @@ export function LegalNotice() {
       <section>
         <h2>Publisher</h2>
         <p>
-          <Fact value={p.name} missing="legal name" />, <Fact value={p.legalForm} missing="legal form and capital" />
-        </p>
-        <p>
-          SIRET <Fact value={p.siret} missing="SIRET" /> ·{' '}
-          <Fact value={p.registration} missing="RCS or RNE registration" /> · VAT{' '}
-          <Fact value={p.vatNumber} missing="VAT number" />
+          <Fact value={p.name} missing="legal name" />, <Fact value={p.status} missing="status" />
         </p>
         <p>
           <Fact value={p.address} missing="address" />
@@ -28,11 +23,12 @@ export function LegalNotice() {
         </p>
       </section>
       <section>
-        <h2>Host</h2>
-        <p>
-          <Fact value={HOST.name} missing="host's name" />, <Fact value={HOST.address} missing="host's address" />,{' '}
-          <Fact value={HOST.phone} missing="host's phone" />
-        </p>
+        <h2>Hosts</h2>
+        {HOSTS.map((host) => (
+          <p key={host.name}>
+            {host.name}, {host.role}: {host.address}. No phone number published; contact {host.contact}.
+          </p>
+        ))}
       </section>
       <section>
         <h2>Personal data</h2>
