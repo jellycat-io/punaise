@@ -150,6 +150,10 @@
   * {
     @apply border-border;
   }
+  /* Pages scroll the window; a reserved gutter keeps the header still when one does not. */
+  html {
+    scrollbar-gutter: stable;
+  }
   body {
     @apply bg-background font-sans text-foreground antialiased;
   }
@@ -172,6 +176,12 @@
   .wordmark {
     background: none;
   }
+}
+
+/* The footer's mark: the logo's shape as a mask, painted in the theme's colour by bg-*.
+   It sits beside the name and is decorative, so forced colours may drop it. */
+.punaise-mark {
+  mask: url('/assets/punaise-v3-mark.svg') center / contain no-repeat;
 }
 
 @media (prefers-reduced-motion: reduce) {

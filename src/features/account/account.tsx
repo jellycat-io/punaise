@@ -59,7 +59,7 @@ export function Account({ session }: { session: Session }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-xl space-y-8 overflow-y-auto px-4 py-10">
+    <div className="mx-auto w-full max-w-xl space-y-8 px-4 py-10">
       <div>
         <h1 className="text-lg font-semibold">Account</h1>
         <p className="text-sm text-muted-foreground">Signed in as {email}.</p>

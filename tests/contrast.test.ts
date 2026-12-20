@@ -84,6 +84,12 @@ for (const [theme, selector] of [
     ['sidebar primary text', c('sidebar-primary-foreground'), c('sidebar-primary'), 4.5],
     ['sidebar highlighted text', c('sidebar-accent-foreground'), c('sidebar-accent'), 4.5],
     ['sidebar focus ring', c('sidebar-ring'), c('sidebar'), 3],
+    // The site footer sits on the page: links and fine print in muted text, a hovered or current
+    // link in full text, the mark in primary, the publisher's blank as text on --muted.
+    ['footer link on background', c('muted-foreground'), c('background'), 4.5],
+    ['footer hovered or current link on background', c('foreground'), c('background'), 4.5],
+    ['footer mark on background', c('primary'), c('background'), 3],
+    ['footer blank to fill', c('foreground'), c('muted'), 4.5],
     // A hovered primary button is --primary at 90% over the page, a card or a column.
     ...(['background', 'card', 'column'] as const).map((s): [string, Rgb, Rgb, number] => [
       `hovered primary button text on ${s}`,

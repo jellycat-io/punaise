@@ -11,6 +11,8 @@ import { PrivacyNotice } from '@/features/legal/privacy-notice.tsx';
 import { ThemeControl } from '@/features/theme.tsx';
 import { WorkspaceList } from '@/features/workspaces/workspace-list.tsx';
 import { supabase } from '@/lib/supabase.ts';
+import { cn } from '@/lib/utils.ts';
+import { Footer } from './footer.tsx';
 import { AppLink } from './link.tsx';
 import { useRoute } from './navigation.ts';
 import type { Route } from './routes.ts';
@@ -54,11 +56,17 @@ export function App() {
   useEffect(() => {
     if (page === landingPage.current) return;
     landingPage.current = '';
-    main.current?.focus();
+    // Pages other than a board scroll the window, which would otherwise keep the last page's offset.
+    scrollTo(0, 0);
+    main.current?.focus({ preventScroll: true });
   }, [page]);
 
+  // A board fills the window and scrolls inside itself; every other page scrolls as a whole.
+  // While the session loads, a board route keeps the board shell, so it does not jump.
+  const board = route.name === 'board' && session !== null;
+
   return (
-    <div className="flex h-dvh flex-col">
+    <div className={board ? 'flex h-dvh flex-col' : 'flex min-h-dvh flex-col'}>
       <a
         href="#main"
         className="sr-only rounded-md border bg-background text-sm focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2"
@@ -91,7 +99,7 @@ export function App() {
           )}
         </div>
       </header>
-      <main id="main" ref={main} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
+      <main id="main" ref={main} tabIndex={-1} className={cn('flex flex-1 flex-col outline-none', board && 'min-h-0')}>
         {/* The notices are public: anyone may read them before signing in. */}
         {route.name === 'privacy' ? (
           <PrivacyNotice />
@@ -115,14 +123,7 @@ export function App() {
           <NotFound />
         )}
       </main>
-      <footer className="flex gap-4 border-t px-6 py-2 text-xs">
-        <NavLink to="/privacy" current={route.name === 'privacy'}>
-          Privacy
-        </NavLink>
-        <NavLink to="/legal" current={route.name === 'legal'}>
-          Legal notice
-        </NavLink>
-      </footer>
+      <Footer route={route} signedIn={Boolean(session)} slim={board} />
     </div>
   );
 }
