@@ -695,3 +695,32 @@ profile (migration `20261220050000_profile_from_linked_identity.sql`):
 - The trigger is on `auth.users`, as the other two are, rather than on `auth.identities`: a trigger
   there is known to work on the hosted project.
 - An idempotent backfill in the same migration fixes profiles linked before it.
+
+## 2026-12-20 · Toasts: what they say, where, and to whom
+
+The owner asked for toasts wherever an action succeeds or fails silently or with easy-to-miss text.
+They are shadcn's Sonner (`src/components/ui/sonner.tsx`), called only through
+`src/lib/notify.ts`:
+
+- **What gets one:** a workspace created; a card pinned, moved or its description saved; a comment
+  posted; a pull request link added or removed; a client revoked; the data export downloaded; the
+  account deleted; the magic link sent; and a failure the page shows nowhere else (the board's live
+  refresh, sign-out, a GitHub sign-in that Supabase refuses before leaving the page). The consent
+  page's Deny and its workspace list, which failed silently, now show their error inline instead. A failure
+  already shown inline (`role="alert"` next to its form) gets no toast.
+- **What screen readers hear:** each message once. Sonner's own region is set to `aria-live="off"`
+  and the Toaster's two regions speak instead, polite for news and assertive for errors. Base UI's
+  modal sheet keeps live regions exposed, so a toast is heard from inside the card sheet too. The
+  magic-link toast is silent: the form's own `role="status"` line, kept, says it.
+- **Time (2.2.1):** a success lasts 6 s, paused on hover, on Sonner's hotkey (Alt+T) and while
+  keyboard focus is in the stack, which also spreads the stack so the focused toast is seen; an
+  error stays until closed. Closing the toast that has focus moves it to the next toast or back
+  where it came from, never to the page; a pointer close leaves focus where it was.
+- **A failure that repeats** (the board's live refresh) is one toast, said aloud once, and it goes
+  when a refresh works or the board is left.
+- **Where:** top centre, over the header's empty middle; below 600 px, just under the header, above
+  the board's first card. At the bottom, a lasting error hid the footer's links and a long
+  column's "Add a card" at 375 px (2.4.11).
+- Copy is short and plain, with no exclamation marks. The CSP needs no new allowance: Sonner's
+  injected `<style>` falls under the existing `style-src 'unsafe-inline'`, checked against the
+  production build.
