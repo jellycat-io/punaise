@@ -50,7 +50,12 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
         clientName: data.client.name,
         redirectUri: data.redirect_uri,
       });
-      const ws = await listWorkspaces(supabase);
+      let ws: Workspace[];
+      try {
+        ws = await listWorkspaces(supabase);
+      } catch (failure) {
+        return setError((failure as Error).message);
+      }
       setWorkspaces(ws);
       if (ws.length === 1 && ws[0]) setChosen(new Set([ws[0].id]));
     })();
@@ -76,6 +81,15 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
     );
 
   const incomplete = chosen.size === 0 || actions.size === 0;
+
+  async function deny() {
+    if (!details) return;
+    setBusy(true);
+    const { error: e } = await supabase.auth.oauth.denyAuthorization(details.authorizationId);
+    if (!e) return;
+    setBusy(false);
+    setError(e.message);
+  }
 
   async function approve() {
     if (!details) return;
@@ -114,7 +128,9 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
 
       <fieldset className="space-y-2">
         <legend className="mb-2 text-xs font-semibold text-muted-foreground uppercase">Workspaces</legend>
-        {workspaces.length === 0 && <p className="text-sm text-muted-foreground">Create a workspace first.</p>}
+        {workspaces.length === 0 && !error && (
+          <p className="text-sm text-muted-foreground">Create a workspace first.</p>
+        )}
         {workspaces.map((w) => (
           <div key={w.id} className="flex items-center gap-2 text-sm">
             <Checkbox
@@ -159,11 +175,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
         </p>
       )}
       <div className="flex justify-end gap-2">
-        <Button
-          variant="ghost"
-          disabled={busy}
-          onClick={() => void supabase.auth.oauth.denyAuthorization(details.authorizationId)}
-        >
+        <Button variant="ghost" disabled={busy} onClick={() => void deny()}>
           Deny
         </Button>
         <Button
