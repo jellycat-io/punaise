@@ -144,3 +144,76 @@ The repository stays without a licence file, and the README says the code is pub
 piece and is not licensed for reuse (the owner's call). Why: it keeps selling Punaise open, and
 the line saves a reader from wondering. Rules out an open-source or source-available licence for
 now.
+
+## 2026-12-20 · The brand: logo kit v3
+
+The owner's logo kit v3 is the identity: the wordmark (`punaise-v3-light.svg`,
+`punaise-v3-dark.svg`), the "p" pin mark and the favicon tile, in `public/assets/`; `pin.svg` is
+gone. Brand colours: violet #623cd2, lavender #cbb9ff, ink #211833, cream #faf7f1. The header
+shows the wordmark as a CSS background on the home link, so only the current theme's file
+downloads and it follows the `.dark` class the theme control sets (`<picture>` would follow only
+the system setting); the link's name is its sr-only "Punaise", shown as text in forced-colours
+mode where backgrounds are dropped. Favicon: the SVG, a 32 px PNG fallback, and a 180 px
+`apple-touch-icon` rendered from the favicon with square corners and no transparency, because iOS
+rounds the corners itself and fills transparent ones with black. The bare mark
+(`punaise-v3-mark.svg`) is unused for now and kept as the kit's master for later icons.
+
+## 2026-12-20 · The brand theme
+
+`src/styles.css` is a complete shadcn/ui theme in shadcn's Tailwind 4 layout (`:root`, `.dark`,
+`@theme inline`): background, foreground, card, popover, primary, secondary, muted, accent,
+destructive with their foregrounds, border, input, ring, chart-1 to 5, radius and the sidebar
+tokens, plus Punaise's own `--column` and `--agent`. Values are hex rather than shadcn's oklch, so
+the brand colours stay exact and the contrast test reads them directly. It replaces the pin-red
+palette and supersedes the values in "Colours measured, tokens changed to pass".
+
+- Neutrals are the brand's cream and ink families, not zinc: light background is cream, text ink
+  (15.80:1); dark background #17121f, cards ink, text cream (17.19:1).
+- Light primary is violet with cream text (6.34:1; white would give 6.78, cream keeps the brand).
+  Dark primary is lavender with ink text (9.59:1): cream on lavender would fail.
+- Focus rings stay at full colour, 2 px: violet on cream 6.34:1, lavender on the dark background
+  10.43:1. Current shadcn parts ship `ring-ring/50`, which the audit measured below 3:1, so the
+  parts keep `ring-2 ring-ring`.
+- `--agent`, the colour of an MCP client's work, is teal (#0f766e light, #5eead4 dark), about 80°
+  of hue from the violet, so a client's activity never reads as the person's own. A test holds it
+  at least 60° away. Light teal on a column is the tightest text pair, 4.69:1.
+- Destructive is #b42318 with near-white text (6.47:1) in light, #fca5a5 with ink text (8.90:1) in
+  dark; the parts use `text-destructive-foreground`, not shadcn's `text-white` and
+  `dark:bg-destructive/60`, which would put white on pink.
+- Field borders (`--input`) are 3.45:1 on a light column and 3.72:1 on a dark card. Dark fields
+  are filled with `--input` at 30%, so the placeholder there is measured on the blend (5.29:1).
+- Chart colours reach 3:1 on a card in both themes; nothing draws a chart yet.
+
+`tests/contrast.test.ts` pins 40 pairs in light and 43 in dark (21 each before) (the dark theme adds the field
+blends), and the agent hue rule for both.
+
+## 2026-12-20 · shadcn parts from the CLI, with local adaptations
+
+The parts come from `shadcn` 4.24.1, a pinned dev dependency run from `node_modules/.bin` (it pulls
+about 200 packages into the lockfile; none ship to the browser). Current registry parts import
+`cn` from shadcn's new `cn` package (0.x); Punaise keeps its own `cn` in `src/lib/utils.ts` on
+clsx and tailwind-merge, so the import is rewritten when a part comes in. Each part also gets the
+full-colour 2 px ring and the destructive-foreground token above. Re-synced: button, badge, input,
+label, textarea, which matched the registry once those adaptations were applied. Added: select,
+checkbox, sheet. Removed: `native-select`.
+
+The card's Column field is a shadcn Select and the consent page's boxes are shadcn Checkboxes.
+Checked in the browser: the select is a labelled combobox that opens with Enter, moves with the
+arrows, selects with Enter, returns focus to itself and closes alone on Escape; the move is still
+announced, in both layouts. Each checkbox keeps its label (a click on it toggles) and its description; Space toggles
+and Enter does not. Not verified with VoiceOver or NVDA themselves: the probe is a pass with each.
+
+## 2026-12-20 · The card panel below md is a sheet
+
+From 768 px up the card panel stays a labelled region beside the board, 28 rem wide. Below, it is
+a full-width modal shadcn Sheet: focus goes to the card's title, Tab stays inside, Escape closes it
+unless the comment box holds a draft, the description saves first, and focus returns to the card's
+tile. The modal sheet hides the board from screen readers, so below md the panel repeats the
+board's move announcement and move failure itself. Crossing 768 px with the card open swaps the
+frame and remounts its content: the description is saved and focus goes to the title. Checked at
+360 and 375 px, and across the breakpoint.
+
+Radix's dialog and select inject `<style>` elements (the scroll lock, the select's hidden
+scrollbar), which the page policy (`style-src 'self'`) blocks; the same rules are in
+`src/styles.css`, so the policy stays strict. The browser still reports each blocked injection as
+a policy violation in the console. Rules out `'unsafe-inline'` for styles.
