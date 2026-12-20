@@ -72,7 +72,8 @@ secret and service-role keys are never set anywhere at runtime.
    preview needs the site URL and a protection bypass pointed at it for the test.
    Deploy from a committed tree: the build reads the commit from the CLI's git metadata
    (`VERCEL_GIT_COMMIT_SHA`), which ignores uncommitted changes, so the footer would name a commit
-   the deployment does not match.
+   the deployment does not match. To deploy a commit other than the checkout's, use a clone, not a
+   `git worktree`: the CLI reads no git metadata from a worktree, and the footer loses its sha.
 9. **Legal details**: `VITE_PUBLISHER_NAME`, `_STATUS`, `_ADDRESS`, `_EMAIL`, `_PHONE` and
    `VITE_PUBLICATION_DIRECTOR`, set in Vercel's **production** environment only, never in the
    repository. A production build fails naming any that is missing (`build/publisher.ts`).
