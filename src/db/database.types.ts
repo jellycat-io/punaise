@@ -55,6 +55,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"card_links": {
+                  Row: {
+                    "card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"id": string,"kind": Database["public"]['Enums']["link_kind"],"owner": string,"ref": string,"repo": string,"url": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["link_kind"],"owner": string,"ref": string,"repo": string,"url"?: never,"workspace_id": string
+                  }
+                  Update: {
+                    "card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["link_kind"],"owner"?: string,"ref"?: string,"repo"?: string,"url"?: never,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "card_links_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_links_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_links_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"cards": {
                   Row: {
                     "column_id": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"position": number,"title": string,"updated_at": string,"workspace_id": string
@@ -231,7 +263,28 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "add_comment":
+            "add_card_link":
+{ Args: { "card": string,"kind": Database["public"]['Enums']["link_kind"],"owner": string,"ref": string,"repo": string }; Returns: {
+              "card_id": string,
+"client_id": string | null,
+"client_name": string | null,
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"kind": Database["public"]['Enums']["link_kind"],
+"owner": string,
+"ref": string,
+"repo": string,
+"url": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "card_links"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"add_comment":
 { Args: { "body": string,"card": string,"data"?: Json,"kind"?: string }; Returns: {
               "author_id": string | null,
 "body": string,
@@ -261,7 +314,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "grant_action": "read"|"create"|"comment"|"move","member_role": "owner"|"member"
+            "grant_action": "read"|"create"|"comment"|"move","link_kind": "issue"|"pr"|"branch"|"commit"|"number","member_role": "owner"|"member"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -381,7 +434,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "grant_action": ["read", "create", "comment", "move"],"member_role": ["owner", "member"]
+            "grant_action": ["read", "create", "comment", "move"],"link_kind": ["issue", "pr", "branch", "commit", "number"],"member_role": ["owner", "member"]
           }
         }
 } as const

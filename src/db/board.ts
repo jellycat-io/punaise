@@ -2,6 +2,7 @@
 // with the caller's own token, so Postgres RLS decides what it may see and do.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from './database.types.ts';
+import { linkLabel, parseGithubLink, type GithubLink } from '../domain/github-link.ts';
 import { handoffBody, type Handoff } from '../domain/handoff.ts';
 
 export type Db = SupabaseClient<Database>;
@@ -12,34 +13,46 @@ export type Card = Tables['cards']['Row'];
 export type Profile = Pick<Tables['profiles']['Row'], 'id' | 'display_name' | 'avatar_url'>;
 export type Comment = Tables['comments']['Row'] & { author: Profile | null };
 export type Activity = Tables['activity']['Row'] & { actor: Profile | null };
+export type CardLink = Tables['card_links']['Row'] & { author: Profile | null };
+/** A card as the board draws it: with its links' kinds and refs, for the tile's badge. */
+export type BoardCard = Card & { links: Pick<CardLink, 'kind' | 'ref'>[] };
 export type CardDetail = Card & {
   column: Pick<Column, 'id' | 'name'> | null;
   comments: Comment[];
+  links: CardLink[];
   activity: Activity[];
 };
 
 /** Thrown for anything the database refused or could not find; the message is safe to show. */
 export class BoardError extends Error {}
 
-/** The database's not-blank checks, said in words a person reads instead of a constraint name. */
-const BLANK: Record<string, string> = {
+/** The database's checks, said in words a person reads instead of a constraint name. */
+const REFUSED: Record<string, string> = {
   comments_body_not_blank: 'a comment needs some text',
   cards_title_not_blank: 'a card needs a title',
   workspaces_name_not_blank: 'a workspace needs a name',
   columns_name_not_blank: 'a column needs a name',
+  card_links_owner_valid: 'not a GitHub account name',
+  card_links_repo_valid: 'not a GitHub repository name',
+  card_links_ref_valid: 'not a valid issue number, branch or commit',
+  card_links_unique: 'this link is already on the card',
 };
 
+function words(message: string): string {
+  if (message.includes('violates row-level security policy')) return 'not granted';
+  const known = Object.keys(REFUSED).find((name) => message.includes(`"${name}"`));
+  return known ? (REFUSED[known] ?? message) : message;
+}
+
 function must<T>(result: { data: T | null; error: { message: string } | null }, what: string): T {
-  if (result.error) {
-    const blank = Object.keys(BLANK).find((name) => result.error?.message.includes(`"${name}"`));
-    throw new BoardError(`${what}: ${blank ? BLANK[blank] : result.error.message}`);
-  }
+  if (result.error) throw new BoardError(`${what}: ${words(result.error.message)}`);
   if (result.data === null) throw new BoardError(`${what}: not found, or not granted`);
   return result.data;
 }
 
 const AUTHOR = 'author:profiles!comments_author_id_fkey(id, display_name, avatar_url)';
 const ACTOR = 'actor:profiles!activity_actor_id_fkey(id, display_name, avatar_url)';
+const LINK_AUTHOR = 'author:profiles!card_links_created_by_fkey(id, display_name, avatar_url)';
 
 export async function listWorkspaces(db: Db): Promise<Workspace[]> {
   return must(await db.from('workspaces').select('*').order('created_at'), 'list workspaces');
@@ -53,8 +66,16 @@ export async function listColumns(db: Db, workspaceId: string): Promise<Column[]
   return must(await db.from('columns').select('*').eq('workspace_id', workspaceId).order('position'), 'list columns');
 }
 
-export async function listCards(db: Db, workspaceId: string): Promise<Card[]> {
-  return must(await db.from('cards').select('*').eq('workspace_id', workspaceId).order('position'), 'list cards');
+export async function listCards(db: Db, workspaceId: string): Promise<BoardCard[]> {
+  return must(
+    await db
+      .from('cards')
+      .select('*, links:card_links(kind, ref)')
+      .eq('workspace_id', workspaceId)
+      .order('position')
+      .order('created_at', { referencedTable: 'card_links' }),
+    'list cards',
+  );
 }
 
 /** Title and description, case-insensitive; `%` and `_` in the query are literal. */
@@ -77,11 +98,15 @@ export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
     await db.from('comments').select(`*, ${AUTHOR}`).eq('card_id', cardId).order('created_at'),
     'read comments',
   );
+  const links = must(
+    await db.from('card_links').select(`*, ${LINK_AUTHOR}`).eq('card_id', cardId).order('created_at'),
+    'read links',
+  );
   const activity = must(
     await db.from('activity').select(`*, ${ACTOR}`).eq('card_id', cardId).order('created_at'),
     'read activity',
   );
-  return { ...card, comments, activity };
+  return { ...card, comments, links, activity };
 }
 
 export async function createCard(
@@ -119,13 +144,45 @@ export function addComment(db: Db, cardId: string, body: string): Promise<Commen
 /** The longest comment body the database accepts (`comments.body`). */
 export const COMMENT_MAX = 20000;
 
+const linkRpc = (db: Db, cardId: string, link: GithubLink) =>
+  db
+    .rpc('add_card_link', { card: cardId, kind: link.kind, owner: link.owner, repo: link.repo, ref: link.ref })
+    .select(`*, ${LINK_AUTHOR}`)
+    .maybeSingle();
+
+/**
+ * A handoff comment, then a card link for each of its links that reads as GitHub; the others
+ * stay text in the comment only. A link already on the card is left as it is.
+ */
 export async function addHandoff(db: Db, cardId: string, summary: string, handoff: Handoff): Promise<Comment> {
   const body = handoffBody(summary, handoff);
   // Counted in code points, as Postgres's length() does.
   const length = [...body].length;
   if (length > COMMENT_MAX)
     throw new BoardError(`handoff: ${length} characters once written out, over the ${COMMENT_MAX} limit`);
-  return comment(db, cardId, body, 'handoff', handoff);
+  const added = await comment(db, cardId, body, 'handoff', handoff);
+  for (const text of handoff.links) {
+    const parsed = parseGithubLink(text);
+    if (!parsed.ok) continue;
+    const { error } = await linkRpc(db, cardId, parsed.link);
+    // 23505: the link is already on the card.
+    if (error && error.code !== '23505')
+      throw new BoardError(`handoff saved, but not its link ${linkLabel(parsed.link)}: ${words(error.message)}`);
+  }
+  return added;
+}
+
+/** Pins a GitHub link to a card; the workspace, author and client come from the card and the token. */
+export async function addLink(db: Db, cardId: string, link: GithubLink): Promise<CardLink> {
+  return must(await linkRpc(db, cardId, link), 'add link');
+}
+
+/** Removes a link; an MCP client may remove only the links it added. */
+export async function removeLink(db: Db, linkId: string): Promise<CardLink> {
+  return must(
+    await db.from('card_links').delete().eq('id', linkId).select(`*, ${LINK_AUTHOR}`).maybeSingle(),
+    'remove link',
+  );
 }
 
 /** Moves a card to the end of a column: positions are epoch seconds, so now sorts last. */
