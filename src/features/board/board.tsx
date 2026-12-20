@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } fr
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { createCard, moveCard, restoreCard, type BoardCard, type Card, type Column } from '@/db/board.ts';
-import { navigate } from '@/app/navigation.ts';
+import { leaveCard, navigate, openCard } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
 import { notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
@@ -46,9 +46,10 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const missing = cardId && data?.missing === cardId;
   useEffect(() => {
     if (!missing) return;
-    navigate(`/w/${workspaceId}`, { replace: true });
-    notifyError('That card was deleted, or you can no longer see it.', { id: 'card-gone' });
-    requestAnimationFrame(() => document.getElementById(headingId)?.focus());
+    const board = `/w/${workspaceId}`;
+    // Not when the card is already leaving: the person deleted it here and was told so.
+    if (leaveCard(board, () => requestAnimationFrame(() => document.getElementById(headingId)?.focus())))
+      notifyError('That card was deleted, or you can no longer see it.', { id: 'card-gone' });
   }, [missing, workspaceId, headingId]);
 
   async function move(card: BoardCard, column: Column) {
@@ -147,7 +148,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
               column={column}
               cards={data.cards.filter((c) => c.column_id === column.id)}
               openCardId={cardId}
-              onOpen={(card) => navigate(`/w/${workspaceId}/c/${card.id}`)}
+              onOpen={(card) => openCard(`/w/${workspaceId}`, `/w/${workspaceId}/c/${card.id}`)}
               onDrop={(id) => {
                 const card = cardById(id);
                 if (card) void move(card, column);
@@ -156,7 +157,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
                 notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
                 await reload();
-                navigate(`/w/${workspaceId}/c/${card.id}`);
+                openCard(`/w/${workspaceId}`, `/w/${workspaceId}/c/${card.id}`);
               }}
             />
           ))}
@@ -183,10 +184,12 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             tileFocus.current = focusCard(shown, headingId);
           }}
           onArchived={archived}
-          onDeleted={() => {
-            navigate(`/w/${workspaceId}`, { replace: true });
-            requestAnimationFrame(() => document.getElementById(headingId)?.focus());
-          }}
+          // The deleted card's entry leaves the history, so Back does not land on a copy of the board.
+          onDeleted={() =>
+            leaveCard(`/w/${workspaceId}`, () =>
+              requestAnimationFrame(() => document.getElementById(headingId)?.focus()),
+            )
+          }
         />
       )}
     </div>
