@@ -163,6 +163,27 @@ export async function authorize(
   return ((await token.json()) as { access_token: string }).access_token;
 }
 
+/** Makes a user a plain member of a workspace: there is no invitation flow yet, so the admin key does it. */
+export async function join(workspaceId: string, userId: string): Promise<void> {
+  const { error } = await adminClient().from('memberships').insert({ workspace_id: workspaceId, user_id: userId });
+  if (error) throw error;
+}
+
+/** An MCP client of the user's, named Claude Code and granted every action on one workspace. */
+export async function grantedClient(user: { db: SupabaseClient }, workspaceId: string): Promise<SupabaseClient> {
+  const clientId = await registerClient('Claude Code');
+  const token = await authorize(clientId, user.db, async () => {
+    const { error } = await user.db.rpc('set_client_grants', {
+      client: clientId,
+      client_name: 'Claude Code',
+      workspaces: [workspaceId],
+      actions: ['read', 'comment', 'move', 'create'],
+    });
+    if (error) throw error;
+  });
+  return userClient(token);
+}
+
 export function claims(jwt: string): Record<string, unknown> {
   return JSON.parse(Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString()) as Record<string, unknown>;
 }

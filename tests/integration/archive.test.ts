@@ -2,30 +2,9 @@
 // each, what the board and the log show after. Skipped unless PUNAISE_DB=1.
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as board from '../../src/db/board.ts';
-import { adminClient, authorize, cleanUp, registerClient, testUser, userClient } from './oauth-fixture.ts';
+import { adminClient, cleanUp, grantedClient, join, testUser } from './oauth-fixture.ts';
 
 type User = Awaited<ReturnType<typeof testUser>>;
-
-/** Makes `user` a plain member of `workspaceId`: there is no invitation flow yet, so the admin key does it. */
-async function join(workspaceId: string, userId: string) {
-  const { error } = await adminClient().from('memberships').insert({ workspace_id: workspaceId, user_id: userId });
-  if (error) throw error;
-}
-
-/** An MCP client of `user`'s, granted every action on `workspaceId`. */
-async function client(user: User, workspaceId: string) {
-  const clientId = await registerClient('Claude Code');
-  const token = await authorize(clientId, user.db, async () => {
-    const { error } = await user.db.rpc('set_client_grants', {
-      client: clientId,
-      client_name: 'Claude Code',
-      workspaces: [workspaceId],
-      actions: ['read', 'comment', 'move', 'create'],
-    });
-    if (error) throw error;
-  });
-  return userClient(token);
-}
 
 /** The workspace's log, oldest first, as kinds and data. */
 async function log(user: User, workspaceId: string) {
@@ -92,7 +71,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('archive and delete', () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Agent work' });
-    const agent = await client(max, marrow.id);
+    const agent = await grantedClient(max, marrow.id);
 
     await expect(board.deleteCard(agent, card.id)).rejects.toThrow('delete card: not found, or not granted');
     const archived = await board.archiveCard(agent, card.id);
@@ -149,7 +128,6 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('archive and delete', () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     await board.createCard(max.db, { workspaceId: marrow.id, title: 'Goes with it' });
-    // Workspaces have no delete policy; an account deletion is the path that removes one.
     const { error } = await adminClient().from('workspaces').delete().eq('id', marrow.id);
     expect(error).toBeNull();
     const { count } = await adminClient()

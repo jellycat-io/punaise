@@ -5,7 +5,16 @@ import { SQL } from 'bun';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { deleteMyAccount, exportMyData } from '../../src/db/account.ts';
 import * as board from '../../src/db/board.ts';
-import { DB_URL, adminClient, authorize, cleanUp, registerClient, testUser, userClient } from './oauth-fixture.ts';
+import {
+  DB_URL,
+  adminClient,
+  authorize,
+  cleanUp,
+  join,
+  registerClient,
+  testUser,
+  userClient,
+} from './oauth-fixture.ts';
 
 type Export = {
   account: { email: string; identities: { provider: string }[]; sessions: unknown[] };
@@ -13,12 +22,6 @@ type Export = {
   comments: { body: string }[];
   cards_created: { title: string }[];
 };
-
-/** Makes `user` a member of `workspaceId`: there is no invitation flow yet, so the admin key does it. */
-async function join(workspaceId: string, userId: string) {
-  const { error } = await adminClient().from('memberships').insert({ workspace_id: workspaceId, user_id: userId });
-  if (error) throw error;
-}
 
 /** Auth's audit rows naming `userId`, as actor or as target; PostgREST does not serve `auth`. */
 async function auditRows(userId: string): Promise<number> {
