@@ -253,6 +253,9 @@ the rule's text.
 
 ## 2026-12-20 · The site footer, slim on boards
 
+_Superseded on 2026-12-21 by "One slim footer, toasts at the bottom right": one slim footer on
+every page._
+
 Every page but a board scrolls as a whole and ends with the full footer: the mark and a line on
 what Punaise is, then link groups (Product when signed in, Legal always, Project), then
 "© 2026" with the publisher's name from `src/features/legal/publisher.ts` (a visible blank while
@@ -720,7 +723,8 @@ They are shadcn's Sonner (`src/components/ui/sonner.tsx`), called only through
   where it came from, never to the page; a pointer close leaves focus where it was.
 - **A failure that repeats** (the board's live refresh) is one toast, said aloud once, and it goes
   when a refresh works or the board is left.
-- **Where:** top centre, over the header's empty middle; below 600 px, just under the header, above
+- **Where** (superseded on 2026-12-21: bottom right from md up, see "One slim footer, toasts at
+  the bottom right"): top centre, over the header's empty middle; below 600 px, just under the header, above
   the board's first card. At the bottom, a lasting error hid the footer's links and a long
   column's "Add a card" at 375 px (2.4.11).
 - Copy is short and plain, with no exclamation marks. The CSP needs no new allowance: Sonner's
@@ -816,6 +820,10 @@ now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 
   stay, with no library: dnd-kit's stable packages have not shipped since 2024, and Pragmatic drag
   and drop is native underneath, so its drag image would be translucent too. A drop between cards
   sets the card's place; the sheet's Column select and MCP `move_card` still put it last.
+  Verified by the owner with a real mouse drag in Chrome, Firefox and Safari on 2026-12-21: the
+  blank drag image hides the browser's own, hiding the source tile keeps the drag going, and drop
+  and Escape land as the slot showed. Touch drag is not verified; at 375 px the sheet's Column
+  select and Move buttons cover every move.
 - **Reordering without dragging** (the owner's ruling, for WCAG 2.1.1 and 2.5.7): on a focused
   tile, Alt+Up and Alt+Down move the card a place within its column, Alt+Left and Alt+Right move it
   to the end of the column beside. The sheet has Move up and Move down buttons, disabled at the
@@ -848,3 +856,32 @@ now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 
   a move that would push a position past the bound is refused, which epoch seconds never near.
   `tests/integration/card-order.test.ts` checks each of these, and a client granted read only that
   names two tied neighbours is refused the renumber.
+
+## 2026-12-21 · One slim footer, toasts at the bottom right
+
+The owner's calls: "The out close on the toast is weird and they should be on the bottom right",
+and one slim footer everywhere instead of the full one on pages and the slim one on boards.
+
+- **One footer, every page**, signed in or out: Privacy notice, Legal notice, Source on GitHub,
+  then "© 2026" with the publisher and the version with its sha, in one 33 px row that wraps on a
+  narrow screen (no horizontal scroll at 320 px). The full footer's brand block, Product and
+  Project groups are gone: the sidebar is the navigation, and the security policy and MCP setup
+  are reached from the repository. The footer stays the `contentinfo` landmark with one `<nav>`,
+  "Legal and source"; every link stays 24 px tall. The mark's contrast pair goes with it.
+- **Toasts at the bottom right from md (768 px) up**, above the footer: the footer publishes its
+  height as `--footer-height` and the stack sits 12 px over it, so a toast never covers its links.
+  Below md they stay at the top centre, under the header, as before.
+- **A lasting error never covers a control.** While an error waits at the bottom, the toaster
+  measures how far the stack reaches up, every frame while it slides and again on resize or any
+  change to the stack, skipping toasts sonner hides. The board pads its bottom by
+  `--toast-clearance` (the reach above the footer), so the columns and a full column's "Add a
+  card" end above it; other pages pad `main` by it and `scroll-padding-bottom` keeps a control
+  scrolled into view above it; the card and archived sheets, which cover the footer, pad their
+  scroll by `--toast-reach` (from the window's bottom), so Archive and Delete stay clear. Checked at
+  1280 and 1024 px. A success leaves the layout alone: it is gone in six seconds.
+- **The close button** is the app's own, not sonner's corner badge: passed as the toast's action,
+  with an Undo passed as its cancel, so the toast reads and tabs Undo, then Close, in the order
+  they are seen. A 24 px icon button named "Close the notification", muted text (3:1 as a graphic
+  on the popover, pinned), the accent on hover. The live regions and the timing rules are
+  unchanged.
+
