@@ -46,21 +46,21 @@ session. See `docs/decisions.md`.
 
 ## 3. Linking a GitHub resource: a pointer on a card
 
-An issue, pull request, branch or commit attached to a card is a row of `card_links`: the owner,
-repository, kind and ref parsed from the pasted URL (`src/domain/github-link.ts`), with the URL
-rebuilt from them. It needs no GitHub permission and is unrelated to having signed in with GitHub:
+A pull request attached to a card is a row of `card_links`: the owner, repository, kind and number
+parsed from the pasted URL (`src/domain/github-link.ts`), with the URL rebuilt from them. Only pull
+requests for now; issues, branches and commits are refused. It needs no GitHub permission and is unrelated to having signed in with GitHub:
 a magic-link user can link a PR, and signing in with GitHub grants nothing on its repositories.
 Punaise calls no GitHub API and stores no GitHub token; it never learns whether the repository is
 private or the link still resolves.
 
 - In the web app, a member adds a link from the card panel and removes any link.
-- An MCP client adds links with `link_card`, or by putting GitHub URLs in a handoff's `links`, and
+- An MCP client adds links with `link_card`, or by putting pull request URLs in a handoff's `links`, and
   removes them with `unlink_card`. Both need the client's `comment` grant on that workspace, and a
   client removes only the links it added itself, for the same person. The author and client are stamped from the token
   and each add and remove leaves an activity row, as for a comment.
-- Postgres checks the parts (GitHub's account and repository name rules, a number, a sha or a git
-  branch name), so a direct write cannot store a link to another host.
+- Postgres checks the parts (GitHub's account and repository name rules, the kind, a number), so a
+  direct write cannot store a link to another host.
 
 A read-only GitHub App may later show each link's status, on the same rows: it would read GitHub
-and write only a status cache of its own, never these rows (`docs/decisions.md`, "GitHub links on
-cards"). How it is installed and what it is granted is decided when it is built.
+and write only a status cache of its own, never these rows (`docs/decisions.md`, "Pull request links
+on cards"). How it is installed and what it is granted is decided when it is built.
