@@ -1,8 +1,10 @@
 // Drives Supabase's OAuth 2.1 server headlessly, as an MCP client would with a browser:
 // register (DCR), authorize, approve as the signed-in user, exchange the code (PKCE).
+import { SQL } from 'bun';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
 export const SUPABASE_URL = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
+export const DB_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
 export const PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH';
 const REDIRECT = 'http://127.0.0.1:9/callback';
 
@@ -36,6 +38,41 @@ export const adminClient = (): SupabaseClient =>
   createClient(SUPABASE_URL, secretKey(), { auth: { persistSession: false } });
 
 /**
+ * What the tests created in the shared local database, removed by `cleanUp` after each test.
+ * Shared by every file in the run: create users and clients inside a test, never in `beforeAll`
+ * or a concurrent test, or another test's cleanup deletes them.
+ */
+const createdIds = { users: new Set<string>(), clients: new Set<string>() };
+
+/**
+ * Removes every user and OAuth client created since the last cleanup, with the workspaces those
+ * users belong to and Auth's audit rows naming them, in one transaction. The local database is
+ * also the developer's, so a test leaves nothing behind. SQL rather than the admin API: the API
+ * only soft-deletes an OAuth client, and workspaces do not cascade from their members.
+ */
+export async function cleanUp(): Promise<void> {
+  const users = [...createdIds.users];
+  const clients = [...createdIds.clients];
+  if (users.length === 0 && clients.length === 0) return;
+  const db = new SQL(DB_URL);
+  try {
+    await db.begin(async (tx) => {
+      await tx`delete from public.workspaces w where exists (
+        select 1 from public.memberships m where m.workspace_id = w.id and m.user_id = any(${users}::uuid[]))`;
+      await tx`delete from auth.audit_log_entries a where a.payload ->> 'actor_id' = any(${users}::text[])
+        or a.payload -> 'traits' ->> 'user_id' = any(${users}::text[])`;
+      await tx`delete from auth.users u where u.id = any(${users}::uuid[])`;
+      await tx`delete from auth.oauth_clients c where c.id = any(${clients}::uuid[])`;
+    });
+  } finally {
+    await db.close();
+  }
+  // Only once committed: after a failed cleanup the next test's cleanup tries these ids again.
+  for (const id of users) createdIds.users.delete(id);
+  for (const id of clients) createdIds.clients.delete(id);
+}
+
+/**
  * A fresh confirmed user and its web session's client, signed in by magic link (the app's
  * password sign-in is refused by the auth hook).
  */
@@ -46,6 +83,7 @@ export async function testUser(
   const email = `${name}-${crypto.randomUUID().slice(0, 8)}@test.local`;
   const created = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { user_name: name } });
   if (created.error) throw created.error;
+  createdIds.users.add(created.data.user.id);
   const link = await admin.auth.admin.generateLink({ type: 'magiclink', email });
   if (link.error) throw link.error;
   const db = userClient();
@@ -68,7 +106,9 @@ export async function registerClient(name: string): Promise<string> {
     }),
   });
   if (!res.ok) throw new Error(`register ${res.status}: ${await res.text()}`);
-  return ((await res.json()) as { client_id: string }).client_id;
+  const clientId = ((await res.json()) as { client_id: string }).client_id;
+  createdIds.clients.add(clientId);
+  return clientId;
 }
 
 /**

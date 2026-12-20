@@ -2,10 +2,10 @@
 // what goes, what stays in a workspace shared with others, and that an MCP client can do
 // neither. Skipped unless PUNAISE_DB=1.
 import { SQL } from 'bun';
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
 import { deleteMyAccount, exportMyData } from '../../src/db/account.ts';
 import * as board from '../../src/db/board.ts';
-import { adminClient, authorize, registerClient, testUser, userClient } from './oauth-fixture.ts';
+import { DB_URL, adminClient, authorize, cleanUp, registerClient, testUser, userClient } from './oauth-fixture.ts';
 
 type Export = {
   account: { email: string; identities: { provider: string }[]; sessions: unknown[] };
@@ -22,7 +22,7 @@ async function join(workspaceId: string, userId: string) {
 
 /** Auth's audit rows naming `userId`, as actor or as target; PostgREST does not serve `auth`. */
 async function auditRows(userId: string): Promise<number> {
-  const db = new SQL(process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres');
+  const db = new SQL(DB_URL);
   try {
     const [row] = await db`select count(*)::int as n from auth.audit_log_entries
       where payload ->> 'actor_id' = ${userId} or payload -> 'traits' ->> 'user_id' = ${userId}`;
@@ -50,6 +50,8 @@ async function clientToken(user: Awaited<ReturnType<typeof testUser>>, workspace
 }
 
 describe.skipIf(process.env.PUNAISE_DB !== '1')('account', () => {
+  afterEach(cleanUp);
+
   test('the export holds your account and what you wrote, and nothing written by others', async () => {
     const max = await testUser('max');
     const other = await testUser('other');

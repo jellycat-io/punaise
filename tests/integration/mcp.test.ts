@@ -1,13 +1,21 @@
 // The handoff slice end to end against local Supabase (`bun run test:db`): a web user pins
 // a card, an OAuth client granted on that workspace reads it and hands off through MCP, and
 // the grant limits every step. Skipped unless PUNAISE_DB=1.
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import * as board from '../../src/db/board.ts';
 import { cardLink } from '../../src/domain/card-ref.ts';
 import { createMcpHandler } from '../../server/mcp.ts';
-import { PUBLISHABLE_KEY, SUPABASE_URL, authorize, registerClient, testUser, userClient } from './oauth-fixture.ts';
+import {
+  PUBLISHABLE_KEY,
+  SUPABASE_URL,
+  authorize,
+  cleanUp,
+  registerClient,
+  testUser,
+  userClient,
+} from './oauth-fixture.ts';
 
 const APP = 'http://app.test';
 type Tool = { isError?: boolean; content: { type: string; text: string }[] };
@@ -52,6 +60,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     base = `http://127.0.0.1:${server.port}`;
   });
   afterAll(() => server.stop(true));
+  afterEach(cleanUp);
 
   async function connect(token: string): Promise<Client> {
     const client = new Client({ name: 'test', version: '0' });
