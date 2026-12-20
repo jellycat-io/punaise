@@ -25,6 +25,16 @@ export function handoffBody(summary: string, handoff: Handoff): string {
     .trim();
 }
 
+/**
+ * The summary a handoff body leads with, blank lines included: the body less the sections
+ * `handoffBody` writes from `handoff`. A body written in another layout keeps only its first
+ * paragraph.
+ */
+export function handoffSummary(body: string, handoff: Handoff): string {
+  const sections = handoffBody('', handoff);
+  return body.endsWith(sections) ? body.slice(0, -sections.length).trim() : (body.split('\n\n')[0] ?? '');
+}
+
 const strings = (v: unknown): boolean => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 export function isHandoff(data: unknown): data is Handoff {

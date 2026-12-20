@@ -24,7 +24,7 @@ import {
   type Column,
   type Comment,
 } from '@/db/board.ts';
-import { isHandoff } from '@/domain/handoff.ts';
+import { handoffSummary, isHandoff } from '@/domain/handoff.ts';
 import { supabase } from '@/lib/supabase.ts';
 
 const when = (iso: string) =>
@@ -305,6 +305,7 @@ export function CardPanel(props: {
 
 function CommentItem({ comment }: { comment: Comment }) {
   const handoff = comment.kind === 'handoff' && isHandoff(comment.data) ? comment.data : null;
+  const summary = handoff ? handoffSummary(comment.body, handoff) : '';
   return (
     <li className="space-y-1.5 rounded-lg border p-3 text-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -316,7 +317,7 @@ function CommentItem({ comment }: { comment: Comment }) {
       {handoff ? (
         <div className="space-y-2">
           <Badge>Handoff</Badge>
-          <p className="whitespace-pre-wrap">{comment.body.split('\n\n')[0]}</p>
+          {summary && <p className="whitespace-pre-wrap">{summary}</p>}
           {(
             [
               ['Changed', handoff.changed],
