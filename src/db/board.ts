@@ -1,0 +1,127 @@
+// The board's reads and writes, shared by the web app and the MCP server. Each call runs
+// with the caller's own token, so Postgres RLS decides what it may see and do.
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { Database, Json } from './database.types.ts';
+import { handoffBody, type Handoff } from '../domain/handoff.ts';
+
+export type Db = SupabaseClient<Database>;
+type Tables = Database['public']['Tables'];
+export type Workspace = Tables['workspaces']['Row'];
+export type Column = Tables['columns']['Row'];
+export type Card = Tables['cards']['Row'];
+export type Profile = Pick<Tables['profiles']['Row'], 'id' | 'display_name' | 'avatar_url'>;
+export type Comment = Tables['comments']['Row'] & { author: Profile | null };
+export type Activity = Tables['activity']['Row'] & { actor: Profile | null };
+export type CardDetail = Card & {
+  column: Pick<Column, 'id' | 'name'> | null;
+  comments: Comment[];
+  activity: Activity[];
+};
+
+/** Thrown for anything the database refused or could not find; the message is safe to show. */
+export class BoardError extends Error {}
+
+function must<T>(result: { data: T | null; error: { message: string } | null }, what: string): T {
+  if (result.error) throw new BoardError(`${what}: ${result.error.message}`);
+  if (result.data === null) throw new BoardError(`${what}: not found, or not granted`);
+  return result.data;
+}
+
+const AUTHOR = 'author:profiles!comments_author_id_fkey(id, display_name, avatar_url)';
+const ACTOR = 'actor:profiles!activity_actor_id_fkey(id, display_name, avatar_url)';
+
+export async function listWorkspaces(db: Db): Promise<Workspace[]> {
+  return must(await db.from('workspaces').select('*').order('created_at'), 'list workspaces');
+}
+
+export async function createWorkspace(db: Db, name: string): Promise<Workspace> {
+  return must(await db.from('workspaces').insert({ name }).select().single(), 'create workspace');
+}
+
+export async function listColumns(db: Db, workspaceId: string): Promise<Column[]> {
+  return must(await db.from('columns').select('*').eq('workspace_id', workspaceId).order('position'), 'list columns');
+}
+
+export async function listCards(db: Db, workspaceId: string): Promise<Card[]> {
+  return must(await db.from('cards').select('*').eq('workspace_id', workspaceId).order('position'), 'list cards');
+}
+
+/** Title and description, case-insensitive; `%` and `_` in the query are literal. */
+export async function searchCards(db: Db, query: string, workspaceId?: string): Promise<Card[]> {
+  const term = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  let q = db
+    .from('cards')
+    .select('*')
+    .or(`title.ilike.${JSON.stringify(term)},description.ilike.${JSON.stringify(term)}`);
+  if (workspaceId) q = q.eq('workspace_id', workspaceId);
+  return must(await q.order('updated_at', { ascending: false }).limit(50), 'search cards');
+}
+
+export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
+  const card: Card & { column: CardDetail['column'] } = must(
+    await db.from('cards').select('*, column:columns(id, name)').eq('id', cardId).maybeSingle(),
+    'read card',
+  );
+  const comments = must(
+    await db.from('comments').select(`*, ${AUTHOR}`).eq('card_id', cardId).order('created_at'),
+    'read comments',
+  );
+  const activity = must(
+    await db.from('activity').select(`*, ${ACTOR}`).eq('card_id', cardId).order('created_at'),
+    'read activity',
+  );
+  return { ...card, comments, activity };
+}
+
+export async function createCard(
+  db: Db,
+  card: { workspaceId: string; title: string; description?: string; columnId?: string },
+): Promise<Card> {
+  const columnId = card.columnId ?? (await listColumns(db, card.workspaceId))[0]?.id;
+  if (!columnId) throw new BoardError('create card: this workspace has no column, or is not granted');
+  return must(
+    await db
+      .from('cards')
+      .insert({
+        workspace_id: card.workspaceId,
+        column_id: columnId,
+        title: card.title,
+        description: card.description ?? '',
+      })
+      .select()
+      .single(),
+    'create card',
+  );
+}
+
+async function comment(db: Db, cardId: string, body: string, kind: 'note' | 'handoff', data: Json): Promise<Comment> {
+  return must(
+    await db.rpc('add_comment', { card: cardId, body, kind, data }).select(`*, ${AUTHOR}`).maybeSingle(),
+    kind === 'handoff' ? 'handoff' : 'comment',
+  );
+}
+
+export function addComment(db: Db, cardId: string, body: string): Promise<Comment> {
+  return comment(db, cardId, body, 'note', {});
+}
+
+export function addHandoff(db: Db, cardId: string, summary: string, handoff: Handoff): Promise<Comment> {
+  return comment(db, cardId, handoffBody(summary, handoff), 'handoff', handoff);
+}
+
+export async function moveCard(db: Db, cardId: string, columnId: string, position?: number): Promise<Card> {
+  return must(
+    await db
+      .from('cards')
+      .update({ column_id: columnId, position: position ?? Date.now() / 1000 })
+      .eq('id', cardId)
+      .select()
+      .maybeSingle(),
+    'move card',
+  );
+}
+
+/** Title and description: the web's own edit; the database refuses it to an MCP client. */
+export async function editCard(db: Db, cardId: string, edit: { title?: string; description?: string }): Promise<Card> {
+  return must(await db.from('cards').update(edit).eq('id', cardId).select().maybeSingle(), 'edit card');
+}

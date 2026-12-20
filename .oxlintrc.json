@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "react", "unicorn", "oxc", "import"],
+  "categories": { "correctness": "error", "suspicious": "warn" },
+  "rules": {
+    "react/rules-of-hooks": "error",
+    "react/exhaustive-deps": "error",
+    "react/only-export-components": ["error", { "allowConstantExport": true }],
+    "react/react-in-jsx-scope": "off",
+    "import/no-unassigned-import": "off"
+  },
+  "overrides": [{ "files": ["src/components/ui/**"], "rules": { "react/only-export-components": "off" } }],
+  // harness/ is a vendored copy, edited in the harness repository; the types are generated.
+  "ignorePatterns": ["harness/**", "dist/**", "src/db/database.types.ts"]
+}

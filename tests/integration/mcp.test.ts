@@ -1,0 +1,232 @@
+// The handoff slice end to end against local Supabase (`bun run test:db`): a web user pins
+// a card, an OAuth client granted on that workspace reads it and hands off through MCP, and
+// the grant limits every step. Skipped unless PUNAISE_DB=1.
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import * as board from '../../src/db/board.ts';
+import { cardLink } from '../../src/domain/card-ref.ts';
+import { createMcpHandler } from '../../server/mcp.ts';
+import { PUBLISHABLE_KEY, SUPABASE_URL, authorize, registerClient, testUser, userClient } from './oauth-fixture.ts';
+
+const APP = 'http://app.test';
+type Tool = { isError?: boolean; content: { type: string; text: string }[] };
+
+const call = async (c: Client, name: string, args: Record<string, unknown> = {}) =>
+  (await c.callTool({ name, arguments: args })) as Tool;
+const json = (r: Tool) => JSON.parse(r.content[0]?.text ?? 'null') as unknown;
+
+async function grantedClient(
+  user: Awaited<ReturnType<typeof testUser>>,
+  name: string,
+  workspaceId: string,
+  actions: ('read' | 'create' | 'comment' | 'move')[],
+) {
+  const clientId = await registerClient(name);
+  // What the consent page does: record the grant, then approve.
+  const token = await authorize(clientId, user.db, async () => {
+    const { error } = await user.db.rpc('set_client_grants', {
+      client: clientId,
+      client_name: name,
+      workspaces: [workspaceId],
+      actions,
+    });
+    if (error) throw error;
+  });
+  return { clientId, token };
+}
+
+describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
+  let server: ReturnType<typeof Bun.serve>;
+  let base: string;
+  const logs: string[] = [];
+
+  beforeAll(() => {
+    const handle = createMcpHandler({
+      supabaseUrl: SUPABASE_URL,
+      supabaseKey: PUBLISHABLE_KEY,
+      appUrl: APP,
+      log: (l) => logs.push(l),
+    });
+    server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: handle });
+    base = `http://127.0.0.1:${server.port}`;
+  });
+  afterAll(() => server.stop(true));
+
+  async function connect(token: string): Promise<Client> {
+    const client = new Client({ name: 'test', version: '0' });
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL(`${base}/mcp`), {
+        requestInit: { headers: { Authorization: `Bearer ${token}` } },
+      }),
+    );
+    return client;
+  }
+  test('a granted client reads the card by its link and hands off; the board shows who and through what', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Fix the save migration' });
+    const claude = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'move']);
+    const mcp = await connect(claude.token);
+
+    const listed = json(await call(mcp, 'list_workspaces')) as { name: string }[];
+    expect(listed.map((w) => w.name)).toEqual(['Marrow']);
+
+    const read = json(await call(mcp, 'read_card', { card: cardLink(APP, marrow.id, card.id) })) as { title: string };
+    expect(read.title).toBe('Fix the save migration');
+
+    const handoff = await call(mcp, 'comment_on_card', {
+      card: card.id,
+      body: 'Migration runs; one test left.',
+      handoff: {
+        changed: ['save v3 reader'],
+        decided: ['keep v2 files readable'],
+        links: ['https://github.com/salty-max/marrow/pull/12'],
+        next: 'Fix the failing roundtrip test',
+      },
+    });
+    expect(handoff.isError).toBeFalsy();
+    expect(json(await call(mcp, 'move_card', { card: card.id, column: 'Review' }))).toMatchObject({ id: card.id });
+
+    // What the web board reads, with the web session.
+    const seen = await board.readCard(max.db, card.id);
+    expect(seen.column?.name).toBe('Review');
+    expect(seen.comments).toHaveLength(1);
+    expect(seen.comments[0]).toMatchObject({ kind: 'handoff', client_name: 'Claude Code', client_id: claude.clientId });
+    expect(seen.comments[0]?.author?.display_name).toBe('max');
+    expect(seen.comments[0]?.body).toContain('**Next step**\nFix the failing roundtrip test');
+    expect(seen.activity.map((a) => [a.kind, a.client_name])).toEqual([
+      ['card.created', null],
+      ['comment.added', 'Claude Code'],
+      ['card.moved', 'Claude Code'],
+    ]);
+    expect(logs.some((l) => l.startsWith('tool comment_on_card ok'))).toBe(true);
+  });
+
+  test('a client sees nothing of a workspace it was not granted, and only does what it was granted', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const secret = await board.createWorkspace(max.db, 'Secret');
+    const hidden = await board.createCard(max.db, { workspaceId: secret.id, title: 'Hidden' });
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Visible' });
+    const codex = await grantedClient(max, 'Codex', marrow.id, ['read']);
+    const mcp = await connect(codex.token);
+
+    expect((json(await call(mcp, 'list_workspaces')) as { name: string }[]).map((w) => w.name)).toEqual(['Marrow']);
+    expect((await call(mcp, 'read_card', { card: hidden.id })).isError).toBe(true);
+    expect(json(await call(mcp, 'search_cards', { query: 'Hidden' }))).toEqual([]);
+    expect((await call(mcp, 'list_cards', { workspace_id: secret.id })).content[0]?.text).toBe('[]');
+    expect((await call(mcp, 'comment_on_card', { card: card.id, body: 'hi' })).isError).toBe(true);
+    expect((await call(mcp, 'move_card', { card: card.id, column: 'Done' })).isError).toBe(true);
+    expect((await call(mcp, 'create_card', { workspace_id: marrow.id, title: 'x' })).isError).toBe(true);
+
+    // Another user's client, granted on its own workspace, still sees none of max's.
+    const other = await testUser('other');
+    const theirs = await board.createWorkspace(other.db, 'Theirs');
+    const otherClient = await grantedClient(other, 'Claude Code', theirs.id, ['read', 'comment']);
+    const otherMcp = await connect(otherClient.token);
+    expect((await call(otherMcp, 'read_card', { card: card.id })).isError).toBe(true);
+  });
+
+  test('a client can neither grant itself access nor edit a card', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const secret = await board.createWorkspace(max.db, 'Secret');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Title' });
+    const client = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'move', 'create']);
+    const asClient = userClient(client.token);
+
+    const widened = await asClient
+      .from('mcp_grants')
+      .insert({ client_id: client.clientId, client_name: 'x', workspace_id: secret.id, actions: ['read'] });
+    expect(widened.error).not.toBeNull();
+    const edit = await asClient.from('cards').update({ title: 'Changed' }).eq('id', card.id);
+    expect(edit.error?.message).toContain('not edit it');
+  });
+
+  test('revoking the grant cuts the client off at its next call', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Revocable' });
+    const client = await grantedClient(max, 'Codex', marrow.id, ['read']);
+    const mcp = await connect(client.token);
+    expect((await call(mcp, 'read_card', { card: card.id })).isError).toBeFalsy();
+
+    await max.db.from('mcp_grants').delete().eq('client_id', client.clientId);
+    expect((await call(mcp, 'read_card', { card: card.id })).isError).toBe(true);
+  });
+
+  test('without an OAuth client token the server answers 401 and points at its metadata', async () => {
+    const max = await testUser('max');
+    for (const auth of [undefined, `Bearer ${max.token}`]) {
+      const res = await fetch(`${base}/mcp`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          accept: 'application/json, text/event-stream',
+          ...(auth ? { authorization: auth } : {}),
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+      });
+      expect(res.status).toBe(401);
+      expect(res.headers.get('www-authenticate')).toContain('/.well-known/oauth-protected-resource/mcp');
+    }
+    const meta = (await (await fetch(`${base}/.well-known/oauth-protected-resource/mcp`)).json()) as {
+      authorization_servers: string[];
+    };
+    expect(meta.authorization_servers).toEqual([`${SUPABASE_URL}/auth/v1`]);
+  });
+  test('a client cannot set a password and turn it into a web session', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const client = await grantedClient(max, 'Claude Code', marrow.id, ['read']);
+    // Supabase Auth lets any valid token change its user's password; the hook makes it useless.
+    await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      method: 'PUT',
+      headers: { apikey: PUBLISHABLE_KEY, authorization: `Bearer ${client.token}`, 'content-type': 'application/json' },
+      body: JSON.stringify({ password: 'chosen-by-the-client' }),
+    });
+    const signed = await userClient().auth.signInWithPassword({ email: max.email, password: 'chosen-by-the-client' });
+    expect(signed.data.session).toBeNull();
+    expect(signed.error).not.toBeNull();
+  });
+
+  test("timestamps are the server's, and every card write leaves an activity row", async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Clock' });
+    const client = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'move']);
+    const asClient = userClient(client.token);
+
+    const forged = await asClient
+      .from('comments')
+      .insert({ card_id: card.id, workspace_id: marrow.id, body: 'latest forever', created_at: '2999-01-01T00:00:00Z' })
+      .select('created_at')
+      .single();
+    expect(forged.error).toBeNull();
+    expect(new Date(forged.data?.created_at ?? 0).getFullYear()).toBeLessThan(2999);
+
+    const moved = await asClient
+      .from('cards')
+      .update({ position: -1, created_at: '2000-01-01T00:00:00Z' })
+      .eq('id', card.id)
+      .select('created_at')
+      .single();
+    expect(moved.data?.created_at).toBe(card.created_at);
+    const seen = await board.readCard(max.db, card.id);
+    expect(seen.activity.map((a) => a.kind)).toContain('card.reordered');
+  });
+
+  test('consent gives exactly what was ticked this time', async () => {
+    const max = await testUser('max');
+    const a = await board.createWorkspace(max.db, 'A');
+    const b = await board.createWorkspace(max.db, 'B');
+    const clientId = await registerClient('Codex');
+    const grant = (workspaces: string[], actions: ('read' | 'comment')[]) =>
+      max.db.rpc('set_client_grants', { client: clientId, client_name: 'Codex', workspaces, actions });
+    await grant([a.id], ['read', 'comment']);
+    await grant([b.id], ['read']);
+    const { data } = await max.db.from('mcp_grants').select('workspace_id, actions').eq('client_id', clientId);
+    expect(data).toEqual([{ workspace_id: b.id, actions: ['read'] }]);
+  });
+});

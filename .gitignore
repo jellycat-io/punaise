@@ -1,0 +1,14 @@
+# Dependencies and build output
+node_modules/
+dist/
+.DS_Store
+
+# the harness's local state
+.harness/
+.cache/
+
+# local secrets: the GitHub OAuth App secret, Vercel env
+.env
+.env.*
+!.env.example
+supabase/.env

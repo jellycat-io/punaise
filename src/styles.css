@@ -1,0 +1,100 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@custom-variant dark (&:where(.dark, .dark *));
+
+@font-face {
+  font-family: Geist;
+  src: url('/assets/geist.ttf') format('truetype');
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: Geist;
+  src: url('/assets/geist-semi.ttf') format('truetype');
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: Geist;
+  src: url('/assets/geist-bold.ttf') format('truetype');
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light;
+  --background: #f6f5f2;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --column: #ebe9e4;
+  --primary: #d93f45;
+  --primary-foreground: #ffffff;
+  --secondary: #efeee9;
+  --secondary-foreground: #18181b;
+  --muted: #efeee9;
+  --muted-foreground: #5b5b63;
+  --accent: #e9e7e1;
+  --accent-foreground: #18181b;
+  --destructive: #a31626;
+  --border: #dedcd5;
+  --input: #d4d2ca;
+  --ring: #d93f45;
+  --agent: #3451b2;
+  --radius: 0.6rem;
+}
+.dark {
+  color-scheme: dark;
+  --background: #0f0f11;
+  --foreground: #f4f4f5;
+  --card: #1b1b1f;
+  --card-foreground: #f4f4f5;
+  --column: #151518;
+  --primary: #ef6b70;
+  --primary-foreground: #18181b;
+  --secondary: #26262b;
+  --secondary-foreground: #f4f4f5;
+  --muted: #26262b;
+  --muted-foreground: #a9a9b3;
+  --accent: #2c2c32;
+  --accent-foreground: #f4f4f5;
+  --destructive: #fda4af;
+  --border: #303036;
+  --input: #45454d;
+  --ring: #ef6b70;
+  --agent: #9db1ff;
+}
+
+@theme inline {
+  --font-sans: Geist, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-column: var(--column);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-agent: var(--agent);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+}

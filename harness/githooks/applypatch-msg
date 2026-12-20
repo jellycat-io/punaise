@@ -1,0 +1,4 @@
+#!/bin/sh
+# harness 30c46fba8: a copy; edit it in the harness repository instead
+# Nothing of the harness's here: the repository's own applypatch-msg, if any.
+exec "$(dirname "$0")/_chain" applypatch-msg "$@"

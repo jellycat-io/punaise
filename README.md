@@ -1,0 +1,75 @@
+# Punaise
+
+A digital corkboard for software projects built with AI. Pin a card, move it across columns, and
+hand a task to a fresh Claude Code or Codex session through MCP: the card is the whole context.
+
+## Run it
+
+```bash
+bun install
+cp .env.example .env                    # local Supabase values
+supabase start                          # Postgres, Auth (+ OAuth server), Realtime, Mailpit
+bun run dev                             # the board: http://127.0.0.1:5199
+bun run mcp                             # the MCP server: http://127.0.0.1:8787/mcp
+```
+
+GitHub sign-in needs a GitHub OAuth App (callback `http://127.0.0.1:54321/auth/v1/callback`, no
+extra scopes) with its id and secret in `supabase/.env` (see `supabase/.env.example`), then
+`supabase stop && supabase start`. Without it, use the magic link; the emails land in Mailpit at
+http://127.0.0.1:54324.
+
+## Connect a client
+
+Claude Code reads `.mcp.json` in this folder; run `/mcp` and pick `punaise` to authorize it.
+Elsewhere:
+
+```bash
+claude mcp add --transport http punaise http://127.0.0.1:8787/mcp
+```
+
+Codex, in `~/.codex/config.toml`, then `codex mcp login punaise`:
+
+```toml
+[mcp_servers.punaise]
+url = "http://127.0.0.1:8787/mcp"
+```
+
+Each client opens the consent page once: tick the workspaces and actions it gets. Connections in
+the app lists and revokes them. How the three kinds of access differ: `docs/auth.md`. How to follow
+one request through every hop: `docs/debugging.md`.
+
+Tools: `list_workspaces`, `list_cards`, `search_cards`, `read_card`, `create_card`,
+`comment_on_card` (with an optional structured `handoff`), `move_card`. Every tool that takes a
+card takes its id or its board link.
+
+## Check
+
+```bash
+bun run check        # oxlint, prettier, tsc, unit tests, build
+bun run test:db      # the access rules and the MCP flow against local Supabase
+bun run db:types     # regenerate src/db/database.types.ts after a migration
+```
+
+## Acceptance test (V1)
+
+Sign in with GitHub and create a Marrow card in the browser. Claude Code reads it through MCP and
+records what changed, what was decided, the branch or PR, and the next step. A fresh Codex
+session, given only the card link, explains where to pick up and updates the same card. The board
+shows both clients' changes, and neither client can reach a workspace it was not granted.
+
+## Map
+
+| Folder | What it holds |
+| --- | --- |
+| `src/app/` | the shell: routes, navigation, session |
+| `src/features/` | screens: sign-in, workspaces, board and card panel, OAuth consent, connections |
+| `src/db/` | the board queries shared by the web and MCP, generated database types |
+| `src/domain/` | pure rules: card links, handoff format |
+| `src/components/ui/` | shadcn/ui parts |
+| `server/` | the MCP server (`mcp.ts`) and its local entry (`dev.ts`) |
+| `api/` | Vercel's entry for the MCP server |
+| `supabase/` | local config and migrations (schema, RLS, triggers) |
+| `scripts/` | `mcp-client.ts`, the debugging MCP client |
+| `tests/` | unit tests; `integration/` needs local Supabase |
+| `docs/` | auth model, debugging guide, decisions |
+| `harness/` | vendored harness tools (edited in the harness repository) |

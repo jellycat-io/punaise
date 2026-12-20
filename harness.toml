@@ -1,0 +1,17 @@
+# The harness's config (docs: harness/docs/design.md in the harness repository).
+[project]
+name = "punaise"
+profile = "light"   # one Claude session writes at a time: no board, no card lock, no review gate
+
+[tools]
+dir = "harness"
+
+[defaults]
+check = "bun run check"
+rules = "CLAUDE.md"
+
+# [hooks]           # what the light profile runs; set one to change it
+# trailers = true   # refuse AI co-author / "generated with" trailers
+# stamp    = true   # a push wants a passing check on the tree
+# lock     = false  # true: a Claude session's commit wants its running card (the full profile)
+# review   = false  # true: a push wants a recorded review (the full profile)

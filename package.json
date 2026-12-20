@@ -1,0 +1,49 @@
+{
+  "name": "punaise",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun --bun vite",
+    "mcp": "bun --env-file=.env server/dev.ts",
+    "build": "bun --bun vite build",
+    "check": "bun run lint && bun run format:check && bun run types && bun test && bun run build",
+    "lint": "oxlint --max-warnings=0",
+    "format": "prettier --write --cache --log-level warn .",
+    "format:check": "prettier --check --cache --log-level warn .",
+    "types": "tsc --noEmit",
+    "test": "bun test",
+    "test:db": "PUNAISE_DB=1 bun test tests/integration",
+    "db:types": "supabase gen types typescript --local > src/db/database.types.ts"
+  },
+  "engines": {
+    "bun": ">=1.4.5"
+  },
+  "packageManager": "bun@1.4.5",
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/bun": "1.4.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "oxlint": "1.98.0",
+    "prettier": "3.10.3",
+    "prettier-plugin-tailwindcss": "0.8.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.4.4"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@supabase/supabase-js": "2.120.1",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.94.0",
+    "radix-ui": "1.9.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwind-merge": "3.7.3",
+    "tw-animate-css": "1.5.0",
+    "zod": "4.6.7"
+  }
+}

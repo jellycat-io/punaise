@@ -1,0 +1,119 @@
+// Drives Supabase's OAuth 2.1 server headlessly, as an MCP client would with a browser:
+// register (DCR), authorize, approve as the signed-in user, exchange the code (PKCE).
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+
+export const SUPABASE_URL = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
+export const PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY ?? 'sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH';
+const REDIRECT = 'http://127.0.0.1:9/callback';
+
+const b64url = (bytes: ArrayBuffer | Uint8Array): string =>
+  Buffer.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)).toString('base64url');
+
+export function userClient(accessToken?: string): SupabaseClient {
+  return createClient(SUPABASE_URL, PUBLISHABLE_KEY, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    ...(accessToken ? { global: { headers: { Authorization: `Bearer ${accessToken}` } } } : {}),
+  });
+}
+
+/** The local stack's secret key, read from `supabase status` rather than kept in the repository. */
+function secretKey(): string {
+  if (process.env.SUPABASE_SECRET_KEY) return process.env.SUPABASE_SECRET_KEY;
+  const status = Bun.spawnSync(['supabase', 'status', '-o', 'json'], { stderr: 'ignore' });
+  const key = (JSON.parse(status.stdout.toString() || '{}') as { SECRET_KEY?: string }).SECRET_KEY;
+  if (!key) throw new Error('no SUPABASE_SECRET_KEY and `supabase status` gave none: is local Supabase running?');
+  return key;
+}
+
+export const adminClient = (): SupabaseClient =>
+  createClient(SUPABASE_URL, secretKey(), { auth: { persistSession: false } });
+
+/**
+ * A fresh confirmed user and its web session's client, signed in by magic link (the app's
+ * password sign-in is refused by the auth hook).
+ */
+export async function testUser(
+  name: string,
+): Promise<{ id: string; email: string; token: string; db: SupabaseClient }> {
+  const admin = adminClient();
+  const email = `${name}-${crypto.randomUUID().slice(0, 8)}@test.local`;
+  const created = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { user_name: name } });
+  if (created.error) throw created.error;
+  const link = await admin.auth.admin.generateLink({ type: 'magiclink', email });
+  if (link.error) throw link.error;
+  const db = userClient();
+  const signed = await db.auth.verifyOtp({ token_hash: link.data.properties.hashed_token, type: 'magiclink' });
+  if (signed.error || !signed.data.session) throw signed.error ?? new Error('no session from the magic link');
+  return { id: created.data.user.id, email, token: signed.data.session.access_token, db };
+}
+
+/** Registers an OAuth client the way Claude Code or Codex does on first connect. */
+export async function registerClient(name: string): Promise<string> {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/oauth/clients/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      client_name: name,
+      redirect_uris: [REDIRECT],
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+    }),
+  });
+  if (!res.ok) throw new Error(`register ${res.status}: ${await res.text()}`);
+  return ((await res.json()) as { client_id: string }).client_id;
+}
+
+/**
+ * The authorization-code flow up to the consent page: returns the authorization id the
+ * consent page receives, and finishes the flow once `approve` has run.
+ */
+export async function authorize(
+  clientId: string,
+  userDb: SupabaseClient,
+  beforeApprove?: (authorizationId: string) => Promise<void>,
+): Promise<string> {
+  const verifier = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier)));
+  const url = new URL(`${SUPABASE_URL}/auth/v1/oauth/authorize`);
+  url.search = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: REDIRECT,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    state: 'test',
+    scope: 'openid email profile',
+  }).toString();
+  const res = await fetch(url, { redirect: 'manual' });
+  const consent = res.headers.get('location');
+  if (!consent) throw new Error(`authorize ${res.status}: ${await res.text()}`);
+  const authorizationId = new URL(consent).searchParams.get('authorization_id');
+  if (!authorizationId) throw new Error(`no authorization_id in ${consent}`);
+  // Reading the details binds the authorization to the signed-in user: Supabase answers
+  // "authorization not found" to an approve that skips it, so the consent page always reads first.
+  const details = await userDb.auth.oauth.getAuthorizationDetails(authorizationId);
+  if (details.error) throw details.error;
+  await beforeApprove?.(authorizationId);
+  const approved = await userDb.auth.oauth.approveAuthorization(authorizationId, { skipBrowserRedirect: true });
+  if (approved.error) throw approved.error;
+  const code = new URL(approved.data.redirect_url).searchParams.get('code');
+  if (!code) throw new Error(`no code in ${approved.data.redirect_url}`);
+  const token = await fetch(`${SUPABASE_URL}/auth/v1/oauth/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: REDIRECT,
+      client_id: clientId,
+      code_verifier: verifier,
+    }),
+  });
+  if (!token.ok) throw new Error(`token ${token.status}: ${await token.text()}`);
+  return ((await token.json()) as { access_token: string }).access_token;
+}
+
+export function claims(jwt: string): Record<string, unknown> {
+  return JSON.parse(Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString()) as Record<string, unknown>;
+}

@@ -1,0 +1,21 @@
+import { expect, test } from 'bun:test';
+import { matchRoute } from '../src/app/routes.ts';
+
+const ws = '11111111-2222-3333-4444-555555555555';
+const card = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+
+test('a card link opens the board with the card', () => {
+  expect(matchRoute(`/w/${ws}/c/${card}`)).toEqual({ name: 'board', workspaceId: ws, cardId: card });
+  expect(matchRoute(`/w/${ws}/`)).toEqual({ name: 'board', workspaceId: ws, cardId: null });
+});
+
+test('the consent page reads its authorization id from the query', () => {
+  expect(matchRoute('/oauth/consent', '?authorization_id=abc')).toEqual({ name: 'consent', authorizationId: 'abc' });
+  expect(matchRoute('/oauth/consent')).toEqual({ name: 'consent', authorizationId: null });
+});
+
+test('anything else is home, connections or not found', () => {
+  expect(matchRoute('/')).toEqual({ name: 'home' });
+  expect(matchRoute('/connections')).toEqual({ name: 'connections' });
+  expect(matchRoute('/w/not-a-uuid')).toEqual({ name: 'not-found' });
+});
