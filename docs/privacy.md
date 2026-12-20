@@ -38,6 +38,10 @@ refuse an MCP client's token. Deleting:
   key to cascade through);
 - deletes the auth user, which ends every session and removes the profile, memberships and grants.
 
+A workspace owner can also delete one workspace from its settings page: its columns, cards,
+comments, links, activity, memberships and MCP grants go at once, for every member, with no copy
+kept.
+
 Not covered by the export: provider logs (Supabase, Vercel), which the person can ask the publisher
 for. The free plan makes no backups (supabase.com/pricing), so a deletion is final; a paid plan would add
 backups that keep deleted data until they expire (7 days on Pro), and this file and the notice would

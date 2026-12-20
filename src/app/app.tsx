@@ -11,6 +11,7 @@ import { LegalNotice } from '@/features/legal/legal-notice.tsx';
 import { PrivacyNotice } from '@/features/legal/privacy-notice.tsx';
 import { ThemeControl } from '@/features/theme.tsx';
 import { WorkspaceList } from '@/features/workspaces/workspace-list.tsx';
+import { WorkspaceSettings } from '@/features/workspaces/workspace-settings.tsx';
 import { cn } from '@/lib/utils.ts';
 import { AppSidebar } from './app-sidebar.tsx';
 import { Footer } from './footer.tsx';
@@ -108,6 +109,8 @@ export function App() {
           <WorkspaceList />
         ) : route.name === 'board' ? (
           <Board workspaceId={route.workspaceId} cardId={route.cardId} />
+        ) : route.name === 'workspace-settings' ? (
+          <WorkspaceSettings key={route.workspaceId} workspaceId={route.workspaceId} />
         ) : route.name === 'consent' ? (
           <Consent authorizationId={route.authorizationId} />
         ) : route.name === 'connections' ? (
@@ -136,7 +139,7 @@ export function App() {
             <AppSidebar
               session={shell}
               profile={profile}
-              workspaceId={route.name === 'board' ? route.workspaceId : null}
+              workspaceId={route.name === 'board' || route.name === 'workspace-settings' ? route.workspaceId : null}
               announceErrors={route.name !== 'home'}
             />
             {content}

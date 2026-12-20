@@ -37,9 +37,9 @@ export function PrivacyNotice() {
       <section>
         <h2>How long</h2>
         <p>
-          Your account and what you wrote are kept until you delete your account. Supabase keeps its request and sign-in
-          logs for one day and makes no backups on the plan Punaise uses; Vercel keeps the MCP server&apos;s logs for
-          one day.
+          Your account and what you wrote are kept until you delete your account, or until an owner deletes the
+          workspace it is in. Supabase keeps its request and sign-in logs for one day and makes no backups on the plan
+          Punaise uses; Vercel keeps the MCP server&apos;s logs for one day.
         </p>
       </section>
       <section>

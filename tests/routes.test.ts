@@ -9,6 +9,11 @@ test('a card link opens the board with the card', () => {
   expect(matchRoute(`/w/${ws}/`)).toEqual({ name: 'board', workspaceId: ws, cardId: null });
 });
 
+test('a workspace has a settings page under its board', () => {
+  expect(matchRoute(`/w/${ws}/settings`)).toEqual({ name: 'workspace-settings', workspaceId: ws });
+  expect(matchRoute(`/w/${ws}/settings/`)).toEqual({ name: 'workspace-settings', workspaceId: ws });
+});
+
 test('the consent page reads its authorization id from the query', () => {
   expect(matchRoute('/oauth/consent', '?authorization_id=abc')).toEqual({ name: 'consent', authorizationId: 'abc' });
   expect(matchRoute('/oauth/consent')).toEqual({ name: 'consent', authorizationId: null });

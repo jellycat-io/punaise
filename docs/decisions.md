@@ -769,3 +769,42 @@ now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 
 - **Undo:** archiving says "Card archived." with an Undo action that restores the card; the toast
   lasts 10 s, pauses like any toast and is reached with Alt+T. Focus goes to the Archived button,
   where the card can be found again. A delete has no undo; its toast names the card.
+
+## 2026-12-20 · Renaming and deleting workspaces
+
+- **Who** (proposed in the task the dispatch relayed from the owner, recorded as proposed; not yet
+  confirmed by the owner in his own words): a workspace owner renames and deletes it, from the web
+  app only (`private.is_web()` and `private.is_owner()` in the update and delete policies). A plain
+  member can do neither, and no MCP client can, whatever its grants: no tool exists, and the
+  policies refuse a client's token on PostgREST too. Open with it: an owner deletes the other
+  members' words too, with no warning or export (`docs/deploy.md`, "Before opening sign-ups").
+- **Rename** keeps the name checks (1 to 80 characters, not blank) and writes a
+  `workspace.renamed` activity row with the old and new names. A guard trigger keeps the id,
+  creator and creation time, so the update can change the name only; the creator may still become
+  null when that person's account is deleted.
+- **Delete** is permanent and cascades through the existing foreign keys: columns, cards,
+  comments, card links, activity, memberships and MCP grants go with the workspace, and no other
+  workspace's rows are touched (`tests/integration/workspaces.test.ts` counts both). It leaves no
+  activity row, as there is no workspace left to log in. A client that held a grant on it keeps its
+  grants elsewhere. The privacy notice's "How long" says what someone wrote can also go with its
+  workspace.
+- **Where: a settings page, `/w/<id>/settings`**, linked as Settings from the board's header for
+  owners, over a dialog from the sidebar item's menu. A page has an address, needs no menu part the
+  icon rail would have to hide, does not stack the delete confirmation on top of another dialog,
+  and fits 375 px as any page does. A member who opens the address reads that only an owner can
+  rename or delete it.
+- **Confirmation:** the delete dialog asks the person to type the workspace's name, and focus
+  starts in that field; a wrong name is refused in words next to it. The button stays enabled, so
+  focus never drops out of the dialog.
+- **A workspace that is gone** (deleted here or in another tab, or the person removed): its board,
+  a card link into it and its settings page replace their history entry with the home page, which
+  says so in an error toast and reloads the sidebar's list. Another tab that still shows the board
+  finds out at its next load or write: the deletion sends nothing over Realtime, because a delete
+  event cannot be filtered by the policies and would tell every subscriber which workspace went.
+- **A deleted card leaves the history.** The board opens a card with a history entry that
+  remembers the board it came from. Deleting the card, or finding it gone, goes Back to that board
+  entry instead of replacing the card's entry with a second copy of the board, which made the next
+  Back seem to do nothing; a card reached any other way (a link) still replaces its own entry.
+  Closing a card (Escape, a click outside, the close button) and archiving one still push the board,
+  so Back reopens the card, archived or not, as before.
+

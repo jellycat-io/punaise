@@ -1,10 +1,12 @@
-import { Archive, Plus } from 'lucide-react';
+import { Archive, Plus, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { createCard, moveCard, restoreCard, type BoardCard, type Card, type Column } from '@/db/board.ts';
+import { AppLink } from '@/app/link.tsx';
 import { leaveCard, navigate, openCard } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
+import { useLeaveGoneWorkspace } from '@/features/workspaces/gone.ts';
 import { notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
@@ -21,7 +23,8 @@ const focusCard = (cardId: string, fallback: string) =>
   );
 
 export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: string | null }) {
-  const { data, error, reload, setData } = useBoard(workspaceId, cardId);
+  const { data, error, gone, reload, setData } = useBoard(workspaceId, cardId);
+  useLeaveGoneWorkspace(gone);
   // A failed move, with the card it was for: the card's sheet shows only its own.
   const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
@@ -131,6 +134,14 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           >
             <Archive /> Archived
           </Button>
+          {data.me.owner && (
+            <AppLink
+              to={`/w/${workspaceId}/settings`}
+              className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'text-muted-foreground' })}
+            >
+              <Settings aria-hidden="true" /> Settings
+            </AppLink>
+          )}
         </div>
         <ArchivedCards
           workspaceId={workspaceId}

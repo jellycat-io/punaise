@@ -117,6 +117,9 @@ goes back to false.
 - The privacy notice's transfers line is revisited to match that answer.
 - An EU SMTP provider replaces Supabase's built-in mailer, and joins the processors in
   `docs/privacy.md`.
+- Deleting a shared workspace removes the other members' cards and comments without telling them
+  or offering them an export first; today every workspace has one member. Before others join,
+  decide whether they are warned, can export the workspace, or keep a grace period.
 - A proper domain, if the owner wants one: the site URL, redirects, `APP_URL`, the GitHub OAuth
   App's homepage and HSTS `preload` follow it.
 

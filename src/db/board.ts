@@ -34,6 +34,7 @@ const REFUSED: Record<string, string> = {
   comments_body_not_blank: 'a comment needs some text',
   cards_title_not_blank: 'a card needs a title',
   workspaces_name_not_blank: 'a workspace needs a name',
+  workspaces_name_check: 'a workspace name is 1 to 80 characters',
   columns_name_not_blank: 'a column needs a name',
   card_links_owner_valid: 'not a GitHub account name',
   card_links_repo_valid: 'not a GitHub repository name',
@@ -80,6 +81,25 @@ export async function myRole(
 
 export async function createWorkspace(db: Db, name: string): Promise<Workspace> {
   return must(await db.from('workspaces').insert({ name }).select().single(), 'create workspace');
+}
+
+/** The longest workspace name the database accepts (`workspaces_name_check`). */
+export const WORKSPACE_NAME_MAX = 80;
+
+/** A workspace's new name: the web's own, by a workspace owner. The rename leaves an activity row. */
+export async function renameWorkspace(db: Db, workspaceId: string, name: string): Promise<Workspace> {
+  return must(
+    await db.from('workspaces').update({ name }).eq('id', workspaceId).select().maybeSingle(),
+    'rename workspace',
+  );
+}
+
+/**
+ * Deletes a workspace for good, with its columns, cards, comments, links, activity, memberships
+ * and MCP grants: the web's own, by a workspace owner.
+ */
+export async function deleteWorkspace(db: Db, workspaceId: string): Promise<Workspace> {
+  return must(await db.from('workspaces').delete().eq('id', workspaceId).select().maybeSingle(), 'delete workspace');
 }
 
 export async function listColumns(db: Db, workspaceId: string): Promise<Column[]> {

@@ -2,6 +2,7 @@
 export type Route =
   | { name: 'home' }
   | { name: 'board'; workspaceId: string; cardId: string | null }
+  | { name: 'workspace-settings'; workspaceId: string }
   | { name: 'consent'; authorizationId: string | null }
   | { name: 'connections' }
   | { name: 'account' }
@@ -18,6 +19,8 @@ export function matchRoute(pathname: string, search = ''): Route {
   if (path === '/account') return { name: 'account' };
   if (path === '/privacy') return { name: 'privacy' };
   if (path === '/legal') return { name: 'legal' };
+  const settings = /^\/w\/([0-9a-f-]{36})\/settings$/i.exec(path);
+  if (settings?.[1]) return { name: 'workspace-settings', workspaceId: settings[1] };
   const board = /^\/w\/([0-9a-f-]{36})(?:\/c\/([0-9a-f-]{36}))?$/i.exec(path);
   if (board?.[1]) return { name: 'board', workspaceId: board[1], cardId: board[2] ?? null };
   return { name: 'not-found' };

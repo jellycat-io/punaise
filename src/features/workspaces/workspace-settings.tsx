@@ -1,0 +1,282 @@
+// A workspace's settings page (`/w/<id>/settings`): its name, renamed in place, and a danger zone
+// that deletes it behind a dialog asking for the name. Both are for a workspace owner on the web;
+// the database refuses anyone else (docs/decisions.md, "Renaming and deleting workspaces").
+import { ArrowLeft } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { AppLink } from '@/app/link.tsx';
+import { navigate } from '@/app/navigation.ts';
+import { useTitle } from '@/app/title.ts';
+import { useWorkspaces } from '@/app/workspaces.ts';
+import {
+  deleteWorkspace,
+  listWorkspaces,
+  myRole,
+  NotFoundError,
+  renameWorkspace,
+  WORKSPACE_NAME_MAX,
+  type Workspace,
+} from '@/db/board.ts';
+import { notifySuccess } from '@/lib/notify.ts';
+import { supabase } from '@/lib/supabase.ts';
+import { useLeaveGoneWorkspace } from './gone.ts';
+
+type Loaded = { workspace: Workspace | null; owner: boolean };
+
+/**
+ * The workspace and whether the signed-in person owns it, read for this page rather than from the
+ * shell's list, which may predate a workspace made or deleted in another tab. A null workspace:
+ * deleted, or the person is not a member.
+ */
+function useWorkspace(workspaceId: string) {
+  const [state, setState] = useState<{ id: string; loaded: Loaded | null; error: string | null }>({
+    id: workspaceId,
+    loaded: null,
+    error: null,
+  });
+  useEffect(() => {
+    let live = true;
+    void (async (): Promise<Loaded> => {
+      const { data } = await supabase.auth.getSession();
+      const userId = data.session?.user.id;
+      if (!userId) throw new Error('You are signed out. Sign in to see this page.');
+      const [workspaces, role] = await Promise.all([listWorkspaces(supabase), myRole(supabase, workspaceId, userId)]);
+      return { workspace: workspaces.find((w) => w.id === workspaceId) ?? null, owner: role === 'owner' };
+    })().then(
+      (loaded) => live && setState({ id: workspaceId, loaded, error: null }),
+      (e: Error) => live && setState({ id: workspaceId, loaded: null, error: e.message }),
+    );
+    return () => {
+      live = false;
+    };
+  }, [workspaceId]);
+  const current = state.id === workspaceId ? state : { loaded: null, error: null };
+  return {
+    ...current,
+    /** The name the rename form saved, without a second load. */
+    renamed: (workspace: Workspace) => setState((s) => (s.loaded ? { ...s, loaded: { ...s.loaded, workspace } } : s)),
+    /** A write found the workspace gone, or no longer the person's to change: the page leaves. */
+    vanished: () => setState((s) => (s.loaded ? { ...s, loaded: { ...s.loaded, workspace: null } } : s)),
+  };
+}
+
+export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
+  const { loaded, error, renamed, vanished } = useWorkspace(workspaceId);
+  const workspace = loaded?.workspace ?? null;
+  useLeaveGoneWorkspace(loaded !== null && workspace === null);
+  useTitle('Settings', workspace?.name);
+
+  return (
+    <div className="mx-auto w-full max-w-xl space-y-8 px-4 py-10">
+      <div className="space-y-3">
+        <AppLink
+          to={`/w/${workspaceId}`}
+          className={buttonVariants({ variant: 'ghost', size: 'sm', className: '-ml-2.5 text-muted-foreground' })}
+        >
+          <ArrowLeft aria-hidden="true" /> Back to the board
+        </AppLink>
+        <h1 className="text-lg font-semibold break-words">
+          Settings<span className="sr-only">,</span>
+          {workspace && <span className="block text-sm font-normal text-muted-foreground">{workspace.name}</span>}
+        </h1>
+      </div>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : !workspace || !loaded ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading…
+        </p>
+      ) : loaded.owner ? (
+        <>
+          <RenameForm workspace={workspace} onRenamed={renamed} onVanished={vanished} />
+          <DangerZone workspace={workspace} onVanished={vanished} />
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">Only a workspace owner can rename or delete it.</p>
+      )}
+    </div>
+  );
+}
+
+function RenameForm(props: {
+  workspace: Workspace;
+  onRenamed: (workspace: Workspace) => void;
+  onVanished: () => void;
+}) {
+  const { workspace, onRenamed } = props;
+  const { reload } = useWorkspaces();
+  const [name, setName] = useState(workspace.name);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ids = { heading: useId(), name: useId(), error: useId() };
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    const next = name.trim();
+    if (busy) return;
+    if (!next) return setError('A workspace needs a name.');
+    if (next === workspace.name) {
+      setName(next);
+      return setError(null);
+    }
+    setBusy(true);
+    try {
+      const renamed = await renameWorkspace(supabase, workspace.id, next);
+      setName(renamed.name);
+      setError(null);
+      onRenamed(renamed);
+      notifySuccess(`Renamed to ${renamed.name}.`);
+      await reload();
+    } catch (e) {
+      if (e instanceof NotFoundError) props.onVanished();
+      else setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={ids.heading} className="space-y-3">
+      <h2 id={ids.heading} className="text-sm font-semibold">
+        Name
+      </h2>
+      <form className="space-y-2" onSubmit={(e) => void rename(e)}>
+        <Label htmlFor={ids.name} className="sr-only">
+          Workspace name
+        </Label>
+        <div className="flex gap-2">
+          <Input
+            id={ids.name}
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            required
+            maxLength={WORKSPACE_NAME_MAX}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? ids.error : undefined}
+          />
+          {/* Kept enabled while saving, so focus never drops to the page. */}
+          <Button type="submit">Rename</Button>
+        </div>
+        {error && (
+          <p id={ids.error} role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
+
+function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanished: () => void }) {
+  const { reload } = useWorkspaces();
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Once the workspace is gone, the page it was on goes too: focus moves to the home page.
+  const deleted = useRef(false);
+  // The dialog asks for typing first; Delete stays harmless until the name matches.
+  const confirmField = useRef<HTMLInputElement>(null);
+  const ids = { heading: useId(), confirm: useId(), error: useId() };
+
+  async function confirm(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    if (typed.trim() !== workspace.name) {
+      setError('Type the workspace’s name as shown to delete it.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await deleteWorkspace(supabase, workspace.id);
+      deleted.current = true;
+      setOpen(false);
+      notifySuccess(`Deleted ${workspace.name}.`);
+      // Replaced: the settings of a deleted workspace are not a page to come back to.
+      navigate('/', { replace: true });
+      await reload();
+    } catch (e) {
+      if (e instanceof NotFoundError) {
+        setOpen(false);
+        onVanished();
+      } else setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={ids.heading} className="space-y-3 rounded-xl border border-destructive/40 p-4">
+      <h2 id={ids.heading} className="text-sm font-semibold text-destructive">
+        Danger zone
+      </h2>
+      <p className="text-sm text-muted-foreground">
+        Deleting the workspace removes its columns, cards, comments, links and activity, and every member’s and
+        connected client’s access to it. This cannot be undone.
+      </p>
+      <Button variant="destructive" onClick={() => setOpen(true)}>
+        Delete workspace
+      </Button>
+      <AlertDialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) {
+            setTyped('');
+            setError(null);
+          }
+          setOpen(next);
+        }}
+      >
+        <AlertDialogContent initialFocus={confirmField} finalFocus={() => !deleted.current}>
+          <form className="grid gap-6" onSubmit={(e) => void confirm(e)}>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="break-words">Delete {workspace.name}?</AlertDialogTitle>
+              <AlertDialogDescription>
+                Everything in it is deleted for good, for every member. This cannot be undone.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="space-y-2">
+              <Label htmlFor={ids.confirm} className="block break-words">
+                Type <span className="font-semibold">{workspace.name}</span> to confirm
+              </Label>
+              <Input
+                id={ids.confirm}
+                ref={confirmField}
+                value={typed}
+                onChange={(e) => setTyped(e.target.value)}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? ids.error : undefined}
+              />
+              {error && (
+                <p id={ids.error} role="alert" className="text-sm text-destructive">
+                  {error}
+                </p>
+              )}
+            </div>
+            <AlertDialogFooter>
+              <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+              <Button type="submit" variant="destructive">
+                Delete workspace
+              </Button>
+            </AlertDialogFooter>
+          </form>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
+  );
+}

@@ -16,6 +16,9 @@ import { supabase } from '@/lib/supabase.ts';
 
 const REFRESH_FAILED = 'board-refresh';
 
+/** The workspace is not in the person's list: deleted, or they are no longer a member. */
+export class WorkspaceGoneError extends Error {}
+
 export type BoardData = {
   workspace: Workspace;
   columns: Column[];
@@ -43,7 +46,7 @@ async function fetchBoard(workspaceId: string, cardId: string | null): Promise<B
     myRole(supabase, workspaceId, userId),
   ]);
   const workspace = workspaces.find((w) => w.id === workspaceId);
-  if (!workspace) throw new Error('This workspace does not exist, or you are not a member.');
+  if (!workspace) throw new WorkspaceGoneError('This workspace does not exist, or you are not a member.');
   return {
     workspace,
     columns,
@@ -61,6 +64,8 @@ async function fetchBoard(workspaceId: string, cardId: string | null): Promise<B
 export function useBoard(workspaceId: string, cardId: string | null) {
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Not an error the board shows: the page leaves for the home page (useLeaveGoneWorkspace).
+  const [gone, setGone] = useState(false);
 
   // What reload fetches is what the page shows when it runs, not when it was handed out: an Undo
   // toast calls it long after the card it came from has closed.
@@ -76,7 +81,7 @@ export function useBoard(workspaceId: string, cardId: string | null) {
           setData(next);
           setError(null);
         },
-        (e: Error) => setError(e.message),
+        (e: Error) => (e instanceof WorkspaceGoneError ? setGone(true) : setError(e.message)),
       ),
     [],
   );
@@ -89,7 +94,7 @@ export function useBoard(workspaceId: string, cardId: string | null) {
         setData(next);
         setError(null);
       },
-      (e: Error) => live && setError(e.message),
+      (e: Error) => live && (e instanceof WorkspaceGoneError ? setGone(true) : setError(e.message)),
     );
     const channel = supabase
       .channel(`activity:${workspaceId}`)
@@ -105,9 +110,13 @@ export function useBoard(workspaceId: string, cardId: string | null) {
             },
             // The board on screen stays; one toast says it may be out of date, however often it
             // fails, until a refresh works or the board goes.
-            () =>
+            (e: Error) =>
               live &&
-              notifyError('The board could not refresh. Reload the page to see the latest.', { id: REFRESH_FAILED }),
+              (e instanceof WorkspaceGoneError
+                ? setGone(true)
+                : notifyError('The board could not refresh. Reload the page to see the latest.', {
+                    id: REFRESH_FAILED,
+                  })),
           ),
       )
       .subscribe();
@@ -118,5 +127,5 @@ export function useBoard(workspaceId: string, cardId: string | null) {
     };
   }, [workspaceId, cardId]);
 
-  return { data, error, reload, setData };
+  return { data, error, gone, reload, setData };
 }
