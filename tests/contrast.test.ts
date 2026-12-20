@@ -19,6 +19,19 @@ function luminance([r, g, b]: Rgb): number {
   return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
 }
 
+/** `top` at `alpha` over `bottom`, as Tailwind's `bg-x/30` paints it. */
+const over = (top: Rgb, alpha: number, bottom: Rgb): Rgb =>
+  top.map((v, i) => Math.round(v * alpha + bottom[i]! * (1 - alpha))) as Rgb;
+
+/** Hue angle in degrees, 0 to 360. */
+function hue([r, g, b]: Rgb): number {
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  if (d === 0) return 0;
+  const h = max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return (h * 60 + 360) % 360;
+}
+
 function ratio(a: Rgb, b: Rgb): number {
   const [hi, lo] = [luminance(a), luminance(b)].toSorted((x, y) => y - x) as [number, number];
   return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
@@ -44,21 +57,49 @@ for (const [theme, selector] of [
     ...surfaces.map((s): [string, Rgb, Rgb, number] => [`foreground on ${s}`, c('foreground'), c(s), 4.5]),
     ...surfaces.map((s): [string, Rgb, Rgb, number] => [`muted text on ${s}`, c('muted-foreground'), c(s), 4.5]),
     ['muted text on a hovered ghost button', c('muted-foreground'), c('accent'), 4.5],
+    ['muted text on a popover', c('muted-foreground'), c('popover'), 4.5],
+    ['card text', c('card-foreground'), c('card'), 4.5],
+    ['popover text', c('popover-foreground'), c('popover'), 4.5],
+    ['secondary button text', c('secondary-foreground'), c('secondary'), 4.5],
+    ['highlighted menu item text', c('accent-foreground'), c('accent'), 4.5],
     ['primary button text', c('primary-foreground'), c('primary'), 4.5],
     ['agent badge on card', c('agent'), c('card'), 4.5],
+    ['agent badge on a column', c('agent'), c('column'), 4.5],
     ['agent icon on background', c('agent'), c('background'), 3],
     ['error text on background', c('destructive'), c('background'), 4.5],
     ['error text on card', c('destructive'), c('card'), 4.5],
     ['destructive button text', c('destructive-foreground'), c('destructive'), 4.5],
     ['primary as text on background', c('primary'), c('background'), 4.5],
+    ['primary as text on card', c('primary'), c('card'), 4.5],
+    ['checked checkbox on card', c('primary'), c('card'), 3],
     ['focus ring on background', c('ring'), c('background'), 3],
     ['focus ring on card', c('ring'), c('card'), 3],
+    ['focus ring on a column', c('ring'), c('column'), 3],
     ['field border on card', c('input'), c('card'), 3],
     ['field border on background', c('input'), c('background'), 3],
     ['field border on a column', c('input'), c('column'), 3],
+    ['field border on a popover', c('input'), c('popover'), 3],
+    ...[1, 2, 3, 4, 5].map((n): [string, Rgb, Rgb, number] => [`chart ${n} on card`, c(`chart-${n}`), c('card'), 3]),
+    ['sidebar text', c('sidebar-foreground'), c('sidebar'), 4.5],
+    ['sidebar primary text', c('sidebar-primary-foreground'), c('sidebar-primary'), 4.5],
+    ['sidebar highlighted text', c('sidebar-accent-foreground'), c('sidebar-accent'), 4.5],
+    ['sidebar focus ring', c('sidebar-ring'), c('sidebar'), 3],
+    // Dark fields are filled with --input at 30%, 50% on hover (the ui parts' dark:bg-input/30).
+    ...(theme === 'dark'
+      ? ([
+          ['placeholder in a field on card', c('muted-foreground'), over(c('input'), 0.3, c('card')), 4.5],
+          ['placeholder in a field on background', c('muted-foreground'), over(c('input'), 0.3, c('background')), 4.5],
+          ['text in a hovered field on card', c('foreground'), over(c('input'), 0.5, c('card')), 4.5],
+        ] as [string, Rgb, Rgb, number][])
+      : []),
   ];
 
   describe(`${theme} theme`, () => {
+    // An MCP client's work must not read as the person's own: --agent stays a hue away from the brand.
+    test('agent colour is at least 60° of hue from primary', () => {
+      const apart = Math.abs(hue(c('agent')) - hue(c('primary')));
+      expect(Math.min(apart, 360 - apart)).toBeGreaterThanOrEqual(60);
+    });
     for (const [what, fg, bg, floor] of pairs) {
       test(`${what} reaches ${floor}:1`, () => {
         expect(ratio(fg, bg)).toBeGreaterThanOrEqual(floor);

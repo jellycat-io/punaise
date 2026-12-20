@@ -66,8 +66,8 @@ export function App() {
         Skip to content
       </a>
       <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-6 py-2.5">
-        <AppLink to="/" className="flex items-center gap-2 rounded-sm font-semibold">
-          <img src="/assets/pin.svg" alt="" className="size-5" /> Punaise
+        <AppLink to="/" className="wordmark block h-7 w-[6.125rem] rounded-sm font-semibold">
+          <span className="sr-only forced-colors:not-sr-only">Punaise</span>
         </AppLink>
         {session && (
           <nav aria-label="Main" className="flex items-center gap-4">

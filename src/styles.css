@@ -21,59 +21,99 @@
   font-display: swap;
 }
 
+/*
+ * shadcn/ui theme on the brand (docs/decisions.md, "The brand theme"): cream and ink neutrals,
+ * violet primary in light, lavender in dark. Hex so the brand colours stay exact and
+ * tests/contrast.test.ts can measure every pair. --column and --agent are Punaise's own.
+ */
 :root {
   color-scheme: light;
-  --background: #f6f5f2;
-  --foreground: #18181b;
-  --card: #ffffff;
-  --card-foreground: #18181b;
-  --column: #ebe9e4;
-  --primary: #cc363c;
-  --primary-foreground: #ffffff;
-  --secondary: #efeee9;
-  --secondary-foreground: #18181b;
-  --muted: #efeee9;
-  --muted-foreground: #5b5b63;
-  --accent: #e9e7e1;
-  --accent-foreground: #18181b;
-  --destructive: #a31626;
-  --destructive-foreground: #ffffff;
-  --border: #dedcd5;
-  --input: #86847c;
-  --ring: #cc363c;
-  --agent: #3451b2;
-  --radius: 0.6rem;
+  --radius: 0.625rem;
+  --background: #faf7f1;
+  --foreground: #211833;
+  --card: #fffdfa;
+  --card-foreground: #211833;
+  --popover: #fffdfa;
+  --popover-foreground: #211833;
+  --primary: #623cd2;
+  --primary-foreground: #faf7f1;
+  --secondary: #ece6f8;
+  --secondary-foreground: #211833;
+  --muted: #efe9de;
+  --muted-foreground: #5c536d;
+  --accent: #ece6f8;
+  --accent-foreground: #211833;
+  --destructive: #b42318;
+  --destructive-foreground: #fffdfa;
+  --border: #e2dace;
+  --input: #847b91;
+  --ring: #623cd2;
+  --chart-1: #623cd2;
+  --chart-2: #0f766e;
+  --chart-3: #b45309;
+  --chart-4: #be185d;
+  --chart-5: #2563eb;
+  --sidebar: #f3eee5;
+  --sidebar-foreground: #211833;
+  --sidebar-primary: #623cd2;
+  --sidebar-primary-foreground: #faf7f1;
+  --sidebar-accent: #ece6f8;
+  --sidebar-accent-foreground: #211833;
+  --sidebar-border: #e2dace;
+  --sidebar-ring: #623cd2;
+  --column: #f2ede3;
+  --agent: #0f766e;
 }
 .dark {
   color-scheme: dark;
-  --background: #0f0f11;
-  --foreground: #f4f4f5;
-  --card: #1b1b1f;
-  --card-foreground: #f4f4f5;
-  --column: #151518;
-  --primary: #ef6b70;
-  --primary-foreground: #18181b;
-  --secondary: #26262b;
-  --secondary-foreground: #f4f4f5;
-  --muted: #26262b;
-  --muted-foreground: #a9a9b3;
-  --accent: #2c2c32;
-  --accent-foreground: #f4f4f5;
-  --destructive: #fda4af;
-  --destructive-foreground: #18181b;
-  --border: #303036;
-  --input: #6e6e78;
-  --ring: #ef6b70;
-  --agent: #9db1ff;
+  --background: #17121f;
+  --foreground: #faf7f1;
+  --card: #211833;
+  --card-foreground: #faf7f1;
+  --popover: #211833;
+  --popover-foreground: #faf7f1;
+  --primary: #cbb9ff;
+  --primary-foreground: #211833;
+  --secondary: #2d2441;
+  --secondary-foreground: #faf7f1;
+  --muted: #2a2238;
+  --muted-foreground: #b3a9c6;
+  --accent: #322847;
+  --accent-foreground: #faf7f1;
+  --destructive: #fca5a5;
+  --destructive-foreground: #211833;
+  --border: #382e4c;
+  --input: #7c7190;
+  --ring: #cbb9ff;
+  --chart-1: #cbb9ff;
+  --chart-2: #5eead4;
+  --chart-3: #fbbf24;
+  --chart-4: #f9a8d4;
+  --chart-5: #93c5fd;
+  --sidebar: #1c1628;
+  --sidebar-foreground: #faf7f1;
+  --sidebar-primary: #cbb9ff;
+  --sidebar-primary-foreground: #211833;
+  --sidebar-accent: #322847;
+  --sidebar-accent-foreground: #faf7f1;
+  --sidebar-border: #382e4c;
+  --sidebar-ring: #cbb9ff;
+  --column: #1c1628;
+  --agent: #5eead4;
 }
 
 @theme inline {
   --font-sans: Geist, system-ui, sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
-  --color-column: var(--column);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -87,10 +127,21 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-column: var(--column);
   --color-agent: var(--agent);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
 }
 
 @layer base {
@@ -104,6 +155,20 @@
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
+  }
+}
+
+/* The header's wordmark: a background, so only the current theme's file downloads, and it swaps
+   with the .dark class the theme control sets. Forced colours drop it for the plain name. */
+.wordmark {
+  background: url('/assets/punaise-v3-light.svg') left center / contain no-repeat;
+}
+.dark .wordmark {
+  background-image: url('/assets/punaise-v3-dark.svg');
+}
+@media (forced-colors: active) {
+  .wordmark {
+    background: none;
   }
 }
 
