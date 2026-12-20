@@ -2,9 +2,9 @@
 
 The production setup and how to check each piece. Supabase holds the data and auth (project
 `punaise`, Jellycat org, free plan, eu-west-3 Paris); Vercel serves the SPA and `api/mcp.ts`
-(project `punaise`, Jellycat team, functions in `cdg1`), at `https://punaise-app.vercel.app`
-(`punaise.vercel.app` was taken). A deploy, a
-Supabase project change or a production migration is always the owner's go.
+(project `punaise`, Jellycat team, functions in `cdg1`), at `https://punaise.jellycat.fr` until a
+proper domain (`punaise.vercel.app` was taken). A deploy, a Supabase project change or a
+production migration is always the owner's go.
 
 Secrets never leave gitignored files: the database password and the GitHub OAuth App's id and
 secret live in `supabase/.env`. Vercel gets only the Supabase URL and the publishable key; the
@@ -22,8 +22,8 @@ secret and service-role keys are never set anywhere at runtime.
    `supabase config push` would push `config.toml`'s dev values (site URL `127.0.0.1:5199`):
    | Setting | Value |
    | --- | --- |
-   | `site_url` | `https://punaise-app.vercel.app` |
-   | `uri_allow_list` | `https://punaise-app.vercel.app/**`, plus a preview URL while it is tested |
+   | `site_url` | `https://punaise.jellycat.fr` |
+   | `uri_allow_list` | `https://punaise.jellycat.fr/**`, plus a preview URL while it is tested |
    | `oauth_server_enabled` | `true` |
    | `oauth_server_allow_dynamic_registration` | `true` |
    | `oauth_server_authorization_path` | `/oauth/consent` |
@@ -43,7 +43,7 @@ secret and service-role keys are never set anywhere at runtime.
      `client_id` (the test client is deleted afterwards from the dashboard or by SQL).
 4. **GitHub sign-in.** The owner creates a GitHub OAuth App for production:
    - Application name: `Punaise`
-   - Homepage URL: `https://punaise-app.vercel.app`
+   - Homepage URL: `https://punaise.jellycat.fr`
    - Authorization callback URL: `https://<ref>.supabase.co/auth/v1/callback`
    - no device flow, no extra scopes (Supabase asks for the default profile and email only)
 
@@ -80,11 +80,15 @@ secret and service-role keys are never set anywhere at runtime.
     sign-ups stay closed until then (`docs/decisions.md`, "Launch closed"). Before launch the
     owner signs in once (his production account), then `disable_signup` is set to true, and
     `/auth/v1/settings` must answer `"disable_signup": true`.
-11. **Production**, on the owner's go: `vercel deploy --prod`, read the build log for the publisher
-    check, then attach the domain (`vercel domains add punaise-app.vercel.app` on the project, or
-    the dashboard's Domains page), and run the smoke test on `https://punaise-app.vercel.app`. The
-    domain is attached only now because a project domain points at the current production
-    deployment at once, and until launch that is the first build, with blank legal notices.
+11. **Domain**: `punaise.jellycat.fr` is attached to the project and verified in the jellycat team.
+    Its DNS is at Gandi, where the owner adds one record: `CNAME punaise
+    b1eb3a6de85c0ce6.vercel-dns-016.com.` (no TXT record asked). The record goes in **at launch,
+    not before**: a custom domain serves the current production deployment, Standard Protection
+    leaves custom domains public, and until launch that deployment is the first build, with blank
+    legal notices. Verify: `vercel domains verify punaise.jellycat.fr` reports it configured and the
+    certificate issued.
+12. **Production**, on the owner's go: `vercel deploy --prod`, read the build log for the publisher
+    check, then the DNS record, then the smoke test on `https://punaise.jellycat.fr`.
 
 ## Before opening sign-ups
 
