@@ -1,6 +1,7 @@
 // The handoff slice end to end against local Supabase (`bun run test:db`): a web user pins
 // a card, an OAuth client granted on that workspace reads it and hands off through MCP, and
 // the grant limits every step. Skipped unless PUNAISE_DB=1.
+import { SQL } from 'bun';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -8,6 +9,7 @@ import * as board from '../../src/db/board.ts';
 import { cardLink } from '../../src/domain/card-ref.ts';
 import { createMcpHandler } from '../../server/mcp.ts';
 import {
+  DB_URL,
   PUBLISHABLE_KEY,
   SUPABASE_URL,
   authorize,
@@ -107,6 +109,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(seen.activity.map((a) => [a.kind, a.client_name])).toEqual([
       ['card.created', null],
       ['comment.added', 'Claude Code'],
+      ['link.added', 'Claude Code'],
       ['card.moved', 'Claude Code'],
     ]);
     expect(logs.some((l) => l.startsWith('tool comment_on_card ok'))).toBe(true);
@@ -272,5 +275,132 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     await grant([b.id], ['read']);
     const { data } = await max.db.from('mcp_grants').select('workspace_id, actions').eq('client_id', clientId);
     expect(data).toEqual([{ workspace_id: b.id, actions: ['read'] }]);
+  });
+
+  test('a client links and unlinks GitHub resources, attributed to it, and only with the comment grant', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Linked' });
+    const reader = await connect((await grantedClient(max, 'Codex', marrow.id, ['read'])).token);
+    const claude = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment']);
+    const mcp = await connect(claude.token);
+    const pr = 'https://github.com/salty-max/marrow/pull/12/files';
+
+    const refused = await call(reader, 'link_card', { card: card.id, url: pr });
+    expect(refused.isError).toBe(true);
+    expect(refused.content[0]?.text).toBe('add link: not granted');
+    expect((await call(mcp, 'link_card', { card: card.id, url: 'https://gitlab.com/o/r/issues/1' })).isError).toBe(
+      true,
+    );
+
+    expect(json(await call(mcp, 'link_card', { card: card.id, url: pr }))).toMatchObject({
+      label: 'salty-max/marrow#12',
+      kind: 'pr',
+      url: 'https://github.com/salty-max/marrow/pull/12',
+      by: 'max',
+      via: 'Claude Code',
+    });
+    // GitHub names are case-insensitive, so this is the same pull request.
+    const duplicate = await call(mcp, 'link_card', {
+      card: card.id,
+      url: 'github.com/Salty-Max/Marrow/pull/12',
+    });
+    expect(duplicate.content[0]?.text).toBe('add link: this link is already on the card');
+
+    // The web's own link: the client may not remove it, the web may.
+    const web = await board.addLink(max.db, card.id, { owner: 'o', repo: 'r', kind: 'branch', ref: 'main' });
+    expect(web.client_id).toBeNull();
+    const notYours = await call(mcp, 'unlink_card', { card: card.id, url: 'https://github.com/o/r/tree/main' });
+    expect(notYours.content[0]?.text).toBe('remove link: not found, or not granted');
+
+    const read = json(await call(reader, 'read_card', { card: card.id })) as { links: { label: string }[] };
+    expect(read.links.map((l) => l.label)).toEqual(['salty-max/marrow#12', 'o/r@main']);
+    expect((await call(reader, 'unlink_card', { card: card.id, url: pr })).isError).toBe(true);
+    expect(json(await call(mcp, 'unlink_card', { card: card.id, url: pr }))).toMatchObject({
+      removed: { label: 'salty-max/marrow#12' },
+    });
+
+    const seen = await board.readCard(max.db, card.id);
+    expect(seen.links.map((l) => l.url)).toEqual(['https://github.com/o/r/tree/main']);
+    const linkActivity = seen.activity.filter((a) => a.kind.startsWith('link.'));
+    expect(linkActivity.map((a) => [a.kind, a.client_id, a.client_name])).toEqual([
+      ['link.added', claude.clientId, 'Claude Code'],
+      ['link.added', null, null],
+      ['link.removed', claude.clientId, 'Claude Code'],
+    ]);
+    expect(linkActivity[0]?.data).toMatchObject({ kind: 'pr', owner: 'salty-max', repo: 'marrow', ref: '12' });
+  });
+
+  test("a handoff's GitHub links become card links, and its text stays as it was", async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Handed off' });
+    const claude = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment']);
+    const mcp = await connect(claude.token);
+    await board.addLink(max.db, card.id, { owner: 'salty-max', repo: 'marrow', kind: 'pr', ref: '12' });
+
+    const links = [
+      'https://github.com/salty-max/marrow/pull/12',
+      'https://github.com/salty-max/marrow/tree/feature/save-v3',
+      'branch feature/save-v3, not a URL',
+      'https://example.test/notes',
+    ];
+    const handoff = await call(mcp, 'comment_on_card', {
+      card: card.id,
+      body: 'Reader done.',
+      handoff: { changed: [], decided: [], links, next: 'Review the PR' },
+    });
+    expect(handoff.isError).toBeFalsy();
+
+    const seen = await board.readCard(max.db, card.id);
+    expect(seen.links.map((l) => [l.kind, l.ref, l.client_name])).toEqual([
+      ['pr', '12', null],
+      ['branch', 'feature/save-v3', 'Claude Code'],
+    ]);
+    for (const link of links) expect(seen.comments[0]?.body).toContain(`- ${link}`);
+    expect(seen.comments[0]?.data).toMatchObject({ links });
+  });
+
+  test("one client id shared by two members removes only its own person's links, by any form of the URL", async () => {
+    const max = await testUser('max');
+    const ana = await testUser('ana');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Shared' });
+    // No membership policy lets a person add another, so the owner role does.
+    const db = new SQL(DB_URL);
+    try {
+      await db`insert into public.memberships (workspace_id, user_id) values (${marrow.id}, ${ana.id})`;
+    } finally {
+      await db.close();
+    }
+    const clientId = await registerClient('Claude Code');
+    const tokenFor = (user: typeof max) =>
+      authorize(clientId, user.db, async () => {
+        const { error } = await user.db.rpc('set_client_grants', {
+          client: clientId,
+          client_name: 'Claude Code',
+          workspaces: [marrow.id],
+          actions: ['read', 'comment'],
+        });
+        if (error) throw error;
+      });
+    const asMax = await connect(await tokenFor(max));
+    const asAna = await connect(await tokenFor(ana));
+
+    const sha = 'abcdef1234567890abcdef1234567890abcdef12';
+    expect(
+      (await call(asMax, 'link_card', { card: card.id, url: 'https://github.com/o/r/pull/7' })).isError,
+    ).toBeFalsy();
+    expect(
+      (await call(asMax, 'link_card', { card: card.id, url: `https://github.com/o/r/commit/${sha}` })).isError,
+    ).toBeFalsy();
+
+    const denied = await call(asAna, 'unlink_card', { card: card.id, url: 'https://github.com/o/r/pull/7' });
+    expect(denied.content[0]?.text).toBe('remove link: not found, or not granted');
+    expect((await call(asMax, 'unlink_card', { card: card.id, url: 'o/r#7' })).isError).toBeFalsy();
+    expect(
+      (await call(asMax, 'unlink_card', { card: card.id, url: 'github.com/o/r/commit/abcdef1' })).isError,
+    ).toBeFalsy();
+    expect((await board.readCard(max.db, card.id)).links).toEqual([]);
   });
 });

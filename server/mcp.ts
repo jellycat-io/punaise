@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
+import { KIND_LABEL, linkLabel, parseGithubLink, type GithubLink } from '../src/domain/github-link.ts';
 
 /** The largest JSON-RPC body read; the tools' own limits below keep a real call far under it. */
 const MAX_BODY_BYTES = 256 * 1024;
@@ -15,6 +16,12 @@ const MAX_BODY_BYTES = 256 * 1024;
 // Input limits, at or under the database's own checks (supabase/migrations).
 const cardInput = z.string().min(1).max(2000).describe('The card id or its board link');
 const columnInput = z.string().min(1).max(100).describe('A column name or id');
+const urlInput = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2000)
+  .describe('A GitHub issue, pull request, branch or commit URL, or owner/repo#12');
 const handoffItems = (what: string) => z.array(z.string().trim().min(1).max(1000)).max(30).describe(what);
 
 export type McpConfig = {
@@ -41,6 +48,37 @@ function cardRef(ref: string): string {
   if (!id) throw new board.BoardError(`not a card id or card link: ${quote(ref)}`);
   return id;
 }
+
+function githubLink(url: string): GithubLink {
+  const parsed = parseGithubLink(url);
+  if (!parsed.ok) throw new board.BoardError(`${parsed.error}: ${quote(url)}`);
+  return parsed.link;
+}
+
+const NUMBERED = new Set(['issue', 'pr', 'number']);
+
+/**
+ * Whether a pinned link is the one a URL names: `owner/repo#12` matches an issue or PR 12, and a
+ * short sha matches the full one it begins.
+ */
+function sameLink(pinned: GithubLink, wanted: GithubLink): boolean {
+  if (pinned.owner.toLowerCase() !== wanted.owner.toLowerCase()) return false;
+  if (pinned.repo.toLowerCase() !== wanted.repo.toLowerCase()) return false;
+  if (wanted.kind === 'number') return NUMBERED.has(pinned.kind) && pinned.ref === wanted.ref;
+  if (wanted.kind === 'commit')
+    return pinned.kind === 'commit' && (pinned.ref.startsWith(wanted.ref) || wanted.ref.startsWith(pinned.ref));
+  return pinned.kind === wanted.kind && pinned.ref === wanted.ref;
+}
+
+/** A link as the tools return it. */
+const linkOut = (l: board.CardLink) => ({
+  label: linkLabel(l),
+  kind: l.kind,
+  kind_label: KIND_LABEL[l.kind],
+  url: l.url,
+  by: l.author?.display_name,
+  via: l.client_name ?? 'web',
+});
 
 async function columnByName(db: board.Db, workspaceId: string, column: string): Promise<string> {
   const columns = await board.listColumns(db, workspaceId);
@@ -118,7 +156,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'read_card',
     {
       description:
-        'A card in full: description, column, comments (handoffs included) and activity. Start here when ' +
+        'A card in full: description, column, GitHub links, comments (handoffs included) and activity. Start here when ' +
         'given a card link as task context: the latest handoff says where to pick up.',
       inputSchema: { card: cardInput },
       annotations: { readOnlyHint: true },
@@ -131,6 +169,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         title: c.title,
         column: c.column?.name,
         description: c.description,
+        links: c.links.map(linkOut),
         comments: c.comments.map((m) => ({
           at: m.created_at,
           by: m.author?.display_name,
@@ -184,7 +223,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'Adds a comment. To hand the task off, fill `handoff`: what changed, what was decided, the branch ' +
-        'or PR links, and the next step, so a fresh session can pick up from the card alone.',
+        'or PR links, and the next step, so a fresh session can pick up from the card alone. Each handoff ' +
+        'link that is a GitHub URL is also pinned to the card as a link.',
       inputSchema: {
         card: cardInput,
         body: z.string().trim().min(1).max(board.COMMENT_MAX).describe('The comment, or the handoff summary'),
@@ -212,6 +252,41 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         return { id: c.id, kind: c.kind, by: c.author?.display_name, via: c.client_name };
       },
     ),
+  );
+
+  server.registerTool(
+    'link_card',
+    {
+      description:
+        'Pins a GitHub issue, pull request, branch or commit to a card. Only the URL is stored: Punaise ' +
+        'calls no GitHub API and needs no GitHub permission.',
+      inputSchema: { card: cardInput, url: urlInput },
+    },
+    run('link_card', async ({ card, url }: { card: string; url: string }) =>
+      linkOut(await board.addLink(db, cardRef(card), githubLink(url))),
+    ),
+  );
+
+  server.registerTool(
+    'unlink_card',
+    {
+      description:
+        'Removes a GitHub link from a card, named by its URL; owner/repo#12 matches an issue or PR 12, and a ' +
+        'short sha the full one. A client may remove only the links it added itself.',
+      inputSchema: { card: cardInput, url: urlInput },
+      annotations: { destructiveHint: true },
+    },
+    run('unlink_card', async ({ card, url }: { card: string; url: string }) => {
+      const wanted = githubLink(url);
+      const { links } = await board.readCard(db, cardRef(card));
+      const [found, ...more] = links.filter((l) => sameLink(l, wanted));
+      if (!found) throw new board.BoardError(`no link ${linkLabel(wanted)} on this card`);
+      if (more.length > 0)
+        throw new board.BoardError(
+          `${linkLabel(wanted)} matches ${more.length + 1} links on this card; give the full URL`,
+        );
+      return { removed: linkOut(await board.removeLink(db, found.id)) };
+    }),
   );
 
   server.registerTool(
