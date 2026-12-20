@@ -90,7 +90,7 @@ pair. Why: the theme looked right but four of its pairs were below the floor.
 ## 2026-12-20 · A card moves by keyboard through its Column field
 
 The card panel has a Column select that moves the card, and a live region says each move (by
-drag or by the field) aloud. Proposed by the audit, the owner to confirm. Rules out a per-card
+drag or by the field) aloud (the owner's call). Rules out a per-card
 "Move to" menu for now: it would need a menu part and saves one step (opening the card) over the
 field. Escape closes the panel from anywhere on the page, except in a comment box holding an
 unsent draft.
@@ -103,8 +103,8 @@ domain for good, so it waits for the owner's domain), nosniff, `X-Frame-Options:
 Permissions-Policy denying the device APIs. The Content-Security-Policy that names the Supabase
 origin is written into `index.html` by the build (`build/csp.ts`), since only the build knows that
 origin and `vercel.json` cannot read environment variables. The theme's first-paint script is a
-file so `script-src` stays `'self'`. Proposed by the audit; `includeSubDomains` is the owner's to
-confirm once the domain is known. Not verified on Vercel: nothing is deployed.
+file so `script-src` stays `'self'`. The HSTS policy (`includeSubDomains`, and whether to preload)
+waits until the domain is known (the owner's call). Not verified on Vercel: nothing is deployed.
 
 ## 2026-12-20 · The MCP endpoint answers native clients only
 
@@ -120,8 +120,8 @@ Rules out browser-based MCP clients until one is needed.
 `/account` exports what Punaise holds about the person as JSON and deletes the account; both
 refuse an MCP client's token. Deletion removes the workspaces the person alone belongs to; in a
 shared workspace their cards and comments stay, attributed to "a deleted user", and the
-longest-standing other member becomes owner. Proposed by the audit, the owner to confirm. Why
-keep the words: a handoff history is the other members' record too, and deleting them leaves
+longest-standing other member becomes owner; Supabase Auth's audit rows about the person are
+deleted with the account (the owner's call). Why keep the words: a handoff history is the other members' record too, and deleting them leaves
 holes in their cards. Today every workspace has one member, so only the first branch runs.
 Details and processors: `docs/privacy.md`.
 
@@ -130,4 +130,17 @@ Details and processors: `docs/privacy.md`.
 The legal notice and the privacy notice read the publisher's name, legal form, SIRET,
 registration, VAT number, address, contact and publication director from
 `src/features/legal/publisher.ts`. Every field is empty and shows as a visible blank until the
-owner fills it; no session writes one. `SECURITY.md`'s reporting address is open the same way.
+owner fills it himself; no session writes one.
+
+## 2026-12-20 · Vulnerabilities reported through GitHub
+
+`SECURITY.md` points reporters at GitHub's private vulnerability reporting on
+`jellycat-io/punaise`, which is enabled there (the owner's call). Why: no mailbox to run, and
+reports arrive as private advisories beside the code.
+
+## 2026-12-20 · No licence: all rights reserved
+
+The repository stays without a licence file, and the README says the code is public as a portfolio
+piece and is not licensed for reuse (the owner's call). Why: it keeps selling Punaise open, and
+the line saves a reader from wondering. Rules out an open-source or source-available licence for
+now.

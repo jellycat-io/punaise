@@ -2,9 +2,8 @@
 
 ## Reporting a vulnerability
 
-Please report a vulnerability privately, never in a public issue or pull request.
-
-- **Email:** _[the owner's security contact: not chosen yet]_
+Please report a vulnerability privately through GitHub, never in a public issue or pull request:
+[report a vulnerability](https://github.com/jellycat-io/punaise/security/advisories/new).
 
 Say what you found, how to reproduce it, and what it exposes. You get an answer once the report
 is read, and credit in the fix if you want it.

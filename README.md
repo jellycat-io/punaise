@@ -3,6 +3,9 @@
 A digital corkboard for software projects built with AI. Pin a card, move it across columns, and
 hand a task to a fresh Claude Code or Codex session through MCP: the card is the whole context.
 
+The code is public as a portfolio piece and is not licensed for reuse: all rights reserved.
+Security reports: `SECURITY.md`.
+
 ## Run it
 
 ```bash
