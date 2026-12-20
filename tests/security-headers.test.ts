@@ -20,10 +20,19 @@ test('every response carries the transport and framing headers', () => {
 
 test('the page policy allows the Supabase origin for fetch and websocket, and nothing else outside', () => {
   const policy = contentSecurityPolicy('https://abc.supabase.co/');
-  expect(policy).toContain("connect-src 'self' https://abc.supabase.co wss://abc.supabase.co");
-  expect(policy).toContain("script-src 'self'");
-  expect(policy).not.toContain('unsafe');
-  expect(policy).not.toContain('*');
+  // Every directive is pinned whole, so no source slips into one. Inline styles are the one
+  // exception to 'self' (docs/decisions.md).
+  expect(policy.split('; ')).toEqual([
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self'",
+    "font-src 'self'",
+    "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ]);
 });
 
 test('the policy goes in before any script', () => {
