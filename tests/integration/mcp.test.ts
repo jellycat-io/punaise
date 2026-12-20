@@ -98,6 +98,10 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     });
     expect(handoff.isError).toBeFalsy();
     expect(json(await call(mcp, 'move_card', { card: card.id, column: 'Review' }))).toMatchObject({ id: card.id });
+    expect(json(await call(mcp, 'archive_card', { card: card.id }))).toMatchObject({ id: card.id });
+    expect(
+      (json(await call(mcp, 'read_card', { card: card.id })) as { archived_at: string | null }).archived_at,
+    ).not.toBeNull();
 
     // What the web board reads, with the web session.
     const seen = await board.readCard(max.db, card.id);
@@ -111,6 +115,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       ['comment.added', 'Claude Code'],
       ['link.added', 'Claude Code'],
       ['card.moved', 'Claude Code'],
+      ['card.archived', 'Claude Code'],
     ]);
     expect(logs.some((l) => l.startsWith('tool comment_on_card ok'))).toBe(true);
   });
@@ -165,6 +170,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect((await call(mcp, 'list_cards', { workspace_id: secret.id })).content[0]?.text).toBe('[]');
     expect((await call(mcp, 'comment_on_card', { card: card.id, body: 'hi' })).isError).toBe(true);
     expect((await call(mcp, 'move_card', { card: card.id, column: 'Done' })).isError).toBe(true);
+    expect((await call(mcp, 'archive_card', { card: card.id })).isError).toBe(true);
     expect((await call(mcp, 'create_card', { workspace_id: marrow.id, title: 'x' })).isError).toBe(true);
 
     // Another user's client, granted on its own workspace, still sees none of max's.

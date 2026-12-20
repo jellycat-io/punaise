@@ -158,6 +158,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         link: link(c),
         title: c.title,
         column: c.column?.name,
+        archived_at: c.archived_at,
         description: c.description,
         links: c.links.map(linkOut),
         comments: c.comments.map((m) => ({
@@ -289,6 +290,17 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       const moved = await board.moveCard(db, current.id, await columnByName(db, current.workspace_id, column));
       return summary(moved);
     }),
+  );
+
+  server.registerTool(
+    'archive_card',
+    {
+      description:
+        'Archives a card: it leaves the board and search, keeps its comments and links, and a person can restore ' +
+        'it from the web app. Needs the move grant. There is no tool to delete a card.',
+      inputSchema: { card: cardInput },
+    },
+    run('archive_card', async ({ card }: { card: string }) => summary(await board.archiveCard(db, cardRef(card)))),
   );
 }
 

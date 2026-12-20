@@ -26,7 +26,8 @@ protected resource. The flow on first connect:
    metadata, and registers itself (dynamic client registration). It now has a `client_id`.
 3. It opens your browser on Supabase's authorize endpoint, which sends you to Punaise's own consent
    page (`/oauth/consent`). You sign in if needed, then tick the workspaces and actions (read,
-   comment, move, create) this client gets. Comment also covers adding and removing GitHub links.
+   comment, move, create) this client gets. Comment also covers adding and removing GitHub links;
+   move also covers archiving a card, and no client restores or deletes one.
 4. The consent page writes those choices to `mcp_grants`, then approves. The client exchanges the
    code (PKCE) for an access token. That token carries your `sub` **and** the client's
    `client_id`.
