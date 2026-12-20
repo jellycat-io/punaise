@@ -247,3 +247,35 @@ copied into `src/styles.css` are gone. `tests/security-headers.test.ts` pins eve
 whole, so no source can slip into `script-src` or any other. Not taken: a hash of that one static
 `<style>` instead of `'unsafe-inline'`; it keeps styles strict but breaks whenever Base UI changes
 the rule's text.
+
+## 2026-12-20 · The site footer, slim on boards
+
+Every page but a board scrolls as a whole and ends with the full footer: the mark and a line on
+what Punaise is, then link groups (Product when signed in, Legal always, Project), then
+"© 2026" with the publisher's name from `src/features/legal/publisher.ts` (a visible blank while
+it is null) and the version from `package.json`. A signed-in board keeps the fixed-height shell
+it needs and gets one 33 px row instead: the two legal links and the version, the same height as
+the bar it replaces. Why: the board scrolls inside itself and needs every pixel of height, while
+the other pages are short documents where a footer after the content costs nothing. Before this,
+the shell was fixed-height everywhere, so a long workspace list or account page scrolled inside
+`main`; now only the board does. A page change scrolls the window back to the top, and the html
+element reserves the scrollbar's gutter so the header does not shift between pages.
+
+- The footer is the `contentinfo` landmark; each link group is a `<nav>` named by its visible
+  heading. The slim row's nav is labelled "Legal".
+- The GitHub links open in the same tab and their text says so ("Source on GitHub", "Security
+  policy on GitHub", "MCP setup on GitHub"), so no new-tab warning is needed. The security link
+  is `SECURITY.md`, which itself links the private reporting page.
+- Every link is at least 24 px tall (2.5.8). The links are muted text, full text when hovered or
+  current; hover only adds an underline and reveals nothing. No new token: the pairs the footer
+  uses are pinned by name in `tests/contrast.test.ts` (muted link 4.5:1, mark as a graphic 3:1,
+  the blank on `--muted`).
+- The mark is `public/assets/punaise-v3-mark.svg` used as a CSS mask painted in `--primary`, so
+  it follows the theme (violet, lavender) instead of the file's fixed violet, which measures
+  2.71:1 on the dark page. It is decorative next to the name.
+- The version reaches the bundle through Vite's `define` as `import.meta.env.APP_VERSION`; the
+  rest of `package.json` stays out of it.
+- The theme control stays in the header. Moving it to the footer would bury it below the fold on
+  long pages and leave it out of the slim board row, where people spend their time.
+- Checked in the browser, light and dark, at 1024 px and 375 px, signed in and out: groups stack
+  below 640 px with no horizontal scroll, and the focus ring shows on every link by keyboard.
