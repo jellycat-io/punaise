@@ -224,6 +224,8 @@ over focus, so each part adds `aria-invalid:focus-visible:` ring and border clas
 
 ## 2026-12-20 · The card panel below md is a sheet
 
+Superseded by "The card is a modal sheet at every width", below.
+
 From 768 px up the card panel stays a labelled region beside the board, 28 rem wide. Below, it is
 a full-width modal shadcn Sheet (Base UI's Dialog): focus goes to the card's title, Tab stays inside, Escape closes it
 unless the comment box holds a draft, the description saves first, and focus returns to the card's
@@ -724,3 +726,46 @@ They are shadcn's Sonner (`src/components/ui/sonner.tsx`), called only through
 - Copy is short and plain, with no exclamation marks. The CSP needs no new allowance: Sonner's
   injected `<style>` falls under the existing `style-src 'unsafe-inline'`, checked against the
   production build.
+
+## 2026-12-20 · The card is a modal sheet at every width
+
+The owner found that Escape and a click outside did not close the card on a wide screen: from
+768 px up it was a non-modal region beside the board, so neither did anything there. The card is
+now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 rem from 640 px.
+
+- Escape, a click outside and the close button close it; the description saves first and focus
+  returns to the card's tile. A click on a toast is not a click outside, and the Escape that ends
+  an input method's composition does not close it.
+- It slides in and out with shadcn's own transition (a fade and 2.5 rem of travel, the overlay
+  fading with it): the board keeps the sheet mounted until Base UI says the exit has played, and
+  opens it a frame after mounting so the entry plays too. With reduced motion asked for, the
+  app's global rule cuts every transition to nothing: no slide, no fade.
+- **No non-modal side panel kept.** It would need its own Escape, outside-click and focus-return
+  code next to the Sheet's, and with the board still live beside it the keyboard has two places to
+  be. One kind of card view is one set of behaviour to keep right.
+- The modal hides the board from screen readers, so the move failure shows inside the sheet; a
+  move's toast is heard there because Base UI keeps live regions exposed.
+- **An unsent comment is kept, not asked about.** Closing the card keeps its draft, per card, in
+  the tab's memory; reopening it shows the draft again, and a reload drops it. A question on every
+  close would get in the way of the close the owner asked for, and nothing is stored anywhere.
+
+## 2026-12-20 · Archiving and deleting cards
+
+- **Archive** is reversible. `cards.archived_at` hides the card from the board, search and
+  `list_cards`; the board's Archived sheet lists a workspace's archived cards, newest first, and
+  restores one to the column it left. Archive and restore each leave an activity row; archiving
+  twice keeps the first date.
+- **Delete** is permanent, behind a dialog that names the card, Cancel first. Its comments and
+  links go with it.
+- **A deleted card's history goes too.** `activity.card_id` cascades and stays so: deleting for
+  good means its comments' text and its log go, not linger in rows that point at nothing. The
+  workspace keeps one `card.deleted` row naming the title and the old id, stamped with who did it
+  and through which client. Deleting a whole workspace writes no such row.
+- **Who** (the session's proposal, the owner's call): any member archives and restores; deleting is
+  for the web app only (`private.is_web()`), by the card's author or a workspace owner, so a member
+  cannot erase someone else's work. An MCP client archives with `archive_card` under the `move`
+  grant, since it takes a card off the board as a move does; it never restores or deletes. The
+  guard trigger refuses a client's restore and the delete policy refuses any client.
+- **Undo:** archiving says "Card archived." with an Undo action that restores the card; the toast
+  lasts 10 s, pauses like any toast and is reached with Alt+T. Focus goes to the Archived button,
+  where the card can be found again. A delete has no undo; its toast names the card.
