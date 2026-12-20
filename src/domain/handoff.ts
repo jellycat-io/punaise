@@ -9,7 +9,7 @@ export type Handoff = {
 };
 
 const section = (title: string, items: string[]): string =>
-  items.length ? `**${title}**\n${items.map((item) => `- ${item}`).join('\n')}\n` : '';
+  items.length ? `**${title}**\n${items.map((item) => `- ${item}`).join('\n')}` : '';
 
 /** The comment body the board shows for a handoff; the structured fields stay in `data`. */
 export function handoffBody(summary: string, handoff: Handoff): string {

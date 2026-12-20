@@ -16,6 +16,18 @@ test('a handoff body leads with the summary and ends with the next step', () => 
   expect(body.endsWith('**Next step**\nFix the roundtrip test')).toBe(true);
 });
 
+test('one blank line separates the sections', () => {
+  expect(handoffBody('Migration runs.', handoff)).toBe(
+    [
+      'Migration runs.',
+      '**Changed**\n- save v3 reader',
+      '**Decided**\n- keep v2 files readable',
+      '**Branch / PR**\n- https://github.com/salty-max/marrow/pull/12',
+      '**Next step**\nFix the roundtrip test',
+    ].join('\n\n'),
+  );
+});
+
 test('an empty section is left out', () => {
   expect(handoffBody('x', { ...handoff, decided: [] })).not.toContain('Decided');
 });
