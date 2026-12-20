@@ -2,10 +2,11 @@ import { Plus } from 'lucide-react';
 import { useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { createCard, moveCard, type Card, type Column } from '@/db/board.ts';
+import { createCard, moveCard, type BoardCard, type Column } from '@/db/board.ts';
 import { navigate } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { TileLinks } from './card-links.tsx';
 import { CardPanel } from './card-panel.tsx';
 import { useBoard } from './use-board.ts';
 
@@ -25,7 +26,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const open = cardId && data?.open?.id === cardId ? data.open : null;
   useTitle(open?.title, data?.workspace.name);
 
-  async function move(card: Card, column: Column) {
+  async function move(card: BoardCard, column: Column) {
     if (!data || card.column_id === column.id) return;
     setFailure(null);
     // Optimistic: the card moves now, the reload that the activity row triggers confirms it.
@@ -123,9 +124,9 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
 
 function BoardColumn(props: {
   column: Column;
-  cards: Card[];
+  cards: BoardCard[];
   openCardId: string | null;
-  onOpen: (card: Card) => void;
+  onOpen: (card: BoardCard) => void;
   onDrop: (cardId: string) => void;
   onCreate: (title: string) => Promise<void>;
 }) {
@@ -194,6 +195,7 @@ function BoardColumn(props: {
               className="w-full cursor-grab rounded-lg border bg-card px-3 py-2.5 text-left text-sm break-words shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary"
             >
               {card.title}
+              <TileLinks links={card.links} />
             </button>
           </li>
         ))}

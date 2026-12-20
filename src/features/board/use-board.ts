@@ -4,14 +4,14 @@ import {
   listColumns,
   listWorkspaces,
   readCard,
-  type Card,
+  type BoardCard,
   type CardDetail,
   type Column,
   type Workspace,
 } from '@/db/board.ts';
 import { supabase } from '@/lib/supabase.ts';
 
-export type BoardData = { workspace: Workspace; columns: Column[]; cards: Card[]; open: CardDetail | null };
+export type BoardData = { workspace: Workspace; columns: Column[]; cards: BoardCard[]; open: CardDetail | null };
 
 async function fetchBoard(workspaceId: string, cardId: string | null): Promise<BoardData> {
   const [workspaces, columns, cards, open] = await Promise.all([

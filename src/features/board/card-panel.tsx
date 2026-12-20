@@ -18,7 +18,9 @@ import {
   type Comment,
 } from '@/db/board.ts';
 import { handoffSummary, isHandoff } from '@/domain/handoff.ts';
+import { linkLabel, type LinkKind } from '@/domain/github-link.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { CardLinks } from './card-links.tsx';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -38,6 +40,8 @@ const ACTIVITY: Record<string, string> = {
   'card.edited': 'edited the card',
   'card.reordered': 'reordered the card',
   'comment.added': 'commented',
+  'link.added': 'added the link',
+  'link.removed': 'removed the link',
 };
 
 const SECTION_HEADING = 'text-xs font-semibold text-muted-foreground uppercase';
@@ -241,6 +245,8 @@ export function CardPanel(props: {
             />
           </section>
 
+          <CardLinks cardId={card.id} links={card.links} onChanged={props.onChanged} />
+
           <section className="space-y-3" aria-labelledby={ids.comment}>
             <h3 id={ids.comment} className={SECTION_HEADING}>
               Comments
@@ -337,14 +343,19 @@ function CommentItem({ comment }: { comment: Comment }) {
 }
 
 function ActivityItem({ activity, columns }: { activity: Activity; columns: Column[] }) {
-  const to = (activity.data as { to?: string }).to;
-  const target = activity.kind === 'card.moved' ? columns.find((c) => c.id === to)?.name : undefined;
+  const data = activity.data as { to?: string; kind?: LinkKind; owner?: string; repo?: string; ref?: string };
+  const target =
+    activity.kind === 'card.moved'
+      ? columns.find((c) => c.id === data.to)?.name
+      : activity.kind.startsWith('link.') && data.kind && data.owner && data.repo && data.ref
+        ? linkLabel({ kind: data.kind, owner: data.owner, repo: data.repo, ref: data.ref })
+        : undefined;
   return (
     <li className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
       <Who name={activity.actor?.display_name} client={activity.client_name} />
       <span>
         {ACTIVITY[activity.kind] ?? activity.kind}
-        {target ? ` to ${target}` : ''}
+        {target ? `${activity.kind === 'card.moved' ? ' to' : ''} ${target}` : ''}
       </span>
       <time dateTime={activity.created_at} className="text-xs">
         · {when(activity.created_at)}
