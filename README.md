@@ -68,6 +68,7 @@ shows both clients' changes, and neither client can reach a workspace it was not
 | `src/components/ui/` | shadcn/ui parts |
 | `server/` | the MCP server (`mcp.ts`) and its local entry (`dev.ts`) |
 | `api/` | Vercel's entry for the MCP server |
+| `build/` | build-time code: the Content-Security-Policy written into `index.html` |
 | `supabase/` | local config and migrations (schema, RLS, triggers) |
 | `scripts/` | `mcp-client.ts`, the debugging MCP client |
 | `tests/` | unit tests; `integration/` needs local Supabase |

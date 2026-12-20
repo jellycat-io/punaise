@@ -9,6 +9,14 @@ import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
 
+/** The largest JSON-RPC body read; the tools' own limits below keep a real call far under it. */
+const MAX_BODY_BYTES = 256 * 1024;
+
+// Input limits, at or under the database's own checks (supabase/migrations).
+const cardInput = z.string().min(1).max(2000).describe('The card id or its board link');
+const columnInput = z.string().min(1).max(100).describe('A column name or id');
+const handoffItems = (what: string) => z.array(z.string().min(1).max(1000)).max(30).describe(what);
+
 export type McpConfig = {
   supabaseUrl: string;
   supabaseKey: string;
@@ -25,9 +33,12 @@ const text = (value: unknown) => ({
 });
 const failure = (message: string) => ({ ...text(message), isError: true });
 
+/** Echoes at most this much of a caller's input in an error, which also goes to the log. */
+const quote = (input: string) => JSON.stringify(input.length > 80 ? `${input.slice(0, 80)}…` : input);
+
 function cardRef(ref: string): string {
   const id = parseCardRef(ref);
-  if (!id) throw new board.BoardError(`not a card id or card link: ${ref}`);
+  if (!id) throw new board.BoardError(`not a card id or card link: ${quote(ref)}`);
   return id;
 }
 
@@ -35,7 +46,7 @@ async function columnByName(db: board.Db, workspaceId: string, column: string): 
   const columns = await board.listColumns(db, workspaceId);
   const found = columns.find((c) => c.id === column || c.name.toLowerCase() === column.trim().toLowerCase());
   if (!found)
-    throw new board.BoardError(`no column "${column}"; the columns are ${columns.map((c) => c.name).join(', ')}`);
+    throw new board.BoardError(`no column ${quote(column)}; the columns are ${columns.map((c) => c.name).join(', ')}`);
   return found.id;
 }
 
@@ -95,7 +106,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'search_cards',
     {
       description: 'Cards whose title or description contains the query, newest change first.',
-      inputSchema: { query: z.string().min(1), workspace_id: z.string().uuid().optional() },
+      inputSchema: { query: z.string().min(1).max(200), workspace_id: z.string().uuid().optional() },
       annotations: { readOnlyHint: true },
     },
     run('search_cards', async ({ query, workspace_id }: { query: string; workspace_id?: string | undefined }) =>
@@ -109,7 +120,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       description:
         'A card in full: description, column, comments (handoffs included) and activity. Start here when ' +
         'given a card link as task context: the latest handoff says where to pick up.',
-      inputSchema: { card: z.string().describe('The card id or its board link') },
+      inputSchema: { card: cardInput },
       annotations: { readOnlyHint: true },
     },
     run('read_card', async ({ card }: { card: string }) => {
@@ -145,7 +156,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         workspace_id: z.string().uuid(),
         title: z.string().min(1).max(200),
         description: z.string().max(20000).optional(),
-        column: z.string().optional().describe('A column name or id'),
+        column: columnInput.optional(),
       },
     },
     run(
@@ -175,14 +186,14 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         'Adds a comment. To hand the task off, fill `handoff`: what changed, what was decided, the branch ' +
         'or PR links, and the next step, so a fresh session can pick up from the card alone.',
       inputSchema: {
-        card: z.string().describe('The card id or its board link'),
-        body: z.string().min(1).max(20000).describe('The comment, or the handoff summary'),
+        card: cardInput,
+        body: z.string().min(1).max(board.COMMENT_MAX).describe('The comment, or the handoff summary'),
         handoff: z
           .object({
-            changed: z.array(z.string()),
-            decided: z.array(z.string()),
-            links: z.array(z.string()).describe('Branch, issue or pull request URLs'),
-            next: z.string().min(1),
+            changed: handoffItems('What changed'),
+            decided: handoffItems('What was decided'),
+            links: handoffItems('Branch, issue or pull request URLs'),
+            next: z.string().min(1).max(2000),
           })
           .optional(),
       },
@@ -208,8 +219,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description: 'Moves a card to another column of its workspace.',
       inputSchema: {
-        card: z.string().describe('The card id or its board link'),
-        column: z.string().describe('A column name or id'),
+        card: cardInput,
+        column: columnInput,
       },
     },
     run('move_card', async ({ card, column }: { card: string; column: string }) => {
@@ -232,17 +243,31 @@ function unauthorized(origin: string): Response {
   });
 }
 
+/**
+ * The well-known metadata is public, so any origin may read it. The endpoint itself answers
+ * native clients only: a request carrying a foreign Origin is a browser page, refused as the
+ * MCP spec asks (DNS rebinding), and no CORS header lets a page read a response.
+ */
+const PUBLIC_CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, HEAD, OPTIONS',
+  'access-control-allow-headers': 'mcp-protocol-version',
+};
+
 export function createMcpHandler(config: McpConfig): (req: Request) => Promise<Response> {
   const authServer = `${config.supabaseUrl.replace(/\/+$/, '')}/auth/v1`;
 
   const metadata = (origin: string) =>
-    Response.json({
-      resource: `${origin}/mcp`,
-      authorization_servers: [authServer],
-      bearer_methods_supported: ['header'],
-      scopes_supported: ['openid', 'email', 'profile'],
-      resource_name: 'Punaise',
-    });
+    Response.json(
+      {
+        resource: `${origin}/mcp`,
+        authorization_servers: [authServer],
+        bearer_methods_supported: ['header'],
+        scopes_supported: ['openid', 'email', 'profile'],
+        resource_name: 'Punaise',
+      },
+      { headers: PUBLIC_CORS },
+    );
 
   async function authenticate(req: Request): Promise<Caller | string> {
     const token = /^Bearer (.+)$/i.exec(req.headers.get('authorization') ?? '')?.[1];
@@ -270,25 +295,41 @@ export function createMcpHandler(config: McpConfig): (req: Request) => Promise<R
     const started = performance.now();
     const done = (res: Response, note = '') => {
       config.log?.(
-        `${req.method} ${url.pathname} ${res.status} ${Math.round(performance.now() - started)}ms ${note}`.trim(),
+        `${req.method} ${quote(url.pathname)} ${res.status} ${Math.round(performance.now() - started)}ms ${note}`.trim(),
       );
       return res;
     };
 
-    if (url.pathname.startsWith('/.well-known/oauth-protected-resource')) return done(metadata(origin));
+    if (url.pathname.startsWith('/.well-known/oauth-protected-resource')) {
+      if (req.method === 'OPTIONS') return done(new Response(null, { status: 204, headers: PUBLIC_CORS }));
+      if (req.method !== 'GET' && req.method !== 'HEAD')
+        return done(new Response(null, { status: 405, headers: { allow: 'GET, HEAD, OPTIONS' } }));
+      return done(metadata(origin));
+    }
     if (url.pathname !== '/mcp') return done(new Response('not found', { status: 404 }));
     if (req.method !== 'POST') return done(new Response(null, { status: 405, headers: { allow: 'POST' } }));
+    const from = req.headers.get('origin');
+    if (from && from !== origin)
+      return done(new Response('forbidden origin', { status: 403 }), `origin=${quote(from)}`);
 
-    const caller = await authenticate(req);
-    if (typeof caller === 'string') return done(unauthorized(origin), caller);
+    try {
+      const caller = await authenticate(req);
+      if (typeof caller === 'string') return done(unauthorized(origin), caller);
 
-    // Stateless (no session id generator): a server and a transport per request, nothing kept.
-    const server = new McpServer({ name: 'punaise', version: '0.0.0' });
-    tools(server, caller, config);
-    const transport = new WebStandardStreamableHTTPServerTransport({ enableJsonResponse: true });
-    await server.connect(transport);
-    const res = await transport.handleRequest(req);
-    return done(res, `user=${caller.userId} client=${caller.clientId}`);
+      // Stateless (no session id generator): a server and a transport per request, nothing kept.
+      const server = new McpServer({ name: 'punaise', version: '0.0.0' });
+      tools(server, caller, config);
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        enableJsonResponse: true,
+        maxRequestBodySize: MAX_BODY_BYTES,
+      });
+      await server.connect(transport);
+      const res = await transport.handleRequest(req);
+      return done(res, `user=${caller.userId} client=${caller.clientId}`);
+    } catch (error) {
+      // The detail goes to the log only; the caller gets no stack or internal message.
+      return done(Response.json({ error: 'server_error' }, { status: 500 }), quote(String(error)));
+    }
   };
 }
 

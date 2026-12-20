@@ -3,6 +3,7 @@ import { useLayoutEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 
 type Theme = 'system' | 'dark' | 'light';
+/** Also read by public/assets/theme-init.js, which applies the theme before first paint. */
 const KEY = 'punaise.theme';
 
 function initial(): Theme {

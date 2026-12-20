@@ -1,0 +1,19 @@
+# Weekly update pull requests, each held back three days after release: longer than
+# bunfig.toml's one-day minimumReleaseAge, so Dependabot never proposes what bun would refuse.
+version: 2
+updates:
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 3
