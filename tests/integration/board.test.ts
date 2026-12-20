@@ -3,7 +3,7 @@
 import { SQL } from 'bun';
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as board from '../../src/db/board.ts';
-import { githubUrl, isBranch } from '../../src/domain/github-link.ts';
+import { githubUrl } from '../../src/domain/github-link.ts';
 import { DB_URL, cleanUp, testUser } from './oauth-fixture.ts';
 
 describe.skipIf(process.env.PUNAISE_DB !== '1')('board rules', () => {
@@ -42,18 +42,18 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('board rules', () => {
     expect((await board.readCard(max.db, card.id)).title).toBe('Real');
   });
 
-  test('a card link holds only GitHub parts, whoever writes it, and its URL is rebuilt from them', async () => {
+  test('a card link holds only a pull request, whoever writes it, and its URL is rebuilt from the parts', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Linked' });
-    const link = (owner: string, repo: string, kind: 'issue' | 'pr' | 'branch' | 'commit' | 'number', ref: string) =>
+    const link = (owner: string, repo: string, kind: 'issue' | 'pr' | 'branch' | 'commit', ref: string) =>
       max.db.rpc('add_card_link', { card: card.id, owner, repo, kind, ref });
 
     expect((await link('evil.test', 'r', 'pr', '1')).error?.message).toContain('card_links_owner_valid');
     expect((await link('o', 'r/../../x', 'pr', '1')).error?.message).toContain('card_links_repo_valid');
     expect((await link('o', 'r', 'pr', '1?x=javascript:')).error?.message).toContain('card_links_ref_valid');
-    expect((await link('o', 'r', 'commit', 'zzzzzzz')).error?.message).toContain('card_links_ref_valid');
-    expect((await link('o', 'r', 'branch', 'a..b')).error?.message).toContain('card_links_ref_valid');
+    for (const kind of ['issue', 'branch', 'commit'] as const)
+      expect((await link('o', 'r', kind, '1')).error?.message).toContain('card_links_kind_supported');
     const raw = await max.db.from('card_links').insert({
       card_id: card.id,
       workspace_id: marrow.id,
@@ -70,35 +70,31 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('board rules', () => {
     try {
       await expect(
         db`insert into public.card_links (card_id, workspace_id, owner, repo, kind, ref)
-           values (${card.id}, ${marrow.id}, ${'evil.test/x'}, ${'r'}, 'issue', '1')`,
+           values (${card.id}, ${marrow.id}, ${'evil.test/x'}, ${'r'}, 'pr', '1')`,
       ).rejects.toThrow('card_links_owner_valid');
     } finally {
       await db.close();
     }
 
-    const branch = { owner: 'o', repo: 'r', kind: 'branch' as const, ref: "feat/é#x!'()%" };
-    const added = await board.addLink(max.db, card.id, branch);
-    expect(added.url).toBe(githubUrl(branch));
+    const pr = { owner: 'Salty-Max', repo: 'marrow.js', kind: 'pr' as const, ref: '12' };
+    const added = await board.addLink(max.db, card.id, pr);
+    expect(added.url).toBe(githubUrl(pr));
     expect(added.workspace_id).toBe(marrow.id);
     expect(added.created_by).toBe(max.id);
-    await expect(board.addLink(max.db, card.id, branch)).rejects.toThrow('add link: this link is already on the card');
-
-    // Where JavaScript and Postgres count or classify characters differently, both layers agree.
-    expect(isBranch('a\u0085b')).toBe(false);
-    expect((await link('o', 'r', 'branch', 'a\u0085b')).error?.message).toContain('card_links_ref_valid');
-    const astral = { ...branch, ref: '😀'.repeat(255) };
-    expect(isBranch(astral.ref)).toBe(true);
-    expect((await board.addLink(max.db, card.id, astral)).url).toBe(githubUrl(astral));
-    expect(isBranch('😀'.repeat(256))).toBe(false);
-    expect((await link('o', 'r', 'branch', '😀'.repeat(256))).error?.message).toContain('card_links_ref_valid');
+    await expect(board.addLink(max.db, card.id, { ...pr, owner: 'salty-max' })).rejects.toThrow(
+      'add link: this link is already on the card',
+    );
+    await expect(board.addLink(max.db, card.id, { ...pr, kind: 'issue' })).rejects.toThrow(
+      'add link: only pull request links for now',
+    );
   });
 
   test('the web adds and removes links, each logged, and a workspace goes with its links', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Linked' });
-    const added = await board.addLink(max.db, card.id, { owner: 'o', repo: 'r', kind: 'issue', ref: '3' });
-    expect((await board.listCards(max.db, marrow.id))[0]?.links).toEqual([{ kind: 'issue', ref: '3' }]);
+    const added = await board.addLink(max.db, card.id, { owner: 'o', repo: 'r', kind: 'pr', ref: '3' });
+    expect((await board.listCards(max.db, marrow.id))[0]?.links).toEqual([{ ref: '3' }]);
     await board.removeLink(max.db, added.id);
 
     const seen = await board.readCard(max.db, card.id);
@@ -109,7 +105,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('board rules', () => {
       ['link.removed', null],
     ]);
 
-    await board.addLink(max.db, card.id, { owner: 'o', repo: 'r', kind: 'issue', ref: '4' });
+    await board.addLink(max.db, card.id, { owner: 'o', repo: 'r', kind: 'pr', ref: '4' });
     const exported = (await max.db.rpc('export_my_data')).data as { card_links: { ref: string }[] };
     expect(exported.card_links.map((l) => l.ref)).toEqual(['4']);
     expect((await max.db.from('workspaces').delete().eq('id', marrow.id)).error).toBeNull();

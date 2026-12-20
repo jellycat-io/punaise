@@ -14,8 +14,8 @@ export type Profile = Pick<Tables['profiles']['Row'], 'id' | 'display_name' | 'a
 export type Comment = Tables['comments']['Row'] & { author: Profile | null };
 export type Activity = Tables['activity']['Row'] & { actor: Profile | null };
 export type CardLink = Tables['card_links']['Row'] & { author: Profile | null };
-/** A card as the board draws it: with its links' kinds and refs, for the tile's badge. */
-export type BoardCard = Card & { links: Pick<CardLink, 'kind' | 'ref'>[] };
+/** A card as the board draws it: with its links' refs, for the tile's badge. */
+export type BoardCard = Card & { links: Pick<CardLink, 'ref'>[] };
 export type CardDetail = Card & {
   column: Pick<Column, 'id' | 'name'> | null;
   comments: Comment[];
@@ -34,7 +34,8 @@ const REFUSED: Record<string, string> = {
   columns_name_not_blank: 'a column needs a name',
   card_links_owner_valid: 'not a GitHub account name',
   card_links_repo_valid: 'not a GitHub repository name',
-  card_links_ref_valid: 'not a valid issue number, branch or commit',
+  card_links_kind_supported: 'only pull request links for now',
+  card_links_ref_valid: 'not a pull request number',
   card_links_unique: 'this link is already on the card',
 };
 
@@ -70,7 +71,7 @@ export async function listCards(db: Db, workspaceId: string): Promise<BoardCard[
   return must(
     await db
       .from('cards')
-      .select('*, links:card_links(kind, ref)')
+      .select('*, links:card_links(ref)')
       .eq('workspace_id', workspaceId)
       .order('position')
       .order('created_at', { referencedTable: 'card_links' }),
@@ -151,8 +152,8 @@ const linkRpc = (db: Db, cardId: string, link: GithubLink) =>
     .maybeSingle();
 
 /**
- * A handoff comment, then a card link for each of its links that reads as GitHub; the others
- * stay text in the comment only. A link already on the card is left as it is.
+ * A handoff comment, then a card link for each of its links that reads as a pull request; the
+ * others stay text in the comment only. A link already on the card is left as it is.
  */
 export async function addHandoff(db: Db, cardId: string, summary: string, handoff: Handoff): Promise<Comment> {
   const body = handoffBody(summary, handoff);
@@ -172,7 +173,7 @@ export async function addHandoff(db: Db, cardId: string, summary: string, handof
   return added;
 }
 
-/** Pins a GitHub link to a card; the workspace, author and client come from the card and the token. */
+/** Pins a pull request to a card; the workspace, author and client come from the card and the token. */
 export async function addLink(db: Db, cardId: string, link: GithubLink): Promise<CardLink> {
   return must(await linkRpc(db, cardId, link), 'add link');
 }

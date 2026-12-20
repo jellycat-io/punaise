@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
-import { KIND_LABEL, linkLabel, parseGithubLink, type GithubLink } from '../src/domain/github-link.ts';
+import { linkLabel, parseGithubLink, type GithubLink } from '../src/domain/github-link.ts';
 
 /** The largest JSON-RPC body read; the tools' own limits below keep a real call far under it. */
 const MAX_BODY_BYTES = 256 * 1024;
@@ -21,7 +21,7 @@ const urlInput = z
   .trim()
   .min(1)
   .max(2000)
-  .describe('A GitHub issue, pull request, branch or commit URL, or owner/repo#12');
+  .describe('A GitHub pull request URL, or owner/repo#12 for pull request 12');
 const handoffItems = (what: string) => z.array(z.string().trim().min(1).max(1000)).max(30).describe(what);
 
 export type McpConfig = {
@@ -55,26 +55,16 @@ function githubLink(url: string): GithubLink {
   return parsed.link;
 }
 
-const NUMBERED = new Set(['issue', 'pr', 'number']);
-
-/**
- * Whether a pinned link is the one a URL names: `owner/repo#12` matches an issue or PR 12, and a
- * short sha matches the full one it begins.
- */
-function sameLink(pinned: GithubLink, wanted: GithubLink): boolean {
-  if (pinned.owner.toLowerCase() !== wanted.owner.toLowerCase()) return false;
-  if (pinned.repo.toLowerCase() !== wanted.repo.toLowerCase()) return false;
-  if (wanted.kind === 'number') return NUMBERED.has(pinned.kind) && pinned.ref === wanted.ref;
-  if (wanted.kind === 'commit')
-    return pinned.kind === 'commit' && (pinned.ref.startsWith(wanted.ref) || wanted.ref.startsWith(pinned.ref));
-  return pinned.kind === wanted.kind && pinned.ref === wanted.ref;
-}
+const sameLink = (pinned: GithubLink, wanted: GithubLink): boolean =>
+  pinned.kind === wanted.kind &&
+  pinned.ref === wanted.ref &&
+  pinned.owner.toLowerCase() === wanted.owner.toLowerCase() &&
+  pinned.repo.toLowerCase() === wanted.repo.toLowerCase();
 
 /** A link as the tools return it. */
 const linkOut = (l: board.CardLink) => ({
   label: linkLabel(l),
   kind: l.kind,
-  kind_label: KIND_LABEL[l.kind],
   url: l.url,
   by: l.author?.display_name,
   via: l.client_name ?? 'web',
@@ -224,7 +214,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       description:
         'Adds a comment. To hand the task off, fill `handoff`: what changed, what was decided, the branch ' +
         'or PR links, and the next step, so a fresh session can pick up from the card alone. Each handoff ' +
-        'link that is a GitHub URL is also pinned to the card as a link.',
+        'link that is a GitHub pull request URL is also pinned to the card as a link.',
       inputSchema: {
         card: cardInput,
         body: z.string().trim().min(1).max(board.COMMENT_MAX).describe('The comment, or the handoff summary'),
@@ -258,8 +248,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'link_card',
     {
       description:
-        'Pins a GitHub issue, pull request, branch or commit to a card. Only the URL is stored: Punaise ' +
-        'calls no GitHub API and needs no GitHub permission.',
+        'Pins a GitHub pull request to a card (only pull requests for now). Only the URL is stored: ' +
+        'Punaise calls no GitHub API and needs no GitHub permission.',
       inputSchema: { card: cardInput, url: urlInput },
     },
     run('link_card', async ({ card, url }: { card: string; url: string }) =>
@@ -271,20 +261,16 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'unlink_card',
     {
       description:
-        'Removes a GitHub link from a card, named by its URL; owner/repo#12 matches an issue or PR 12, and a ' +
-        'short sha the full one. A client may remove only the links it added itself.',
+        'Removes a pull request link from a card, named by its URL or owner/repo#12. A client may remove ' +
+        'only the links it added itself.',
       inputSchema: { card: cardInput, url: urlInput },
       annotations: { destructiveHint: true },
     },
     run('unlink_card', async ({ card, url }: { card: string; url: string }) => {
       const wanted = githubLink(url);
       const { links } = await board.readCard(db, cardRef(card));
-      const [found, ...more] = links.filter((l) => sameLink(l, wanted));
+      const found = links.find((l) => sameLink(l, wanted));
       if (!found) throw new board.BoardError(`no link ${linkLabel(wanted)} on this card`);
-      if (more.length > 0)
-        throw new board.BoardError(
-          `${linkLabel(wanted)} matches ${more.length + 1} links on this card; give the full URL`,
-        );
       return { removed: linkOut(await board.removeLink(db, found.id)) };
     }),
   );

@@ -1,50 +1,16 @@
--- GitHub links on cards: an issue, pull request, branch or commit kept as its parts, with the
--- canonical URL rebuilt from them. The checks mirror src/domain/github-link.ts, so a direct insert
--- cannot store a link to another host. A link needs no GitHub permission (docs/auth.md).
+-- GitHub links on cards, kept as their parts with the canonical URL rebuilt from them. Pull requests
+-- only for now; the enum already names the other kinds, so admitting one later is one migration
+-- that replaces `card_links_kind_supported`, `card_links_ref_valid` and `private.github_url`
+-- (docs/decisions.md). The checks mirror src/domain/github-link.ts, so a direct insert cannot
+-- store a link to another host. A link needs no GitHub permission (docs/auth.md).
 
--- `number` is the short `owner/repo#12` form, which does not say whether 12 is an issue or a PR.
-create type public.link_kind as enum ('issue', 'pr', 'branch', 'commit', 'number');
+create type public.link_kind as enum ('issue', 'pr', 'branch', 'commit');
 
--- Percent-encodes as JavaScript's encodeURIComponent does, keeping `/`: a branch's URL path.
--- Immutable because the database encoding (UTF8) is fixed for the database's life.
-create function private.url_path(s text) returns text
-language sql immutable strict parallel safe set search_path = '' as $$
-  select coalesce(string_agg(
-    case
-      when b between 48 and 57 or b between 65 and 90 or b between 97 and 122
-        or b in (33, 39, 40, 41, 42, 45, 46, 47, 95, 126) then chr(b)
-      else '%' || upper(lpad(to_hex(b), 2, '0'))
-    end, '' order by i), '')
-  from (
-    select i, get_byte(bytes, i) as b
-    from (select pg_catalog.convert_to(s, 'UTF8') as bytes) x,
-         generate_series(0, length(bytes) - 1) as i
-  ) y
-$$;
-
--- The one URL a link opens, as githubUrl() in src/domain/github-link.ts builds it.
+-- The one URL a link opens, as githubUrl() in src/domain/github-link.ts builds it. Another kind
+-- gets '' rather than null, so `card_links_kind_supported` is the check that refuses it.
 create function private.github_url(kind public.link_kind, owner text, repo text, ref text) returns text
 language sql immutable strict parallel safe set search_path = '' as $$
-  select 'https://github.com/' || owner || '/' || repo || case kind
-    when 'pr' then '/pull/' || ref
-    when 'branch' then '/tree/' || private.url_path(ref)
-    when 'commit' then '/commit/' || ref
-    else '/issues/' || ref
-  end
-$$;
-
--- Git's ref-name rules (`git check-ref-format`), at most 255 characters.
-create function private.is_branch(name text) returns boolean
-language sql immutable strict parallel safe set search_path = '' as $$
-  select length(name) between 1 and 255
-    and name !~ '[[:cntrl:] ~^:?*[\\]'
-    and position('..' in name) = 0
-    and position('@{' in name) = 0
-    and name <> '@'
-    and name !~ '^/|/$|//'
-    and name !~ '(^|/)\.'
-    and name !~ '\.lock(/|$)'
-    and name !~ '\.$'
+  select case kind when 'pr' then 'https://github.com/' || owner || '/' || repo || '/pull/' || ref else '' end
 $$;
 
 create table public.card_links (
@@ -54,7 +20,6 @@ create table public.card_links (
   owner text not null,
   repo text not null,
   kind public.link_kind not null,
-  -- The issue or PR number as text, the branch name, or the lowercase commit sha.
   ref text not null,
   url text not null generated always as (private.github_url(kind, owner, repo, ref)) stored,
   created_by uuid default auth.uid() references public.profiles (id) on delete set null,
@@ -64,13 +29,10 @@ create table public.card_links (
   constraint card_links_owner_valid
     check (owner ~ '^[A-Za-z0-9]([A-Za-z0-9-]{0,37}[A-Za-z0-9])?$' and position('--' in owner) = 0),
   constraint card_links_repo_valid check (repo ~ '^[A-Za-z0-9._-]{1,100}$' and repo not in ('.', '..')),
-  constraint card_links_ref_valid check (case kind
-    when 'commit' then ref ~ '^[0-9a-f]{7,40}$'
-    when 'branch' then private.is_branch(ref)
-    else ref ~ '^[1-9][0-9]{0,9}$'
-  end)
+  constraint card_links_kind_supported check (kind = 'pr'),
+  -- The pull request number, as text so a branch name or sha can share the column later.
+  constraint card_links_ref_valid check (ref ~ '^[1-9][0-9]{0,9}$')
 );
--- GitHub names are case-insensitive; branch names and refs are not.
 create unique index card_links_unique on public.card_links (card_id, kind, lower(owner), lower(repo), ref);
 
 -- Stamped like a comment: who, through which client, and the card's workspace, never from the body.
@@ -136,10 +98,10 @@ using (
        or (client_id = private.request_client() and created_by = auth.uid()))
 );
 
-revoke all on function private.url_path, private.github_url, private.is_branch,
-  private.stamp_card_link, private.log_card_link from public, anon;
-grant execute on function private.url_path, private.github_url, private.is_branch,
-  private.stamp_card_link, private.log_card_link to authenticated;
+revoke all on function private.github_url, private.stamp_card_link, private.log_card_link
+  from public, anon;
+grant execute on function private.github_url, private.stamp_card_link, private.log_card_link
+  to authenticated;
 revoke all on function public.add_card_link from public, anon;
 grant execute on function public.add_card_link to authenticated;
 

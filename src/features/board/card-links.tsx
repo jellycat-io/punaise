@@ -1,32 +1,14 @@
-// The card panel's GitHub links: each opens github.com in a new tab, one button removes it, and a
-// field adds one from a pasted URL. Kind icons are lucide's generic git glyphs, never GitHub's mark.
-import {
-  CircleDot,
-  ExternalLink,
-  GitBranch,
-  GitCommitHorizontal,
-  GitPullRequest,
-  Hash,
-  Link,
-  X,
-  type LucideIcon,
-} from 'lucide-react';
+// The card panel's pull request links: each opens github.com in a new tab, one button removes it,
+// and a field adds one from a pasted URL. The icon is lucide's generic git glyph, never GitHub's mark.
+import { ExternalLink, GitPullRequest, Link, X } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { addLink, removeLink, type BoardCard, type CardLink } from '@/db/board.ts';
-import { KIND_LABEL, linkLabel, parseGithubLink, shortRef, type LinkKind } from '@/domain/github-link.ts';
+import { linkLabel, parseGithubLink } from '@/domain/github-link.ts';
 import { supabase } from '@/lib/supabase.ts';
 
-const KIND_ICON: Record<LinkKind, LucideIcon> = {
-  issue: CircleDot,
-  pr: GitPullRequest,
-  branch: GitBranch,
-  commit: GitCommitHorizontal,
-  number: Hash,
-};
-
-const described = (link: CardLink) => `${linkLabel(link)} · ${KIND_LABEL[link.kind]}`;
+const described = (link: CardLink) => `${linkLabel(link)} · PR`;
 
 export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged: () => Promise<void> }) {
   const [url, setUrl] = useState('');
@@ -38,12 +20,13 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
   async function add(event: FormEvent) {
     event.preventDefault();
     const parsed = parseGithubLink(url);
-    if (!parsed.ok) return setError({ message: `Not added: ${parsed.error}.`, field: true });
+    if (!parsed.ok)
+      return setError({ message: `${parsed.error.charAt(0).toUpperCase()}${parsed.error.slice(1)}.`, field: true });
     try {
       await addLink(supabase, props.cardId, parsed.link);
       setUrl('');
       setError(null);
-      setStatus(`Added ${linkLabel(parsed.link)} · ${KIND_LABEL[parsed.link.kind]}.`);
+      setStatus(`Added ${linkLabel(parsed.link)} · PR.`);
       await props.onChanged();
     } catch (e) {
       setError({ message: (e as Error).message, field: true });
@@ -74,10 +57,9 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
       {props.links.length > 0 && (
         <ul className="space-y-1.5">
           {props.links.map((link) => {
-            const Icon = KIND_ICON[link.kind];
             return (
               <li key={link.id} className="flex items-center gap-2 rounded-lg border py-1 pr-1 pl-3 text-sm">
-                <Icon aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+                <GitPullRequest aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
                 <a
                   href={link.url}
                   target="_blank"
@@ -85,7 +67,7 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
                   className="min-w-0 flex-1 rounded-sm py-1 wrap-anywhere underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   <span className="font-medium">{linkLabel(link)}</span>
-                  <span className="text-muted-foreground"> · {KIND_LABEL[link.kind]}</span>
+                  <span className="text-muted-foreground"> · PR</span>
                   <ExternalLink
                     aria-hidden="true"
                     className="ml-1 inline size-3.5 align-[-2px] text-muted-foreground"
@@ -114,10 +96,10 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
             setUrl(e.target.value);
             if (error?.field) setError(null);
           }}
-          aria-label="GitHub link to add"
+          aria-label="Pull request link to add"
           aria-invalid={error?.field ? true : undefined}
           aria-describedby={error?.field ? ids.error : undefined}
-          placeholder="Paste a GitHub URL"
+          placeholder="Paste a pull request URL"
           maxLength={2000}
           autoComplete="off"
           spellCheck={false}
@@ -135,18 +117,17 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
   );
 }
 
-/** The board tile's hint: the one link's ref with its kind's icon, or a count of several. */
+/** The board tile's hint: the one pull request's number, or a count of several. */
 export function TileLinks({ links }: { links: BoardCard['links'] }) {
   const [only] = links;
   if (!only) return null;
-  const Icon = links.length === 1 ? KIND_ICON[only.kind] : Link;
+  const Icon = links.length === 1 ? GitPullRequest : Link;
   return (
     <span className="mt-1.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
       <Icon aria-hidden="true" className="size-3.5 shrink-0" />
       {links.length === 1 ? (
         <>
-          <span className="sr-only">, {KIND_LABEL[only.kind]} </span>
-          <span className="truncate">{shortRef(only)}</span>
+          <span className="sr-only">, PR </span>#{only.ref}
         </>
       ) : (
         <>

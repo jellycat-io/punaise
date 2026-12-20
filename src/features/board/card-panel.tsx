@@ -18,7 +18,7 @@ import {
   type Comment,
 } from '@/db/board.ts';
 import { handoffSummary, isHandoff } from '@/domain/handoff.ts';
-import { linkLabel, type LinkKind } from '@/domain/github-link.ts';
+import { linkLabel } from '@/domain/github-link.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { CardLinks } from './card-links.tsx';
 
@@ -343,12 +343,12 @@ function CommentItem({ comment }: { comment: Comment }) {
 }
 
 function ActivityItem({ activity, columns }: { activity: Activity; columns: Column[] }) {
-  const data = activity.data as { to?: string; kind?: LinkKind; owner?: string; repo?: string; ref?: string };
+  const data = activity.data as { to?: string; owner?: string; repo?: string; ref?: string };
   const target =
     activity.kind === 'card.moved'
       ? columns.find((c) => c.id === data.to)?.name
-      : activity.kind.startsWith('link.') && data.kind && data.owner && data.repo && data.ref
-        ? linkLabel({ kind: data.kind, owner: data.owner, repo: data.repo, ref: data.ref })
+      : activity.kind.startsWith('link.') && data.owner && data.repo && data.ref
+        ? linkLabel({ owner: data.owner, repo: data.repo, ref: data.ref })
         : undefined;
   return (
     <li className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
