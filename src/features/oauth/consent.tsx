@@ -1,4 +1,4 @@
-import { ShieldCheck } from 'lucide-react';
+import { Plug } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -19,7 +19,9 @@ type Details = { authorizationId: string; clientId: string; clientName: string; 
 
 /**
  * Supabase's OAuth server sends an MCP client's user here. The grants are written before the
- * approval, so the first token the client gets is already limited to them.
+ * approval, so the first token the client gets is already limited to them. The client's name is
+ * self-declared at registration, so the page quotes it as a claim and styles every name alike:
+ * no known name gets a mark or colour here (docs/decisions.md, "Client colours after consent, no marks").
  */
 export function Consent({ authorizationId }: { authorizationId: string | null }) {
   const [details, setDetails] = useState<Details | null>(null);
@@ -29,7 +31,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const id = useId();
-  useTitle(details ? `Authorize ${details.clientName}` : 'Authorize a client');
+  useTitle('Authorize an MCP client');
 
   useEffect(() => {
     if (!authorizationId) return;
@@ -96,9 +98,13 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
   return (
     <div className="mx-auto mt-16 w-full max-w-md space-y-6 rounded-xl border bg-card p-6">
       <div className="flex items-start gap-3">
-        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-agent" aria-hidden="true" />
-        <div>
-          <h1 className="font-semibold">Authorize {details.clientName}</h1>
+        <Plug className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <div className="min-w-0 space-y-2 wrap-anywhere">
+          <h1 className="font-semibold">Authorize an MCP client</h1>
+          <p className="text-sm">
+            A client that calls itself <q className="font-medium">{details.clientName}</q> is asking for access. Any app
+            can pick that name, so authorize it only if you just connected it yourself.
+          </p>
           <p className="text-sm text-muted-foreground">
             It will act as you, only on the workspaces and actions you tick. Everything it does shows on the board as
             “via {details.clientName}”. You can revoke it at any time in Connections.

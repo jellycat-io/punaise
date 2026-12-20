@@ -27,7 +27,8 @@
  * shadcn/ui theme (docs/decisions.md, "A neutral theme"): shadcn's neutral greys for the page,
  * cards, muted, secondary and accent surfaces and borders; the brand's violet (light) and
  * lavender (dark) only for primary and ring, which also paint the checked checkbox and the mark.
- * Hex so tests/contrast.test.ts can measure every pair. --column and --agent are Punaise's own.
+ * Hex so tests/contrast.test.ts can measure every pair. --column, --agent and the --client-*
+ * colours of known MCP clients are Punaise's own.
  */
 :root {
   color-scheme: light;
@@ -66,6 +67,10 @@
   --sidebar-ring: #623cd2;
   --column: #f5f5f5;
   --agent: #0f766e;
+  --client-claude: #d97757;
+  --client-claude-foreground: #0a0a0a;
+  --client-codex: #0a0a0a;
+  --client-codex-foreground: #ffffff;
 }
 .dark {
   color-scheme: dark;
@@ -103,6 +108,10 @@
   --sidebar-ring: #cbb9ff;
   --column: #121212;
   --agent: #5eead4;
+  --client-claude: #d97757;
+  --client-claude-foreground: #0a0a0a;
+  --client-codex: #fafafa;
+  --client-codex-foreground: #0a0a0a;
 }
 
 @theme inline {
@@ -145,6 +154,10 @@
   --color-sidebar-ring: var(--sidebar-ring);
   --color-column: var(--column);
   --color-agent: var(--agent);
+  --color-client-claude: var(--client-claude);
+  --color-client-claude-foreground: var(--client-claude-foreground);
+  --color-client-codex: var(--client-codex);
+  --color-client-codex-foreground: var(--client-codex-foreground);
 }
 
 @layer base {

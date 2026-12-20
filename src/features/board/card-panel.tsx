@@ -1,4 +1,4 @@
-import { Bot, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import {
   useEffect,
   useEffectEvent,
@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from 'react';
+import { ClientBadge } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -34,11 +35,7 @@ function Who({ name, client }: { name: string | undefined; client: string | null
   return (
     <span className="inline-flex items-center gap-1.5">
       <span className="font-medium">{name ?? 'a deleted user'}</span>
-      {client && (
-        <Badge variant="outline" className="gap-1 border-agent/40 text-agent" title="Through an authorized MCP client">
-          <Bot className="size-3" aria-hidden="true" /> via {client}
-        </Badge>
-      )}
+      {client && <ClientBadge name={client} />}
     </span>
   );
 }

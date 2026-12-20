@@ -357,3 +357,39 @@ neither the violet nor Vercel's greys want.
 `tests/contrast.test.ts` adds a field border on a secondary surface and, in dark, the placeholder
 in a field on a column and in a hovered select.
 
+## 2026-12-20 · Client colours after consent, no marks
+
+Claude Code and Codex get their own colour beside their written name, only where the person has
+already granted the client: the "via" badge on comments and activity, and the tile before the
+name in Connections. The consent page treats every name alike: a neutral plug icon, the heading
+"Authorize an MCP client", and the name quoted as a claim ("A client that calls itself …"), with a
+line saying any app can pick that name (the owner's call). Why: `client_name` comes from dynamic
+registration and is self-declared, so a mark or colour at consent would lend a fake the trust of
+the real client at the one moment that matters.
+
+- `src/domain/clients.ts` matches the stored name, case ignored: "Claude Code", optionally
+  followed by one parenthesised server name, and "Codex". Both are the names the real clients
+  registered with in V1's acceptance test, read from `auth.oauth_clients` in the local database:
+  "Claude Code (punaise)" and "Codex". A name that only contains one of them matches
+  nothing. Every other client keeps the teal `--agent` outline.
+- The limit: after consent, a fake named "Claude Code" that any member of the workspace approved
+  gets Claude's colour too, and every other member sees it, though they never saw its consent
+  page. The colour says what the client calls itself, not what it is; the badge still shows
+  the full name, and Connections shows each client's id.
+- No Anthropic or OpenAI marks (the owner's call, option A of three). Anthropic's trademark
+  guidelines (https://www.anthropic.com/legal/trademark-guidelines) allow the marks only as
+  Anthropic permits, and its Agent SDK branding
+  (https://code.claude.com/docs/en/agent-sdk/overview) rules out Claude Code-branded visual
+  elements in other products. OpenAI's brand page (https://openai.com/brand/) says not to use the
+  logo without permission and to name OpenAI in words in a third-party product; Codex has no
+  standalone mark, only a lockup that may not be cropped. Neither permits a small attribution
+  icon, so both clients show lucide's generic bot glyph.
+- Colours: Claude is clay #d97757, the colour of Anthropic's own spark, as a fill with #0a0a0a
+  text (6.34:1) in both themes; it is not used as text or a border, where it would give 3.12:1 on
+  white. Codex is neutral: a #0a0a0a fill with white text in light (19.80:1), a #fafafa fill with
+  #0a0a0a text in dark (18.97:1). Tokens `--client-claude`, `--client-codex` and their
+  `-foreground` pairs, pinned in `tests/contrast.test.ts`; the glyphs are `aria-hidden` beside
+  the written name.
+- Checked in the browser with two local test clients registered under those names through
+  `scripts/mcp-client.ts` (`MCP_CLIENT_NAME`): both consent pages look the same, and the badges
+  and tiles show in light and dark, at 1024 px and 375 px.

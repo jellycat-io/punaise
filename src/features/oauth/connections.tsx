@@ -1,5 +1,5 @@
-import { Bot } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
+import { ClientIcon } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useTitle } from '@/app/title.ts';
@@ -58,7 +58,7 @@ export function Connections() {
         <section key={clientId} aria-label={name} className="space-y-3 rounded-xl border bg-card p-4">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-medium">
-              <Bot className="size-4 text-agent" aria-hidden="true" /> {name}
+              <ClientIcon name={name} /> {name}
             </h2>
             <Button variant="destructive" size="sm" onClick={() => void revoke(clientId, name)}>
               Revoke<span className="sr-only"> {name}</span>

@@ -66,6 +66,9 @@ for (const [theme, selector] of [
     ['agent badge on card', c('agent'), c('card'), 4.5],
     ['agent badge on a column', c('agent'), c('column'), 4.5],
     ['agent icon on background', c('agent'), c('background'), 3],
+    // Known clients' badges and tiles: the name or glyph on the client's own fill.
+    ['Claude Code badge text', c('client-claude-foreground'), c('client-claude'), 4.5],
+    ['Codex badge text', c('client-codex-foreground'), c('client-codex'), 4.5],
     ['error text on background', c('destructive'), c('background'), 4.5],
     ['error text on card', c('destructive'), c('card'), 4.5],
     ['destructive button text', c('destructive-foreground'), c('destructive'), 4.5],
