@@ -519,3 +519,55 @@ until V1's acceptance test passed is dropped (the owner's call). Each feature is
 call when it comes up, rather than waiting on a list. The README's acceptance-test section stays as
 the record of what V1 proved. Why: the test passed, so the hold has done its job, and a standing
 list would read as a roadmap nobody decided.
+
+## 2026-12-20 · GitHub links on cards
+
+Structured links now, the read-only GitHub App later on the same data (the owner's call). A link
+is a `card_links` row: `owner`, `repo`, `kind` (`issue`, `pr`, `branch`, `commit`, `number`) and
+`ref` (the number as text, the branch name, the lowercase sha), with `url` a generated column
+rebuilt from them, so a pasted URL is never stored raw. `workspace_id`, `created_by`, `client_id`,
+`client_name` and `created_at` are stamped by trigger from the card and the token, as for a
+comment. Unique per card on kind, owner and repository (case ignored, as GitHub ignores it) and
+ref. No GitHub API call and no GitHub permission (`docs/auth.md`).
+
+- **The `comment` grant covers links**, not a new `link` action. Adding a link puts attributable
+  text on a card without editing it, which is what `comment` already allows; a comment can hold
+  the same URL, and a handoff's `links` already did. A separate action would make a handoff from a
+  client with `comment` but not `link` keep its text and drop its links, and add a fifth box to
+  the consent page for no difference in risk. The consent page's hint for Comment now says "add
+  comments, handoffs and GitHub links". What `comment` does not give: a client removes only the
+  links it added itself for the same person (a client id names an app registration, which several
+  people could share), so it cannot erase anyone else's links; the web session removes any.
+- **The short form `owner/repo#12` is its own kind, `number`**, shown as "Issue or PR", rather
+  than stored as `issue`. GitHub numbers issues and pull requests in one sequence and redirects
+  `/issues/12` to the pull request when it is one, so the link opens the right page either way;
+  storing `issue` would label a PR as an issue for good, and the App must not rewrite these rows to
+  fix it. Known limit: `owner/repo#12` and the full PR URL are two links on the same card, and so
+  are a short and a full sha of one commit; `unlink_card` matches either form to the pinned one.
+- **Parsing** (`src/domain/github-link.ts`): `github.com` or `www.github.com`, http or https or no
+  scheme, no port or credentials; `/issues/<n>`, `/pull/<n>` with any suffix, `/tree/<branch>`
+  (the rest of the path is the branch, slashes included), `/commit/<sha>` (7 to 40 hex digits).
+  The query string and fragment are dropped. Names follow GitHub's rules (account: letters, digits,
+  single inner hyphens, 39 at most; repository: letters, digits, `.`, `_`, `-`, 100 at most),
+  branches git's `check-ref-format` rules. Known limit: `/tree/main/src` reads as a branch named
+  `main/src`, since only GitHub knows where the branch name ends.
+- **The same rules in SQL**: check constraints on the parts and `private.github_url`, which
+  builds the URL the way `githubUrl()` does (a test compares them on a branch with `é`, `#`, `%`).
+  A direct insert, an owner-role one included, cannot store another host, a `javascript:` or
+  `data:` URL, or a name GitHub would refuse; `url` cannot be written at all.
+- **Writes** go through `add_card_link`, as comments go through `add_comment`, and an activity row
+  records each add and remove with the link's parts (`link.added`, `link.removed`). A link deleted
+  with its card or workspace logs nothing, since there is no card left to log on. Rows are never
+  updated: there is no update policy.
+- **A handoff's links**: each entry that parses as GitHub also becomes a link; the comment's text
+  is unchanged and a link already on the card is left alone.
+- **The board** shows one link's ref with its kind's icon on the tile, or a count of several.
+  Icons are lucide's generic git glyphs; no GitHub mark (the brand ruling). Each link opens
+  github.com in a new tab with `rel="noopener noreferrer"`, an external-link icon and "(opens
+  GitHub in a new tab)" for screen readers.
+- **The App's status cache** goes in a table of its own, keyed by what a link points at (`kind`,
+  `lower(owner)`, `lower(repo)`, `ref`) rather than by link id, so one fetch or webhook serves every
+  card that links the same PR and the App never writes `card_links`. The board joins the two at
+  read time. Not built: the key is all this table needs to keep stable.
+- The links a person added are in their data export; on account deletion, in a shared workspace,
+  they stay with no author, like comments.

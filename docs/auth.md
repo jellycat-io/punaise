@@ -26,7 +26,7 @@ protected resource. The flow on first connect:
    metadata, and registers itself (dynamic client registration). It now has a `client_id`.
 3. It opens your browser on Supabase's authorize endpoint, which sends you to Punaise's own consent
    page (`/oauth/consent`). You sign in if needed, then tick the workspaces and actions (read,
-   comment, move, create) this client gets.
+   comment, move, create) this client gets. Comment also covers adding and removing GitHub links.
 4. The consent page writes those choices to `mcp_grants`, then approves. The client exchanges the
    code (PKCE) for an access token. That token carries your `sub` **and** the client's
    `client_id`.
@@ -46,8 +46,21 @@ session. See `docs/decisions.md`.
 
 ## 3. Linking a GitHub resource: a pointer on a card
 
-Not built yet in this slice. An issue, branch or pull request URL attached to a card is plain data
-on the card. It needs no GitHub permission and is unrelated to having signed in with GitHub: a
-magic-link user can link a PR, and signing in with GitHub grants nothing on its repositories. No
-sync, webhook or write to GitHub in V1. Handoffs already carry branch and PR URLs in their `links`
-field.
+An issue, pull request, branch or commit attached to a card is a row of `card_links`: the owner,
+repository, kind and ref parsed from the pasted URL (`src/domain/github-link.ts`), with the URL
+rebuilt from them. It needs no GitHub permission and is unrelated to having signed in with GitHub:
+a magic-link user can link a PR, and signing in with GitHub grants nothing on its repositories.
+Punaise calls no GitHub API and stores no GitHub token; it never learns whether the repository is
+private or the link still resolves.
+
+- In the web app, a member adds a link from the card panel and removes any link.
+- An MCP client adds links with `link_card`, or by putting GitHub URLs in a handoff's `links`, and
+  removes them with `unlink_card`. Both need the client's `comment` grant on that workspace, and a
+  client removes only the links it added itself, for the same person. The author and client are stamped from the token
+  and each add and remove leaves an activity row, as for a comment.
+- Postgres checks the parts (GitHub's account and repository name rules, a number, a sha or a git
+  branch name), so a direct write cannot store a link to another host.
+
+A read-only GitHub App may later show each link's status, on the same rows: it would read GitHub
+and write only a status cache of its own, never these rows (`docs/decisions.md`, "GitHub links on
+cards"). How it is installed and what it is granted is decided when it is built.

@@ -41,9 +41,12 @@ Each client opens the consent page once: tick the workspaces and actions it gets
 the app lists and revokes them. How the three kinds of access differ: `docs/auth.md`. How to follow
 one request through every hop: `docs/debugging.md`.
 
-Tools: `list_workspaces`, `list_cards`, `search_cards`, `read_card`, `create_card`,
-`comment_on_card` (with an optional structured `handoff`), `move_card`. Every tool that takes a
-card takes its id or its board link.
+Tools: `list_workspaces`, `list_cards`, `search_cards`, `read_card` (with the card's GitHub links),
+`create_card`, `comment_on_card` (with an optional structured `handoff`, whose GitHub links are also
+pinned to the card), `link_card` and `unlink_card` (a GitHub issue, pull request, branch or commit
+URL, or `owner/repo#12`), `move_card`. Every tool that takes a card takes its id or its board link.
+Linking needs the `comment` grant and no GitHub permission: Punaise stores the URL's parts and
+calls no GitHub API.
 
 ## Check
 

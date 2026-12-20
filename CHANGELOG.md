@@ -6,6 +6,14 @@ is in `docs/decisions.md`, "Versioning".
 
 ## [Unreleased]
 
+### Added
+
+- GitHub links on cards: paste an issue, pull request, branch or commit URL (or `owner/repo#12`) in
+  the card panel; each link opens GitHub in a new tab, and a tile shows its one link's ref or the
+  count of several. Stored as parsed parts with the URL rebuilt from them, checked in Postgres too.
+- MCP tools `link_card` and `unlink_card`; `read_card` returns the links, and a handoff's GitHub
+  links are pinned to the card as well. Linking is covered by the `comment` grant.
+
 ## [0.1.0] - 2026-12-20
 
 The first version: V1's handoff loop, with its acceptance test passed against real Claude Code and
