@@ -27,6 +27,7 @@ export type Database = {
                   Row: {
                     "actor_id": string | null,"card_id": string | null,"client_id": string | null,"client_name": string | null,"created_at": string,"data": NonNullable<Json>,"id": number,"kind": string,"workspace_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "actor_id"?: string | null,"card_id"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: never,"kind": string,"workspace_id": string
                   }
@@ -58,6 +59,7 @@ isOneToOne: false
                   Row: {
                     "column_id": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"position": number,"title": string,"updated_at": string,"workspace_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "column_id": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title": string,"updated_at"?: string,"workspace_id": string
                   }
@@ -89,6 +91,7 @@ isOneToOne: false
                   Row: {
                     "id": string,"name": string,"position": number,"workspace_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "id"?: string,"name": string,"position": number,"workspace_id": string
                   }
@@ -108,6 +111,7 @@ isOneToOne: false
                   Row: {
                     "author_id": string | null,"body": string,"card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"data": NonNullable<Json>,"id": string,"kind": string,"workspace_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "author_id"?: string | null,"body": string,"card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: string,"kind"?: string,"workspace_id": string
                   }
@@ -139,6 +143,7 @@ isOneToOne: false
                   Row: {
                     "actions": (Database["public"]['Enums']["grant_action"])[],"client_id": string,"client_name": string,"created_at": string,"user_id": string,"workspace_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "actions": (Database["public"]['Enums']["grant_action"])[],"client_id": string,"client_name": string,"created_at"?: string,"user_id"?: string,"workspace_id": string
                   }
@@ -164,6 +169,7 @@ isOneToOne: false
                   Row: {
                     "created_at": string,"role": Database["public"]['Enums']["member_role"],"user_id": string,"workspace_id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "created_at"?: string,"role"?: Database["public"]['Enums']["member_role"],"user_id": string,"workspace_id": string
                   }
@@ -189,6 +195,7 @@ isOneToOne: false
                   Row: {
                     "avatar_url": string | null,"created_at": string,"display_name": string,"id": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "avatar_url"?: string | null,"created_at"?: string,"display_name": string,"id": string
                   }
@@ -202,6 +209,7 @@ isOneToOne: false
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"name": string
                   }
+                  ComputedFields: never
                   Insert: {
                     "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string
                   }

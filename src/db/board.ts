@@ -21,8 +21,19 @@ export type CardDetail = Card & {
 /** Thrown for anything the database refused or could not find; the message is safe to show. */
 export class BoardError extends Error {}
 
+/** The database's not-blank checks, said in words a person reads instead of a constraint name. */
+const BLANK: Record<string, string> = {
+  comments_body_not_blank: 'a comment needs some text',
+  cards_title_not_blank: 'a card needs a title',
+  workspaces_name_not_blank: 'a workspace needs a name',
+  columns_name_not_blank: 'a column needs a name',
+};
+
 function must<T>(result: { data: T | null; error: { message: string } | null }, what: string): T {
-  if (result.error) throw new BoardError(`${what}: ${result.error.message}`);
+  if (result.error) {
+    const blank = Object.keys(BLANK).find((name) => result.error?.message.includes(`"${name}"`));
+    throw new BoardError(`${what}: ${blank ? BLANK[blank] : result.error.message}`);
+  }
   if (result.data === null) throw new BoardError(`${what}: not found, or not granted`);
   return result.data;
 }
