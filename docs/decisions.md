@@ -176,44 +176,74 @@ palette and supersedes the values in "Colours measured, tokens changed to pass".
   parts keep `ring-2 ring-ring`.
 - `--agent`, the colour of an MCP client's work, is teal (#0f766e light, #5eead4 dark), about 80°
   of hue from the violet, so a client's activity never reads as the person's own. A test holds it
-  at least 60° away. Light teal on a column is the tightest text pair, 4.69:1.
-- Destructive is #b42318 with near-white text (6.47:1) in light, #fca5a5 with ink text (8.90:1) in
-  dark; the parts use `text-destructive-foreground`, not shadcn's `text-white` and
-  `dark:bg-destructive/60`, which would put white on pink.
+  at least 60° away. Light teal on a column is the tightest plain token text pair, 4.69:1.
+- Destructive is #a31c14 in light (7.18:1 as text on the page) and #fca5a5 in dark. The Base UI
+  parts draw a destructive button as that colour on a tint of itself (10%, 20% hovered, in light;
+  20% and 30% in dark), on a card, the page or a column; the tightest is 4.53:1, dark hovered on
+  a card. The light value was #b42318, then #ab1f16, until the hovered tint measured 4.42:1 on
+  the page and 4.39:1 on a column. `--destructive-foreground` (near-white in light, 7.57:1; ink in dark, 8.90:1) stays in the token set for text on a solid
+  destructive fill.
 - Field borders (`--input`) are 3.45:1 on a light column and 3.72:1 on a dark card. Dark fields
   are filled with `--input` at 30%, so the placeholder there is measured on the blend (5.29:1).
 - Chart colours reach 3:1 on a card in both themes; nothing draws a chart yet.
 
-`tests/contrast.test.ts` pins 40 pairs in light and 43 in dark (21 each before) (the dark theme adds the field
-blends), and the agent hue rule for both.
+`tests/contrast.test.ts` pins 49 pairs in light and 52 in dark (21 each before; dark adds the
+field blends), and the agent hue rule for both.
 
-## 2026-12-20 · shadcn parts from the CLI, with local adaptations
+## 2026-12-20 · shadcn parts on Base UI, from the CLI, with local adaptations
 
-The parts come from `shadcn` 4.24.1, a pinned dev dependency run from `node_modules/.bin` (it pulls
-about 200 packages into the lockfile; none ship to the browser). Current registry parts import
-`cn` from shadcn's new `cn` package (0.x); Punaise keeps its own `cn` in `src/lib/utils.ts` on
-clsx and tailwind-merge, so the import is rewritten when a part comes in. Each part also gets the
-full-colour 2 px ring and the destructive-foreground token above. Re-synced: button, badge, input,
-label, textarea, which matched the registry once those adaptations were applied. Added: select,
-checkbox, sheet. Removed: `native-select`.
+The parts are shadcn's Base UI parts, not Radix (the owner's call): Base UI has been shadcn's
+default since July 2026, and `components.json` was a copy of Jellycat Gestion's, whose `new-york`
+style pulled Radix. The config comes from `shadcn init --base base --preset vega`, run from
+`node_modules/.bin` (`shadcn` 4.24.1, a pinned dev dependency that pulls about 200 packages into
+the lockfile; none ship to the browser). Vega rather than the default Nova because it keeps
+new-york's shapes (`rounded-md`), so the switch does not restyle the app. `radix-ui` is no longer
+a dependency; `@base-ui/react` is.
+
+`init` also rewrites the theme, `src/lib/utils.ts` and the font; those are kept as they were: the
+brand tokens, Punaise's own `cn` on clsx and tailwind-merge (the registry imports shadcn's new 0.x
+`cn` package, so the import is rewritten when a part comes in), and Geist (it adds Inter). It adds
+`@import 'shadcn/tailwind.css'` to `src/styles.css`, which stays: the Base UI parts use its
+`data-open`, `data-checked` and similar variants.
+
+Each part keeps the full-colour 2 px focus ring (the registry's is `ring-ring/50`, below 3:1), and
+the destructive button's focus ring is full `ring-destructive` instead of a 20% tint. A hovered
+primary button stays at `bg-primary/90`: the registry's `/80` puts light text at 4.15:1 on a card. Pulled:
+button, badge, input, label, textarea, checkbox, select, sheet. Removed earlier: `native-select`.
 
 The card's Column field is a shadcn Select and the consent page's boxes are shadcn Checkboxes.
-Checked in the browser: the select is a labelled combobox that opens with Enter, moves with the
-arrows, selects with Enter, returns focus to itself and closes alone on Escape; the move is still
-announced, in both layouts. Each checkbox keeps its label (a click on it toggles) and its description; Space toggles
-and Enter does not. Not verified with VoiceOver or NVDA themselves: the probe is a pass with each.
+Checked in the browser on Base UI, by keyboard, at desktop width and at 375 px: the select is a
+`<button role="combobox">` named by its label that opens with Enter or the arrows, moves with the
+arrows, selects with Enter, returns focus to itself and closes alone on Escape (the panel or sheet
+stays open); the move is announced in both layouts. Each checkbox (a `<span role="checkbox">`) is
+named by its label (a click on the label toggles) and described by its hint; Space toggles, Enter
+does not, and focus shows the full ring. A focused field marked invalid shows the full focus ring
+and border (measured on the production build); the registry's invalid ring and border would win
+over focus, so each part adds `aria-invalid:focus-visible:` ring and border classes. Not verified with VoiceOver or NVDA themselves: the probe is a pass with each.
 
 ## 2026-12-20 · The card panel below md is a sheet
 
 From 768 px up the card panel stays a labelled region beside the board, 28 rem wide. Below, it is
-a full-width modal shadcn Sheet: focus goes to the card's title, Tab stays inside, Escape closes it
+a full-width modal shadcn Sheet (Base UI's Dialog): focus goes to the card's title, Tab stays inside, Escape closes it
 unless the comment box holds a draft, the description saves first, and focus returns to the card's
 tile. The modal sheet hides the board from screen readers, so below md the panel repeats the
 board's move announcement and move failure itself. Crossing 768 px with the card open swaps the
 frame and remounts its content: the description is saved and focus goes to the title. Checked at
 360 and 375 px, and across the breakpoint.
 
-Radix's dialog and select inject `<style>` elements (the scroll lock, the select's hidden
-scrollbar), which the page policy (`style-src 'self'`) blocks; the same rules are in
-`src/styles.css`, so the policy stays strict. The browser still reports each blocked injection as
-a policy violation in the console. Rules out `'unsafe-inline'` for styles.
+Base UI's dialog locks the page's scroll through the elements' style properties (CSSOM), which a
+page policy does not block; its select injects a `<style>` element (next entry).
+
+## 2026-12-20 · Inline styles allowed in the page policy
+
+`style-src` is `'self' 'unsafe-inline'`; `script-src` and every other directive stay as strict as
+before (the owner's call, made for Radix and applied once Base UI was shown to need it too). Why:
+an injected style is far less dangerous than an injected script, and rules copied into
+`src/styles.css` would break silently when the library changes them. Measured on the production
+build under the strict policy: Base UI's dialog injects nothing, but opening its select injects a
+`<style>` element (`.base-ui-disable-scrollbar`) that the policy blocked, with a console error.
+With the exception, opening the sheet and the select logs no policy error. The Radix rules once
+copied into `src/styles.css` are gone. `tests/security-headers.test.ts` pins every directive
+whole, so no source can slip into `script-src` or any other. Not taken: a hash of that one static
+`<style>` instead of `'unsafe-inline'`; it keeps styles strict but breaks whenever Base UI changes
+the rule's text.
