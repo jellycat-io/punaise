@@ -72,13 +72,17 @@ bun -e 'const t=JSON.parse(require("fs").readFileSync(".cache/mcp-client.json","
 Studio at http://127.0.0.1:54323, or SQL:
 
 ```bash
-psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -c \
-  "select kind, client_name, created_at from activity order by id desc limit 5"
-psql postgresql://postgres:postgres@127.0.0.1:54322/postgres -c \
-  "select client_name, workspace_id, actions from mcp_grants"
+supabase db query "select kind, client_name, created_at from activity order by id desc limit 5"
+supabase db query "select client_name, workspace_id, actions from mcp_grants"
 ```
 
-To replay a query exactly as a client would, set its claims in a transaction:
+`supabase db query` targets the local stack unless given `--remote`. It runs one statement at a
+time, so it cannot hold the transaction below.
+
+To replay a query exactly as a client would, set its claims in a transaction. Run it with the
+`psql` inside the database container (`docker exec -it supabase_db_punaise psql -U postgres`),
+or with a local one (`brew install libpq`; it is keg-only, so add `$(brew --prefix libpq)/bin` to
+`PATH`, then `psql postgresql://postgres:postgres@127.0.0.1:54322/postgres`):
 
 ```sql
 begin;
