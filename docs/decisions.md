@@ -3,8 +3,7 @@
 ## 2026-12-20 · Name and visibility
 
 Punaise (French for pushpin) is the working name: provisional, kept out of code identifiers where a
-rename would hurt (no `punaise_` prefixes in the schema). The repository is private until the
-owner decides otherwise; the product may be sold later.
+rename would hurt (no `punaise_` prefixes in the schema).
 
 ## 2026-12-20 · Stack
 
@@ -62,3 +61,10 @@ attempt, and `secure_password_change` is on. The hosted project needs the same h
 closed: a client can still change the user's metadata through `/auth/v1/user`; an email change
 needs both addresses confirmed (`double_confirm_changes`), so it is not a way in. Tests sign in by
 magic link.
+
+## 2026-12-20 · Public repository in jellycat-io
+
+The repository is `jellycat-io/punaise`, public (the owner's call), as a portfolio piece. It has
+no licence file, so the code is all rights reserved, which keeps selling it later open. Nothing
+secret is committed: local Supabase keys are the CLI's public defaults, real ones live in
+gitignored `.env` files and in Vercel.

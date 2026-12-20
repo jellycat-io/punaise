@@ -3,7 +3,8 @@
 A digital corkboard for software projects built with AI: a Trello-simple board whose cards a fresh
 Claude Code or Codex session can pick up through MCP, without the old chat. The owner builds it
 for his own projects first (Marrow is the test project), as a portfolio piece, and maybe later to
-sell to solo developers and small teams; the name is provisional. The repository is private. The
+sell to solo developers and small teams; the name is provisional. The repository is public, with
+no licence yet, so the code stays all rights reserved. The
 map is `README.md`, the rulings are in `docs/decisions.md`, the auth model is `docs/auth.md`.
 
 Everything technical is in English (code, comments, test names, messages, keys, enum values, file
@@ -46,7 +47,8 @@ Project rules:
 - A session stops what it starts: dev servers through the launch config (`web`, `mcp`) or a
   background task, `supabase stop` when the session started it. Before its report, nothing it
   started still runs, unless the owner asked to keep it up.
-- The remote is `origin`, the private GitHub repository `salty-max/punaise` once it exists; no push
+- The remote is `origin`, the public GitHub repository `jellycat-io/punaise`. Nothing secret ever
+  enters it, real keys included; no push
   without the owner's go; `main` and tags pushed by name, never `--all` or `--mirror`.
 
 <!-- harness:start -->
