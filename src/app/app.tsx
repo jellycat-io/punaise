@@ -1,6 +1,4 @@
-import { LogOut } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
 import { Account } from '@/features/account/account.tsx';
 import { SignIn } from '@/features/auth/sign-in.tsx';
 import { Board } from '@/features/board/board.tsx';
@@ -10,8 +8,8 @@ import { LegalNotice } from '@/features/legal/legal-notice.tsx';
 import { PrivacyNotice } from '@/features/legal/privacy-notice.tsx';
 import { ThemeControl } from '@/features/theme.tsx';
 import { WorkspaceList } from '@/features/workspaces/workspace-list.tsx';
-import { supabase } from '@/lib/supabase.ts';
 import { cn } from '@/lib/utils.ts';
+import { AccountMenu } from './account-menu.tsx';
 import { Footer } from './footer.tsx';
 import { AppLink } from './link.tsx';
 import { useRoute } from './navigation.ts';
@@ -82,21 +80,11 @@ export function App() {
             <NavLink to="/" current={route.name === 'home'}>
               Workspaces
             </NavLink>
-            <NavLink to="/connections" current={route.name === 'connections'}>
-              Connections
-            </NavLink>
-            <NavLink to="/account" current={route.name === 'account'}>
-              Account
-            </NavLink>
           </nav>
         )}
         <div className="ml-auto flex items-center gap-3">
           <ThemeControl />
-          {session && (
-            <Button variant="ghost" size="icon" aria-label="Sign out" onClick={() => void supabase.auth.signOut()}>
-              <LogOut />
-            </Button>
-          )}
+          {session && <AccountMenu session={session} />}
         </div>
       </header>
       <main id="main" ref={main} tabIndex={-1} className={cn('flex flex-1 flex-col outline-none', board && 'min-h-0')}>

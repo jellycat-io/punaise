@@ -415,3 +415,33 @@ A handoff needs a summary: `comment_on_card` refuses a handoff whose `body` is b
 blank body passed and the handoff was stored as its sections alone. The summary is what the
 card panel shows first and what the next session reads first, so a handoff without one is
 refused.
+
+## 2026-12-20 · The account menu
+
+The header's Account link and sign-out button became one menu behind the person's avatar, at
+the header's right (the owner's call): a shadcn DropdownMenu and Avatar on Base UI. The menu
+holds the name and email, Account, Connections and Sign out; the nav keeps Workspaces.
+
+- Connections moved into the menu: like Account, it is about the person (the clients they
+  authorized), visited once per client, not a place work happens. The footer still links both.
+- The theme control stays in the header, not in the menu as shadcn's radio group: signed-out
+  pages need one too, and two controls in two places for one setting is worse than one control
+  everywhere. It stays one click away and visible, as "The site footer" entry already argued.
+- The avatar is `profiles.avatar_url` (from GitHub's sign-in metadata), shown only when it is an
+  https URL on `avatars.githubusercontent.com` with no port or credentials
+  (`src/domain/avatar.ts`), loaded with no referrer. Anything else, and every magic-link user,
+  gets up to two initials of the display name, or a generic person icon. The page policy's
+  `img-src` names that one host; checked on the production build: the host loads, `github.com`
+  is refused. Loading it tells GitHub the visitor's IP address, said in `docs/privacy.md` and the
+  privacy notice.
+- The trigger is named "Account menu, <name>". Checked by keyboard: Enter, Space and the down
+  arrow open it on the first item, the arrows move, Escape closes it and returns focus to the
+  trigger with its ring; a link item closes the menu and focus goes to the new page. At 375 px
+  the menu fits with no horizontal scroll.
+- shadcn's menu and select items show the highlighted item only as `bg-accent`, 1.09:1 on the
+  popover with the neutral accent, so both parts add a full-colour 2 px inset ring on
+  keyboard focus. Base UI's link item has no shadcn wrapper; `DropdownMenuLinkItem` is added to
+  the part with an item's styles. The registry's `cn` import is rewritten to Punaise's own.
+- Not verified: a real GitHub sign-in in the browser pane, which needs the owner's GitHub
+  password; the avatar was checked by setting a GitHub avatar URL on the local test user's
+  profile, then set back to null. The probe: sign in with GitHub and open the menu.

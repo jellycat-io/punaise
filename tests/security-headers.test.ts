@@ -26,7 +26,7 @@ test('the page policy allows the Supabase origin for fetch and websocket, and no
     "default-src 'self'",
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self'",
+    "img-src 'self' https://avatars.githubusercontent.com",
     "font-src 'self'",
     "connect-src 'self' https://abc.supabase.co wss://abc.supabase.co",
     "object-src 'none'",

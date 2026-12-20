@@ -50,6 +50,10 @@ verified.
 | Vercel Inc. | hosting of the site and of the MCP function | set the function region to an EU one; sign its DPA |
 | GitHub, Inc. | identity provider, only for people who sign in with GitHub | no repository scope; GitHub is the person's own provider, not a processor of Punaise's data beyond the sign-in |
 
+The header shows a GitHub user's avatar straight from `avatars.githubusercontent.com`, so each
+page load sends the visitor's IP address and browser details to GitHub (with no referrer:
+`referrerpolicy="no-referrer"`); people who sign in by email get initials and send nothing.
+
 All three are US companies: transfers rely on the EU–US Data Privacy Framework or the standard
 contractual clauses in each DPA (to confirm per provider, not verified). EU regions keep the data
 at rest in the EU but do not remove the transfer question for support access.

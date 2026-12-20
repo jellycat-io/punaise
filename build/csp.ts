@@ -12,7 +12,8 @@ export function contentSecurityPolicy(supabaseUrl: string): string {
     // Inline styles are allowed: Base UI's select injects a <style> element, and an injected
     // style is far less dangerous than an injected script. Scripts stay 'self' only.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self'",
+    // GitHub's avatar host, for the header's account menu; src/domain/avatar.ts admits no other.
+    "img-src 'self' https://avatars.githubusercontent.com",
     "font-src 'self'",
     `connect-src 'self' ${api} ${realtime}`,
     "object-src 'none'",

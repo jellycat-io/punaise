@@ -46,7 +46,10 @@ export function PrivacyNotice() {
         <ul>
           <li>Supabase: database, sign-in and sign-in emails.</li>
           <li>Vercel: hosting of the site and of the MCP server.</li>
-          <li>GitHub: only if you sign in with it, to prove who you are. Punaise asks it for no repository access.</li>
+          <li>
+            GitHub: only if you sign in with it, to prove who you are. Punaise asks it for no repository access. Your
+            GitHub picture loads from GitHub itself, so GitHub sees your IP address when the header shows it.
+          </li>
         </ul>
         <p>
           Data is stored in <Fact value={null} missing="the region chosen for each provider" />. These companies are
