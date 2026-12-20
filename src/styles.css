@@ -24,83 +24,84 @@
 }
 
 /*
- * shadcn/ui theme on the brand (docs/decisions.md, "The brand theme"): cream and ink neutrals,
- * violet primary in light, lavender in dark. Hex so the brand colours stay exact and
- * tests/contrast.test.ts can measure every pair. --column and --agent are Punaise's own.
+ * shadcn/ui theme (docs/decisions.md, "A neutral theme"): shadcn's neutral greys for the page,
+ * cards, muted, secondary and accent surfaces and borders; the brand's violet (light) and
+ * lavender (dark) only for primary and ring, which also paint the checked checkbox and the mark.
+ * Hex so tests/contrast.test.ts can measure every pair. --column and --agent are Punaise's own.
  */
 :root {
   color-scheme: light;
   --radius: 0.625rem;
-  --background: #faf7f1;
-  --foreground: #211833;
-  --card: #fffdfa;
-  --card-foreground: #211833;
-  --popover: #fffdfa;
-  --popover-foreground: #211833;
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --card-foreground: #0a0a0a;
+  --popover: #ffffff;
+  --popover-foreground: #0a0a0a;
   --primary: #623cd2;
-  --primary-foreground: #faf7f1;
-  --secondary: #ece6f8;
-  --secondary-foreground: #211833;
-  --muted: #efe9de;
-  --muted-foreground: #5c536d;
-  --accent: #ece6f8;
-  --accent-foreground: #211833;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #171717;
+  --muted: #f5f5f5;
+  --muted-foreground: #666666;
+  --accent: #f5f5f5;
+  --accent-foreground: #171717;
   --destructive: #a31c14;
-  --destructive-foreground: #fffdfa;
-  --border: #e2dace;
-  --input: #847b91;
+  --destructive-foreground: #ffffff;
+  --border: #e5e5e5;
+  --input: #8a8a8a;
   --ring: #623cd2;
   --chart-1: #623cd2;
   --chart-2: #0f766e;
   --chart-3: #b45309;
   --chart-4: #be185d;
   --chart-5: #2563eb;
-  --sidebar: #f3eee5;
-  --sidebar-foreground: #211833;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #0a0a0a;
   --sidebar-primary: #623cd2;
-  --sidebar-primary-foreground: #faf7f1;
-  --sidebar-accent: #ece6f8;
-  --sidebar-accent-foreground: #211833;
-  --sidebar-border: #e2dace;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f5f5f5;
+  --sidebar-accent-foreground: #171717;
+  --sidebar-border: #e5e5e5;
   --sidebar-ring: #623cd2;
-  --column: #f2ede3;
+  --column: #f5f5f5;
   --agent: #0f766e;
 }
 .dark {
   color-scheme: dark;
-  --background: #17121f;
-  --foreground: #faf7f1;
-  --card: #211833;
-  --card-foreground: #faf7f1;
-  --popover: #211833;
-  --popover-foreground: #faf7f1;
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #171717;
+  --card-foreground: #fafafa;
+  --popover: #171717;
+  --popover-foreground: #fafafa;
   --primary: #cbb9ff;
   --primary-foreground: #211833;
-  --secondary: #2d2441;
-  --secondary-foreground: #faf7f1;
-  --muted: #2a2238;
-  --muted-foreground: #b3a9c6;
-  --accent: #322847;
-  --accent-foreground: #faf7f1;
+  --secondary: #262626;
+  --secondary-foreground: #fafafa;
+  --muted: #262626;
+  --muted-foreground: #b3b3b3;
+  --accent: #262626;
+  --accent-foreground: #fafafa;
   --destructive: #fca5a5;
   --destructive-foreground: #211833;
-  --border: #382e4c;
-  --input: #7c7190;
+  --border: #2e2e2e;
+  --input: #737373;
   --ring: #cbb9ff;
   --chart-1: #cbb9ff;
   --chart-2: #5eead4;
   --chart-3: #fbbf24;
   --chart-4: #f9a8d4;
   --chart-5: #93c5fd;
-  --sidebar: #1c1628;
-  --sidebar-foreground: #faf7f1;
+  --sidebar: #171717;
+  --sidebar-foreground: #fafafa;
   --sidebar-primary: #cbb9ff;
   --sidebar-primary-foreground: #211833;
-  --sidebar-accent: #322847;
-  --sidebar-accent-foreground: #faf7f1;
-  --sidebar-border: #382e4c;
+  --sidebar-accent: #262626;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #2e2e2e;
   --sidebar-ring: #cbb9ff;
-  --column: #1c1628;
+  --column: #121212;
   --agent: #5eead4;
 }
 

@@ -79,6 +79,7 @@ for (const [theme, selector] of [
     ['field border on background', c('input'), c('background'), 3],
     ['field border on a column', c('input'), c('column'), 3],
     ['field border on a popover', c('input'), c('popover'), 3],
+    ['field border on a secondary surface', c('input'), c('secondary'), 3],
     ...[1, 2, 3, 4, 5].map((n): [string, Rgb, Rgb, number] => [`chart ${n} on card`, c(`chart-${n}`), c('card'), 3]),
     ['sidebar text', c('sidebar-foreground'), c('sidebar'), 4.5],
     ['sidebar primary text', c('sidebar-primary-foreground'), c('sidebar-primary'), 4.5],
@@ -112,6 +113,8 @@ for (const [theme, selector] of [
       ? ([
           ['placeholder in a field on card', c('muted-foreground'), over(c('input'), 0.3, c('card')), 4.5],
           ['placeholder in a field on background', c('muted-foreground'), over(c('input'), 0.3, c('background')), 4.5],
+          ['placeholder in a field on a column', c('muted-foreground'), over(c('input'), 0.3, c('column')), 4.5],
+          ['placeholder in a hovered select on card', c('muted-foreground'), over(c('input'), 0.5, c('card')), 4.5],
           ['text in a hovered field on card', c('foreground'), over(c('input'), 0.5, c('card')), 4.5],
         ] as [string, Rgb, Rgb, number][])
       : []),

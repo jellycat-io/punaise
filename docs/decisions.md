@@ -324,3 +324,36 @@ The footer shows `v<version> · <short sha>`: the build reads the commit from Ve
 `VERCEL_GIT_COMMIT_SHA`, else from `git rev-parse`, and adds `-dev` when the tree has uncommitted
 changes (`build/revision.ts`). Tags (`v0.1.0`) and GitHub releases are the owner's go; no session
 creates or pushes one.
+
+## 2026-12-20 · A neutral theme
+
+The page, cards, popovers, muted, secondary and accent surfaces, the sidebar tokens and borders
+are shadcn's `neutral` greys in both themes,
+as in shadcn's dashboard and tasks examples and Vercel's dashboard; the brand shows in the logo,
+primary buttons, focus rings, the checked checkbox and the footer's mark, not in the page (the
+owner's call: the cream and ink-violet backgrounds read as "not very shadcn/vercel"). The ruling's
+"accents" is read as those brand touches: the `--accent` token, which shadcn paints behind a
+highlighted menu item or a pressed toggle, is neutral like shadcn's own, so a hovered item never
+reads as a primary action. It supersedes the neutrals in "The brand theme" and every ratio
+measured there; primary, ring, destructive, `--agent` and the chart colours keep their values,
+except light `--destructive-foreground`, now white (7.68:1). `neutral` rather than `zinc`: zinc leans blue, which
+neither the violet nor Vercel's greys want.
+
+- Light: page and cards white, text #0a0a0a (19.80:1), muted and columns #f5f5f5, muted text
+  #666666 (5.27:1 on a column, the tightest), borders #e5e5e5, field borders #8a8a8a (3.17:1 on a
+  column). Primary text is now white on violet (6.78:1; cream only made sense on a cream page).
+- Dark: page #0a0a0a, cards and popovers #171717, columns #121212, muted and secondary #262626,
+  text #fafafa (18.97:1), muted text #b3b3b3 (4.57:1 in a hovered select, the tightest, where
+  shadcn's #a1a1a1 would give 3.7:1), borders #2e2e2e, field borders #737373 (3.78:1 on a card). Primary stays lavender with ink text (9.59:1).
+- shadcn's own `muted-foreground` (#737373 light) gives 4.35:1 on #f5f5f5 and its `input`
+  (#e5e5e5) is a 1.16:1 field border on a column, so both are darker here: the contrast floor wins over the
+  stock values.
+- The wordmarks were checked in the browser in both themes and measured: the light file's ink text
+  on white is 16.9:1 and its violet mark 6.78:1; the dark file's cream text on #0a0a0a 18.5:1 and
+  its lavender mark 11.24:1.
+- In light the ghost "Add a card" button's hover (`bg-muted`) is the column's own grey, so the
+  hover barely shows; its focus ring and pointer still do. Not a WCAG failure.
+
+`tests/contrast.test.ts` adds a field border on a secondary surface and, in dark, the placeholder
+in a field on a column and in a hovered select.
+
