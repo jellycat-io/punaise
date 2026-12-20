@@ -2,8 +2,8 @@
 
 What Punaise keeps about a person, where, why and for how long. The public version is the
 privacy notice at `/privacy` (`src/features/legal/privacy-notice.tsx`); the publisher's identity
-for it and for the legal notice at `/legal` is filled in `src/features/legal/publisher.ts`. Keep
-the three in step.
+for it and for the legal notice at `/legal` comes from the build environment through
+`src/features/legal/publisher.ts`. Keep the three in step.
 
 ## What is kept
 
@@ -15,8 +15,8 @@ the three in step.
 | Activity: who changed what, through which client | `activity` | attribution, a rule of the project (contract) | as long as its workspace |
 | MCP client grants and client names | `mcp_grants`, Supabase's `auth.oauth_*` | enforce what each client may do (contract) | until revoked or the account is deleted |
 | Auth audit rows (actions, email) | `auth.audit_log_entries` | security (legitimate interest) | until the account is deleted |
-| Auth logs with IP addresses | Supabase's platform logs | security (legitimate interest) | Supabase's retention for the plan: not verified |
-| MCP request log: user id, client id, tool, timing | Vercel's function logs (`server/mcp.ts` writes one line per request and tool call) | security, debugging (legitimate interest) | Vercel's retention for the plan: not verified |
+| Auth logs with IP addresses | Supabase's platform logs | security (legitimate interest) | 1 day on the free plan (API, database and auth audit logs, supabase.com/pricing) |
+| MCP request log: user id, client id, tool, timing | Vercel's function logs (`server/mcp.ts` writes one line per request and tool call) | security, debugging (legitimate interest) | 1 day on Pro (vercel.com/docs/logs/runtime) |
 | Session, theme, and whether the sidebar is open (`punaise.sidebar`) | the browser's local storage; the session's tokens go to Supabase with each request, the theme and the sidebar state are never sent | needed for the app to work as the person set it (no consent needed: CNIL's exemption for strictly necessary storage) | the session until sign-out; the theme and the sidebar until cleared |
 
 No analytics, no advertising, no third-party scripts (the Content-Security-Policy allows only the
@@ -39,28 +39,30 @@ refuse an MCP client's token. Deleting:
 - deletes the auth user, which ends every session and removes the profile, memberships and grants.
 
 Not covered by the export: provider logs (Supabase, Vercel), which the person can ask the publisher
-for. Backups keep deleted data until they expire: Supabase's backup retention for the plan, not
-verified.
+for. The free plan makes no backups (supabase.com/pricing), so a deletion is final; a paid plan would add
+backups that keep deleted data until they expire (7 days on Pro), and this file and the notice would
+change with it.
 
 ## Processors
 
 | Processor | Role | To do before the first deploy |
 | --- | --- | --- |
-| Supabase Inc. | database, authentication, OAuth server, sign-in emails | create the project in an EU region; sign its DPA; set a custom SMTP sender for production (the built-in one is for testing), which adds that email provider here |
-| Vercel Inc. | hosting of the site and of the MCP function | set the function region to an EU one; sign its DPA |
+| Supabase Pte. Ltd. (Singapore; its terms name it as the contracting entity) | database, authentication, OAuth server, sign-in emails | project `punaise` in eu-west-3 (Paris), done; sign its DPA; set a custom SMTP sender before anyone but the owner is invited (the built-in one is for testing), which adds that email provider here |
+| Vercel Inc. | hosting of the site and of the MCP function | function region `cdg1` (Paris), done; sign its DPA |
 | GitHub, Inc. | identity provider, only for people who sign in with GitHub | no repository scope; GitHub is the person's own provider, not a processor of Punaise's data beyond the sign-in |
 
 The header shows a GitHub user's avatar straight from `avatars.githubusercontent.com`, so each
 page load sends the visitor's IP address and browser details to GitHub (with no referrer:
 `referrerpolicy="no-referrer"`); people who sign in by email get initials and send nothing.
 
-All three are US companies: transfers rely on the EU–US Data Privacy Framework or the standard
-contractual clauses in each DPA (to confirm per provider, not verified). EU regions keep the data
+Vercel and GitHub are US companies and Supabase a Singapore one: transfers rely on the standard
+contractual clauses in each provider's DPA (the owner's call). Vercel's DPA is part of its terms;
+Supabase's is signed in its dashboard (Organization > Legal Documents), a launch blocker. EU regions keep the data
 at rest in the EU but do not remove the transfer question for support access.
 
 ## Open
 
-- The publisher's identity and contact (`publisher.ts`): the owner's to fill.
-- Log and backup retention per provider and plan: read each provider's terms once the plans are chosen.
+- The publisher's identity and contact: Vercel's production environment, the owner's values.
+- Retention changes with the plan: Supabase free and Vercel Pro today (checked 2026-12-20).
 - A record of processing activities (GDPR article 30) is expected of the publisher; this file is a
   start, not that record.

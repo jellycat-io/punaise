@@ -40,9 +40,11 @@ query whatever tokens it still holds, then revokes Supabase's consent so its ref
 too. The MCP server refuses a web-session token outright, so every MCP change is attributable to a
 client.
 
-An MCP token is also a valid token at Supabase's Auth API, so a client could set the user's
-password there. Password sign-in is therefore refused by an auth hook: that password opens no
-session. See `docs/decisions.md`.
+An MCP token is also a token Supabase's Auth API recognizes. Supabase Auth refuses it at the user
+endpoint (`/auth/v1/user`), so a client cannot set the user's password there, and nothing could
+use one anyway: a trigger on `auth.users` drops every password hash before it is stored, on any
+Supabase plan, and where the plan offers auth hooks a password-verification hook also refuses every
+password sign-in. See `docs/decisions.md`.
 
 ## 3. Linking a GitHub resource: a pointer on a card
 

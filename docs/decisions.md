@@ -57,7 +57,8 @@ An MCP token is a full Supabase user token at the Auth API: a client can call `P
 /auth/v1/user` and set the user's password, then sign in with it and get a web session with no
 `client_id`, past every grant (shown by a probe, pinned by a test). Punaise never uses
 passwords, so a password-verification hook (`private.refuse_password_sign_in`) refuses every
-attempt, and `secure_password_change` is on. The hosted project needs the same hook enabled. Not
+attempt, and `secure_password_change` is on. Superseded in part by "No account holds a password": Supabase Auth
+v2.200.0 refuses OAuth client tokens at `/auth/v1/user`, metadata changes included. The hosted project needs the same hook enabled. Not
 closed: a client can still change the user's metadata through `/auth/v1/user`; an email change
 needs both addresses confirmed (`double_confirm_changes`), so it is not a way in. Tests sign in by
 magic link.
@@ -405,7 +406,7 @@ more than whitespace, in every layer:
   spaces and would let `E'\n\t'` through. Whitespace there is what the database locale says:
   locally (en_US.UTF-8) a no-break space or an ideographic space is refused, but a BOM, which
   JavaScript's `trim()` strips, counts as text, and a zero-width space passes every layer. The
-  hosted locale is not verified.
+  hosted project has the same locale (en_US.UTF-8) and gives the same answers for both spaces.
 - `src/db/board.ts` turns those four refusals into words ("a card needs a title"), so neither
   the web app nor an MCP client ever shows a constraint name.
 - The MCP server trims a comment's body, a handoff's next step and items, and a new card's title
@@ -586,3 +587,62 @@ permission (`docs/auth.md`).
   read time. Not built: the key is all this table needs to keep stable.
 - The links a person added are in their data export; on account deletion, in a shared workspace,
   they stay with no author, like comments.
+
+## 2026-12-20 · No account holds a password
+
+A trigger on `auth.users` (`20261220040000_no_passwords.sql`) sets `encrypted_password` to null on
+every insert and update, and the migration clears any hash already stored (the owner's call, over a
+custom access token hook, the Team plan, or launching with the hole open). Why: the free plan
+refuses the password-verification hook ("auth hooks cannot be configured for this organization"),
+and a password that is never stored opens no session on any plan. The hook stays in `config.toml`
+as a further layer wherever the plan offers it. The trigger names no column, so it pins none an
+Auth migration might alter.
+
+Found while testing it: Supabase Auth v2.200.0, the version both locally and on the hosted project,
+refuses OAuth client tokens at `/auth/v1/user` (403, "OAuth client access tokens are not allowed to
+access this endpoint"), so the escalation in "Password sign-in is refused" is closed upstream as
+well. Whether the version the original probe ran on accepted the PUT is not verified (the probe:
+the same PUT against an older Auth image); the password tests of that time passed whatever the
+PUT answered. The trigger stays as the layer that does
+not depend on that check. Only a web session can still set a password, and it then holds no hash.
+Pinned by `tests/integration/mcp.test.ts`: an MCP token's password change answers 403 and opens no
+session, and a web session's password change leaves the row with no hash. That second test fails
+with the trigger dropped (run once locally) and passes with it. Magic-link sign-in and an email
+change still work locally; a GitHub sign-in on a user row with the trigger is not verified end to
+end (it needs the owner's GitHub login), though users created by the Auth admin API, which insert
+the same row, pass.
+
+## 2026-12-20 · Rate limit on the MCP endpoint: Vercel's firewall
+
+One Vercel WAF rule, "MCP rate limit": 60 requests per 60 s per IP, fixed window, answering 429,
+on `/mcp`, any path starting `/api/mcp` and the protected-resource metadata (the owner's call).
+Cost: Pro has no included allowance, "starting at $0.50 per 1M allowed requests" (vercel.com/pricing),
+cents a month at Punaise's traffic; mitigated requests incur no CDN or transfer charges. Why not in
+code: the function is stateless, so an in-memory limit counts per instance, and a shared one needs
+Postgres (an anonymous counter, one write per request) or a new store and processor. Counters are
+per Vercel region, so a client spread across regions can exceed 60. The rule lives in Vercel's
+project settings, not in the repository. Matching is on `path`: a `target_path` condition on
+`/api/mcp` did not match the rewritten `/mcp` nor direct calls (measured). Checked on a deployment:
+for each of the three paths, a burst of 80 gave 60 answers from the function and 20 429s with
+`x-vercel-mitigated: deny`; `/legal` stayed 200.
+
+## 2026-12-20 · The publisher's identity comes from the build environment
+
+`src/features/legal/publisher.ts` reads the publisher from `VITE_PUBLISHER_NAME`, `_STATUS`,
+`_ADDRESS`, `_EMAIL`, `_PHONE` and `VITE_PUBLICATION_DIRECTOR`, set in Vercel's production
+environment, so the owner's identity stays out of the public repository (the owner's call).
+`.env.example` lists the names only. Unset, each shows as a visible blank, as before; a build with
+`VERCEL_ENV=production` fails naming every missing one (`build/publisher.ts`). It does not fail closed: a
+`--prebuilt` deploy or system variables turned off would skip it, so the launch checks in
+`docs/deploy.md` read the build log and `/legal`. The owner publishes in his own name, for Jellycat Studio, a SASU
+being formed; the wording of that status is an env value, not code. SIRET, registration and VAT
+fields are gone until the company is registered. The phone is required because LCEN article 6
+III-1 asks a natural person for name, address and phone (the dispatch's list had no phone; to
+confirm with the owner). The notice names both hosts from their own legal pages, Vercel Inc.
+(vercel.com/legal/privacy-notice) and Supabase Pte. Ltd. (supabase.com/terms); neither publishes a
+phone number, so their published contact address stands in. Not verified: no published number
+found. Looked on 2026-12-20 at vercel.com/legal/dpa, /legal/privacy-notice, /legal/terms (its only
+number is JAMS, the arbitration body), /contact and /contact/sales (/legal/imprint and
+/legal/eu-dsa are 404), and at supabase.com/legal/dpa, /privacy, /terms, /legal, /company,
+/contact/sales, /contact-us and /security. The long pages were read partly through a summary. Supersedes "The publisher's identity
+is the owner's to fill".

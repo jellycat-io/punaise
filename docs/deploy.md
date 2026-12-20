@@ -1,0 +1,108 @@
+# Deploying Punaise
+
+The production setup and how to check each piece. Supabase holds the data and auth (project
+`punaise`, Jellycat org, free plan, eu-west-3 Paris); Vercel serves the SPA and `api/mcp.ts`
+(project `punaise`, Jellycat team, functions in `cdg1`), at `https://punaise-app.vercel.app`
+(`punaise.vercel.app` was taken). A deploy, a
+Supabase project change or a production migration is always the owner's go.
+
+Secrets never leave gitignored files: the database password and the GitHub OAuth App's id and
+secret live in `supabase/.env`. Vercel gets only the Supabase URL and the publishable key; the
+secret and service-role keys are never set anywhere at runtime.
+
+## Order
+
+1. **Supabase project.** Created in the Jellycat org, region `eu-west-3`, with a generated database
+   password kept in `supabase/.env` as `SUPABASE_DB_PASSWORD`. The free plan allows two active
+   projects. Verify: `supabase projects list` shows `punaise` as `ACTIVE_HEALTHY` in `eu-west-3`.
+2. **Link and migrate.** `supabase link --project-ref <ref>`, then `supabase db push --dry-run` to
+   read the list of migrations, then `supabase db push`. Verify: `supabase migration list` shows
+   every local migration as applied on the remote.
+3. **Auth settings**, through the Management API (`PATCH /v1/projects/<ref>/config/auth`), because
+   `supabase config push` would push `config.toml`'s dev values (site URL `127.0.0.1:5199`):
+   | Setting | Value |
+   | --- | --- |
+   | `site_url` | `https://punaise-app.vercel.app` |
+   | `uri_allow_list` | `https://punaise-app.vercel.app/**`, plus a preview URL while it is tested |
+   | `oauth_server_enabled` | `true` |
+   | `oauth_server_allow_dynamic_registration` | `true` |
+   | `oauth_server_authorization_path` | `/oauth/consent` |
+   | `hook_password_verification_attempt_*` | refused on the free plan (Team plan and up): see below |
+   | `security_update_password_require_reauthentication` | `true` (`secure_password_change`) |
+   | `mailer_secure_email_change_enabled` | `true` (`double_confirm_changes`) |
+   | `mailer_autoconfirm` | `false` (email confirmations on) |
+   | `external_email_enabled` | `true` (the magic link) |
+   | `external_anonymous_users_enabled` | `false` |
+   | `disable_signup` | `false` |
+
+   Verify, against `https://<ref>.supabase.co`:
+   - a password sign-in (`POST /auth/v1/token?grant_type=password`) is refused;
+   - `GET /.well-known/oauth-authorization-server/auth/v1` and
+     `GET /auth/v1/.well-known/openid-configuration` answer 200 with a `registration_endpoint`;
+   - `POST /auth/v1/oauth/clients/register` with a public client's metadata answers 201 with a
+     `client_id` (the test client is deleted afterwards from the dashboard or by SQL).
+4. **GitHub sign-in.** The owner creates a GitHub OAuth App for production:
+   - Application name: `Punaise`
+   - Homepage URL: `https://punaise-app.vercel.app`
+   - Authorization callback URL: `https://<ref>.supabase.co/auth/v1/callback`
+   - no device flow, no extra scopes (Supabase asks for the default profile and email only)
+
+   He puts its id and secret in `supabase/.env`; they go to the project as
+   `external_github_enabled`, `external_github_client_id` and `external_github_secret`. Verify:
+   "Continue with GitHub" on the site reaches GitHub's consent page, and back.
+5. **Email.** Supabase's built-in mailer for now: it is rate-limited and meant for testing. **An EU
+   SMTP provider is needed before anyone but the owner is invited**, and it becomes a processor in
+   `docs/privacy.md`.
+   **The password hook on the free plan** is refused ("auth hooks cannot be configured for this
+   organization"). The migration `20261220040000_no_passwords.sql` stands in for it: no password
+   hash is ever stored (`docs/decisions.md`, "No account holds a password").
+6. **Vercel project.** `vercel link --scope jellycat --project punaise`. `vercel.json` sets the
+   function region to `cdg1`. Environment variables, for production and preview:
+   `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` (read by the build), `SUPABASE_URL`,
+   `SUPABASE_PUBLISHABLE_KEY` and `APP_URL` (read by `api/mcp.ts`). Verify: `vercel env ls`.
+7. **Rate limit**: the Vercel firewall rule "MCP rate limit", 60 requests per 60 s per IP on `/mcp`,
+   paths starting `/api/mcp` and the protected-resource metadata (`docs/decisions.md`). It lives
+   in the project's settings: `vercel firewall rules inspect "MCP rate limit"`. Verify: a burst of
+   80 to each path answers 60 times from the function, then 429.
+8. **Preview deploy** (`vercel`), then the smoke test below on its URL. **A project's first
+   deployment always goes to production**, whatever the flag, and gets a public `*.vercel.app`
+   alias: the first one ever made here did (`punaise-olive.vercel.app`, since `punaise.vercel.app`
+   was already taken). Previews sit behind Vercel's login (Standard Protection), which the MCP
+   client cannot pass, and Supabase sends OAuth consent to the site URL, so the MCP flow on a
+   preview needs the site URL and a protection bypass pointed at it for the test.
+   Deploy from a committed tree: the build reads the commit from the CLI's git metadata
+   (`VERCEL_GIT_COMMIT_SHA`), which ignores uncommitted changes, so the footer would name a commit
+   the deployment does not match.
+9. **Legal details**: `VITE_PUBLISHER_NAME`, `_STATUS`, `_ADDRESS`, `_EMAIL`, `_PHONE` and
+   `VITE_PUBLICATION_DIRECTOR`, set in Vercel's **production** environment only, never in the
+   repository. A production build fails naming any that is missing (`build/publisher.ts`).
+10. **Supabase DPA signed** by the owner in the dashboard (Organization > Legal Documents): a launch
+    blocker, since the privacy notice says transfers rely on each provider's DPA.
+11. **Production**, on the owner's go: `vercel deploy --prod`, read the build log for the publisher
+    check, then attach the domain (`vercel domains add punaise-app.vercel.app` on the project, or
+    the dashboard's Domains page), and run the smoke test on `https://punaise-app.vercel.app`. The
+    domain is attached only now because a project domain points at the current production
+    deployment at once, and until launch that is the first build, with blank legal notices.
+
+## Smoke test
+
+Run it on every new deployment URL (`$URL`).
+
+- **Headers:** `curl -sI $URL` shows HSTS, nosniff, `X-Frame-Options: DENY`, the Referrer, COOP
+  and Permissions policies, and `frame-ancestors 'none'`. The page's `<meta>` policy names
+  `https://<ref>.supabase.co` and `wss://<ref>.supabase.co` in `connect-src`.
+- **Legal:** `/legal` and `/privacy` hold no `[to fill` once live.
+- **Revision:** the footer shows `v<version> · <sha>` with the deployed commit's short sha.
+- **Sign-in:** a magic link to the owner's address arrives and signs in (one email; ask first).
+- **Board:** create a workspace and a card; the card survives a reload; a second tab sees it
+  move (Realtime through the policy).
+- **MCP:** with `MCP_URL=$URL/mcp MCP_CLIENT_NAME="Punaise deploy check"`,
+  `bun scripts/mcp-client.ts tools` discovers the metadata from the 401, registers, opens consent,
+  and lists the tools; then `call read_card` and `call comment_on_card` on the test card. The
+  comment shows on the board with the client's name. Revoke the client in Connections afterwards.
+- **Logs:** `vercel logs $URL` shows one `[mcp]` line per request, with no token in it.
+
+## Not verified here
+
+The DPAs (the owner signs Supabase's; Vercel's is part of its terms). Log retention is 1 day at
+both on these plans and the free plan makes no backups (`docs/privacy.md`). The hosted database's locale is en_US.UTF-8, as local, so the not-blank checks behave alike.
