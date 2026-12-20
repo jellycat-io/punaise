@@ -114,6 +114,8 @@ export async function listCards(db: Db, workspaceId: string): Promise<BoardCard[
       .eq('workspace_id', workspaceId)
       .is('archived_at', null)
       .order('position')
+      // Ties, if any, in the order the column's renumber keeps them.
+      .order('id')
       .order('created_at', { referencedTable: 'card_links' }),
     'list cards',
   );
@@ -241,9 +243,10 @@ export async function removeLink(db: Db, linkId: string): Promise<CardLink> {
 }
 
 /**
- * The position for a card dropped between `before` and `after` (the neighbours' positions, absent
- * at either end). Positions are epoch seconds, so a card dropped last gets now, as a new card does;
- * between two cards it takes the midpoint, and above the first one, one less than it.
+ * The position for a card between `before` and `after` (the neighbours' positions, absent at
+ * either end), as `move_card_between` computes it: last gets now, as a new card does, first one
+ * less than the first card, and between two cards the midpoint. The board sorts by it until the
+ * database's own position arrives.
  */
 export function positionBetween(before: number | undefined, after: number | undefined, now: number): number {
   if (after === undefined) return before === undefined ? now : Math.max(now, before + 1);
@@ -251,31 +254,50 @@ export function positionBetween(before: number | undefined, after: number | unde
   return (before + after) / 2;
 }
 
+export type Slot<C> = { above: C | undefined; below: C | undefined };
+
 /**
- * The position for `card` dropped at `index` among the column's other cards (`inColumn` is the
+ * The neighbours of `cardId` dropped at `index` among the column's other cards (`inColumn` is the
  * column in order, with the card when it is already there), or null when that is where it is.
- * Midpoints halve the gap each time: about a dozen drops into the same slot exhaust a double's
- * precision near epoch seconds, and the card then ties with a neighbour.
  */
-export function dropPosition(
-  inColumn: Pick<Card, 'id' | 'position'>[],
-  cardId: string,
-  index: number,
-  now: number,
-): number | null {
+export function dropSlot<C extends { id: string }>(inColumn: C[], cardId: string, index: number): Slot<C> | null {
   if (inColumn.findIndex((c) => c.id === cardId) === index) return null;
   const others = inColumn.filter((c) => c.id !== cardId);
-  return positionBetween(others[index - 1]?.position, others[index]?.position, now);
+  return { above: others[index - 1], below: others[index] };
 }
 
-/** Moves a card to a column, at `position` or else last: positions are epoch seconds, so now sorts last. */
-export async function moveCard(db: Db, cardId: string, columnId: string, position?: number): Promise<Card> {
+/** Moves a card to the end of a column: positions are epoch seconds, so now sorts last. */
+export async function moveCard(db: Db, cardId: string, columnId: string): Promise<Card> {
   return must(
     await db
       .from('cards')
-      .update({ column_id: columnId, position: position ?? Date.now() / 1000 })
+      .update({ column_id: columnId, position: Date.now() / 1000 })
       .eq('id', cardId)
       .select()
+      .maybeSingle(),
+    'move card',
+  );
+}
+
+/**
+ * Moves a card into a column between two of its cards, named by id, either null at an end. The
+ * database takes the position from their current ones, so a board with stale positions still puts
+ * the card where it was dropped, and renumbers the column when no room is left between them.
+ */
+export async function moveCardBetween(
+  db: Db,
+  cardId: string,
+  columnId: string,
+  slot: { above: string | null; below: string | null },
+): Promise<Card> {
+  return must(
+    await db
+      .rpc('move_card_between', {
+        moved: cardId,
+        target: columnId,
+        ...(slot.above ? { above: slot.above } : {}),
+        ...(slot.below ? { below: slot.below } : {}),
+      })
       .maybeSingle(),
     'move card',
   );

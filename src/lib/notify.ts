@@ -59,6 +59,11 @@ export function notifySuccess(
     announce('polite', action ? `${message} ${action.label} is in the notifications, Alt+T.` : message);
 }
 
+/** Something worked that the page already shows, such as a card moved by key: said aloud, no toast. */
+export function announceSuccess(message: string) {
+  announce('polite', message);
+}
+
 /**
  * Something failed that the page shows nowhere else. It stays until closed (2.2.1). `id` keeps a
  * repeated failure, such as a refresh that keeps failing, to one toast, said aloud only the first

@@ -309,6 +309,25 @@ isOneToOne: false
 "export_my_data":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"move_card_between":
+{ Args: { "above"?: string,"below"?: string,"moved": string,"target": string }; Returns: {
+              "archived_at": string | null,
+"column_id": string,
+"created_at": string,
+"created_by": string | null,
+"description": string,
+"id": string,
+"position": number,
+"title": string,
+"updated_at": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "cards"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "set_client_grants":
 { Args: { "actions": (Database["public"]['Enums']["grant_action"])[],"client": string,"client_name": string,"workspaces": (string)[] }; Returns: undefined
                            }

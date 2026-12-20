@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ClientBadge } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
@@ -83,6 +83,10 @@ export function CardPanel(props: {
   /** The board's move failure, repeated in the sheet, which hides the board. */
   failure: string | null;
   onMove: (columnId: string) => void;
+  /** The card's place in its column, counted from 0, while the board shows it. */
+  place: { index: number; count: number } | null;
+  /** Moves the card one place up or down its column. */
+  onShift: (by: 'up' | 'down') => void;
   onChanged: () => Promise<void>;
   onClose: () => void;
   /** The exit animation is over: the board may unmount the panel. */
@@ -265,6 +269,29 @@ export function CardPanel(props: {
                 ))}
               </SelectContent>
             </Select>
+            {props.place && (
+              // Disabled at an end but still focusable, so pressing the last step keeps focus here.
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  focusableWhenDisabled
+                  disabled={props.place.index === 0}
+                  onClick={() => props.onShift('up')}
+                >
+                  <ArrowUp aria-hidden="true" /> Move up
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  focusableWhenDisabled
+                  disabled={props.place.index === props.place.count - 1}
+                  onClick={() => props.onShift('down')}
+                >
+                  <ArrowDown aria-hidden="true" /> Move down
+                </Button>
+              </div>
+            )}
           </section>
 
           <section className="space-y-2">

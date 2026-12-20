@@ -2,12 +2,23 @@ import { Archive, Plus, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { createCard, moveCard, dropPosition, restoreCard, type BoardCard, type Card, type Column } from '@/db/board.ts';
+import {
+  createCard,
+  dropSlot,
+  moveCard,
+  moveCardBetween,
+  positionBetween,
+  restoreCard,
+  type BoardCard,
+  type Slot,
+  type Card,
+  type Column,
+} from '@/db/board.ts';
 import { AppLink } from '@/app/link.tsx';
 import { leaveCard, navigate, openCard } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
 import { useLeaveGoneWorkspace } from '@/features/workspaces/gone.ts';
-import { notifyError, notifySuccess } from '@/lib/notify.ts';
+import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
 import { TileLinks } from './card-links.tsx';
@@ -15,6 +26,14 @@ import { BlankDragImage, DragOverlay } from './card-drag.tsx';
 import { CardPanel } from './card-panel.tsx';
 import { useBoard } from './use-board.ts';
 import { useCardDrag, type DropTarget } from './use-card-drag.ts';
+
+/** Alt with these keys moves a focused tile a step. */
+const SHIFT_KEYS: Partial<Record<string, 'up' | 'down' | 'left' | 'right'>> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+};
 
 /** A card tile's face, shared by the tile and the card being dragged. */
 const TILE = 'w-full rounded-lg border bg-card px-3 py-2.5 text-left text-sm break-words';
@@ -58,23 +77,42 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
       notifyError('That card was deleted, or you can no longer see it.', { id: 'card-gone' });
   }, [missing, workspaceId, headingId]);
 
-  /** Moves a card to a column, at `position` or else last; within its own column only with a position. */
-  async function move(card: BoardCard, column: Column, position?: number) {
+  // Moves reach the database one at a time, in the order they were made: a quick run of Alt+Arrow
+  // presses lands as it was announced.
+  const moves = useRef<Promise<unknown>>(Promise.resolve());
+
+  /**
+   * Moves a card into `slot` between two cards, or else to the end of the column, and only within
+   * its own column with a slot. A move across columns says so in a toast, unless `quiet`: a move by
+   * key or by the sheet's buttons is said aloud by its caller, with no toast.
+   */
+  async function move(card: BoardCard, column: Column, slot?: Slot<BoardCard>, quiet = false) {
     const across = card.column_id !== column.id;
-    if (!data || (!across && position === undefined)) return;
+    if (!data || (!across && !slot)) return;
     setFailure(null);
-    const moved = { column_id: column.id, position: position ?? Date.now() / 1000 };
+    const now = Date.now() / 1000;
+    const position = slot ? positionBetween(slot.above?.position, slot.below?.position, now) : now;
+    const moved = { column_id: column.id, position };
     // Optimistic: the card moves now, the reload that the activity row triggers confirms it.
     setData({
       ...data,
       cards: data.cards
         .map((c) => (c.id === card.id ? { ...c, ...moved } : c))
-        .toSorted((a, b) => a.position - b.position),
+        .toSorted((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
       open: data.open?.id === card.id ? { ...data.open, ...moved, column } : data.open,
     });
+    const write = () =>
+      slot
+        ? moveCardBetween(supabase, card.id, column.id, {
+            above: slot.above?.id ?? null,
+            below: slot.below?.id ?? null,
+          })
+        : moveCard(supabase, card.id, column.id);
+    const done = moves.current.then(write, write);
+    moves.current = done.catch(() => undefined);
     try {
-      await moveCard(supabase, card.id, column.id, moved.position);
-      if (across) notifySuccess(`Moved “${card.title}” to ${column.name}.`);
+      await done;
+      if (across && !quiet) notifySuccess(`Moved “${card.title}” to ${column.name}.`);
     } catch (e) {
       setFailure({ cardId: card.id, message: (e as Error).message });
       void reload();
@@ -86,13 +124,43 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     const card = data?.cards.find((c) => c.id === droppedId);
     const column = data?.columns.find((c) => c.id === columnId);
     if (!data || !card || !column) return;
-    const position = dropPosition(
+    const slot = dropSlot(
       data.cards.filter((c) => c.column_id === columnId),
       droppedId,
       index,
-      Date.now() / 1000,
     );
-    if (position !== null) void move(card, column, position);
+    if (slot) void move(card, column, slot);
+  }
+
+  /**
+   * Moves a card one step by key or by the sheet's buttons: up or down its column, or to the end
+   * of the column beside it. Said aloud with its new place, and focus stays on the card's tile when
+   * it was there.
+   */
+  function shift(shiftedId: string, by: 'up' | 'down' | 'left' | 'right') {
+    const card = data?.cards.find((c) => c.id === shiftedId);
+    if (!data || !card) return;
+    const columnAt = data.columns.findIndex((c) => c.id === card.column_id);
+    const column = data.columns[columnAt];
+    if (!column) return;
+    const inColumn = data.cards.filter((c) => c.column_id === column.id);
+    const at = inColumn.indexOf(card);
+    const title = `“${card.title}”`;
+    const onTile = document.activeElement?.closest('[data-card-id]')?.getAttribute('data-card-id') === card.id;
+    if (by === 'up' || by === 'down') {
+      const to = by === 'up' ? at - 1 : at + 1;
+      if (to < 0 || to >= inColumn.length)
+        return announceSuccess(`${title} is already ${by === 'up' ? 'first' : 'last'} in ${column.name}.`);
+      void move(card, column, dropSlot(inColumn, card.id, to) ?? undefined, true);
+      announceSuccess(`${title} moved to ${to + 1} of ${inColumn.length} in ${column.name}.`);
+    } else {
+      const next = data.columns[by === 'left' ? columnAt - 1 : columnAt + 1];
+      if (!next) return announceSuccess(`${title} is already in the ${by === 'left' ? 'first' : 'last'} column.`);
+      const count = data.cards.filter((c) => c.column_id === next.id).length + 1;
+      void move(card, next, undefined, true);
+      announceSuccess(`${title} moved to ${next.name}, ${count} of ${count}.`);
+    }
+    if (onTile) tileFocus.current = focusCard(card.id, headingId);
   }
   const cardDrag = useCardDrag(drop);
   const dragged = cardDrag.drag && data?.cards.find((c) => c.id === cardDrag.drag?.cardId);
@@ -188,6 +256,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
               dropIndex={cardDrag.target?.columnId === column.id ? cardDrag.target.index : null}
               dropHeight={cardDrag.drag?.height ?? 0}
               onDragStart={cardDrag.start}
+              onShift={shift}
               onCreate={async (title) => {
                 const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
                 notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
@@ -218,6 +287,12 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           columns={data.columns}
           canDelete={canDelete}
           failure={failure?.cardId === shown ? failure.message : null}
+          place={(() => {
+            const inColumn = shownCard ? data.cards.filter((c) => c.column_id === shownCard.column_id) : [];
+            const index = inColumn.findIndex((c) => c.id === shown);
+            return index < 0 ? null : { index, count: inColumn.length };
+          })()}
+          onShift={(by) => shift(shown, by)}
           onMove={(columnId) => {
             const card = cardById(shown);
             const column = columnById(columnId);
@@ -252,6 +327,8 @@ function BoardColumn(props: {
   dropIndex: number | null;
   dropHeight: number;
   onDragStart: (event: DragEvent<HTMLElement>, cardId: string) => void;
+  /** Alt with an arrow key on a tile: a step up, down, or to the column beside. */
+  onShift: (cardId: string, by: 'up' | 'down' | 'left' | 'right') => void;
   onCreate: (title: string) => Promise<void>;
 }) {
   const [adding, setAdding] = useState(false);
@@ -317,6 +394,14 @@ function BoardColumn(props: {
                 data-card-id={card.id}
                 aria-current={props.openCardId === card.id ? 'true' : undefined}
                 onDragStart={(event) => props.onDragStart(event, card.id)}
+                aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
+                onKeyDown={(event) => {
+                  const by = SHIFT_KEYS[event.key];
+                  if (!by || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                  // Also keeps Alt+Left and Alt+Right from going Back and Forward in the browser.
+                  event.preventDefault();
+                  props.onShift(card.id, by);
+                }}
                 onClick={() => props.onOpen(card)}
                 className={`${TILE} cursor-grab shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary`}
               >
