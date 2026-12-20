@@ -37,7 +37,9 @@ Project rules:
 - One part per job: the UI uses `src/components/ui/` parts and the board queries in
   `src/db/board.ts`, never a second copy. No feature before the owner asks for it.
 - Evidence first: a claim nobody checked is marked "not verified" with the probe that would settle
-  it. The Vercel deployment is not verified yet (Codex is, by V1's acceptance test, locally).
+  it. The Vercel deployment is verified on punaise.jellycat.fr: headers, legal pages, the rate
+  limit, and MCP end to end with a debug client (`docs/deploy.md`, "State"); Codex is verified by
+  V1's acceptance test, locally.
 - TypeScript on bun: no `npx`, `dlx`, `bunx` (nor `bun x`), only `node_modules/.bin`; bun's
   release-age guard (`bunfig.toml`, `minimumReleaseAge`) stays on; exact versions.
 - Where it runs: Vercel serves the SPA and `api/mcp.ts`; Supabase holds the data. A deploy, a
