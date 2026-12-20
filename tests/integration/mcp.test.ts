@@ -227,15 +227,31 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const client = await grantedClient(max, 'Claude Code', marrow.id, ['read']);
-    // Supabase Auth lets any valid token change its user's password; the hook makes it useless.
-    await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    // Supabase Auth refuses OAuth client tokens at its user endpoint; the trigger and the hook
+    // would make a password useless anyway.
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
       method: 'PUT',
       headers: { apikey: PUBLISHABLE_KEY, authorization: `Bearer ${client.token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ password: 'chosen-by-the-client' }),
     });
+    expect(res.status).toBe(403);
     const signed = await userClient().auth.signInWithPassword({ email: max.email, password: 'chosen-by-the-client' });
     expect(signed.data.session).toBeNull();
     expect(signed.error).not.toBeNull();
+  });
+
+  test('a password set through the Auth API is never stored', async () => {
+    const max = await testUser('max');
+    // A web session may still set a password; Supabase accepts it and the trigger drops the hash.
+    const { error } = await max.db.auth.updateUser({ password: 'chosen-in-the-browser' });
+    expect(error).toBeNull();
+    const db = new SQL(DB_URL);
+    try {
+      const [row] = await db`select encrypted_password from auth.users where id = ${max.id}`;
+      expect(row).toEqual({ encrypted_password: null });
+    } finally {
+      await db.close();
+    }
   });
 
   test("timestamps are the server's, and every card write leaves an activity row", async () => {
