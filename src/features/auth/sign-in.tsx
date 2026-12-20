@@ -1,10 +1,11 @@
 import { Mail } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTitle } from '@/app/title.ts';
-import { supabase } from '@/lib/supabase.ts';
+import { supabase, supabaseKey, supabaseUrl } from '@/lib/supabase.ts';
+import { SIGN_UPS_CLOSED, signInErrorFromUrl, signInErrorText, signUpsClosed, withoutSignInError } from './sign-ups.ts';
 
 function GitHubMark() {
   return (
@@ -18,28 +19,57 @@ function GitHubMark() {
 export function SignIn({ reason }: { reason?: string }) {
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | { error: string }>('idle');
-  const back = location.href;
+  // A refusal Supabase sent back from GitHub: its own alert, not tied to the email field.
+  const [returned] = useState(() => signInErrorFromUrl(location.href));
+  const returnedRef = useRef<HTMLParagraphElement>(null);
+  const [closed, setClosed] = useState(false);
   const errorId = useId();
   const failed = typeof state === 'object';
   useTitle('Sign in');
 
+  useEffect(() => {
+    if (!returned) return;
+    // Read once: the address loses the error, so a reload or a later sign-out does not show it again.
+    history.replaceState(history.state, '', withoutSignInError(location.href));
+    returnedRef.current?.focus();
+  }, [returned]);
+
+  useEffect(() => {
+    let live = true;
+    void signUpsClosed(supabaseUrl, supabaseKey).then((value) => live && setClosed(value === true));
+    return () => {
+      live = false;
+    };
+  }, []);
+
   async function magicLink(event: FormEvent) {
     event.preventDefault();
     setState('sending');
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: back } });
-    setState(error ? { error: error.message } : 'sent');
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href } });
+    setState(error ? { error: signInErrorText(error.code, error.message) } : 'sent');
   }
+
+  // The closed notice shows once: not beside an error that already says it.
+  const saysClosed = returned === SIGN_UPS_CLOSED || (failed && state.error === SIGN_UPS_CLOSED);
 
   return (
     <div className="mx-auto mt-24 w-full max-w-sm space-y-6 px-4">
       <div className="space-y-1 text-center">
         <h1 className="text-xl font-semibold">Sign in to Punaise</h1>
         {reason && <p className="text-sm text-muted-foreground">{reason}</p>}
+        {closed && !saysClosed && <p className="text-sm text-muted-foreground">{SIGN_UPS_CLOSED}</p>}
       </div>
+      {returned && (
+        <p ref={returnedRef} tabIndex={-1} role="alert" className="text-sm text-destructive">
+          {returned}
+        </p>
+      )}
       <Button
         className="w-full"
         size="lg"
-        onClick={() => void supabase.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: back } })}
+        onClick={() =>
+          void supabase.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: location.href } })
+        }
       >
         <GitHubMark /> Continue with GitHub
       </Button>
