@@ -1,14 +1,16 @@
-import { X } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Archive, ArchiveRestore, Trash2, X } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ClientBadge } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
+import { onToast } from '@/components/ui/sonner';
 import { Textarea } from '@/components/ui/textarea';
-import { useIsMobile } from '@/hooks/use-mobile.ts';
 import {
   addComment,
+  archiveCard,
+  restoreCard,
   COMMENT_MAX,
   DESCRIPTION_MAX,
   editCard,
@@ -22,6 +24,7 @@ import { linkLabel } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { CardLinks } from './card-links.tsx';
+import { DeleteCardDialog } from './delete-card.tsx';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -43,13 +46,21 @@ const ACTIVITY: Record<string, string> = {
   'comment.added': 'commented',
   'link.added': 'added the link',
   'link.removed': 'removed the link',
+  'card.archived': 'archived the card',
+  'card.restored': 'restored the card',
 };
 
 const SECTION_HEADING = 'text-xs font-semibold text-muted-foreground uppercase';
 
-/** An unsent comment is kept: Escape in its box does nothing rather than lose the draft. */
-const holdsDraft = (target: EventTarget | null) =>
-  target instanceof HTMLTextAreaElement && target.dataset.draft === 'comment' && target.value.trim() !== '';
+/**
+ * Unsent comments, per card, for this tab: closing the card keeps its draft, and the box shows it
+ * again when the card reopens.
+ */
+const drafts = new Map<string, string>();
+// The next person on this tab never sees the last one's words.
+supabase.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT') drafts.clear();
+});
 
 /** Blurring first runs the description's save-on-blur before the panel goes. */
 function blurActive() {
@@ -57,32 +68,62 @@ function blurActive() {
 }
 
 /**
- * The open card. From `md` up it is a labelled region beside the board; below, a full-width
- * modal sheet over it. Either way it takes focus when it opens, Escape closes it, and the board
- * puts focus back on the card's tile.
+ * The open card: a modal sheet at every width (shadcn's Sheet, Base UI's Dialog). It takes focus
+ * when it opens; Escape, a click outside it or its close button closes it, and the board puts
+ * focus back on the card's tile. A click on a toast is not a click outside. It slides in and out:
+ * the board keeps it mounted while `open` is false, until `onClosed` says the exit has played.
  */
 export function CardPanel(props: {
+  cardId: string;
+  open: boolean;
   card: CardDetail | null;
   columns: Column[];
+  /** Whether this person may delete the card: its author or a workspace owner (the database decides). */
+  canDelete: (card: CardDetail) => boolean;
   /** The board's move failure, repeated in the sheet, which hides the board. */
   failure: string | null;
   onMove: (columnId: string) => void;
   onChanged: () => Promise<void>;
   onClose: () => void;
+  /** The exit animation is over: the board may unmount the panel. */
+  onClosed: () => void;
+  onArchived: (card: CardDetail) => void;
+  onDeleted: (card: CardDetail) => void;
 }) {
-  const { card } = props;
+  // The board stops passing the card when its URL closes; the sheet still shows it as it leaves.
+  const [kept, setKept] = useState(props.card);
+  if (props.card && props.card !== kept) setKept(props.card);
+  const card = props.card ?? kept;
+  // Asked of the kept card, so the Delete button stays while the sheet slides out.
+  const mayDelete = card ? props.canDelete(card) : false;
+
+  // Base UI plays the enter transition only for a sheet that opens after it mounts, so this one
+  // opens a frame later.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
   const [error, setError] = useState<string | null>(null);
-  const [comment, setComment] = useState('');
+  const [comment, setCommentState] = useState(() => drafts.get(props.cardId) ?? '');
   const [description, setDescription] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const commentBox = useRef<HTMLTextAreaElement>(null);
   const ids = { title: useId(), column: useId(), description: useId(), comment: useId(), error: useId() };
 
-  // Focus goes to the title once the card has loaded, so a screen reader reads the card's name.
+  function setComment(value: string) {
+    setCommentState(value);
+    if (value.trim()) drafts.set(props.cardId, value);
+    else drafts.delete(props.cardId);
+  }
+
+  // Focus goes to the title once the card has loaded, so a screen reader reads the card's name;
+  // again when the card reopens while still sliding out, which Base UI does not refocus.
   const loaded = card !== null;
   useEffect(() => {
-    if (loaded) heading.current?.focus();
-  }, [loaded]);
+    if (loaded && props.open) heading.current?.focus();
+  }, [loaded, props.open]);
 
   async function submitComment(event: FormEvent) {
     event.preventDefault();
@@ -113,36 +154,38 @@ export function CardPanel(props: {
     }
   }
 
-  // Beside the board, Escape closes the panel wherever focus is on the page, unless something
-  // nearer used it. The sheet handles its own Escape, through the same draft rule.
-  // From md up the panel sits beside the board; below, it is a sheet.
-  const wide = !useIsMobile();
-  const close = useEffectEvent(() => props.onClose());
+  // One request at a time: a double click would archive twice and offer two Undos. The button
+  // stays enabled, so focus never drops to the page while it waits.
+  const [busy, setBusy] = useState(false);
 
-  // Crossing the breakpoint remounts the panel's content, which drops focus without a blur: the
-  // description is saved and focus goes back to the title.
-  const layout = useRef(wide);
-  const relayout = useEffectEvent(() => {
-    void saveDescription();
-    heading.current?.focus();
-  });
-  useEffect(() => {
-    if (wide === layout.current) return;
-    layout.current = wide;
-    relayout();
-  }, [wide]);
-
-  useEffect(() => {
-    if (!wide) return;
-    function closeOnEscape(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-      if (holdsDraft(event.target)) return;
-      blurActive();
-      close();
+  async function archive() {
+    if (!card || busy) return;
+    setBusy(true);
+    try {
+      await archiveCard(supabase, card.id);
+      props.onArchived(card);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
     }
-    document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
-  }, [wide]);
+  }
+
+  /** An archived card opened by its link or Back: it can come back from here too. */
+  async function restore() {
+    if (!card || busy) return;
+    setBusy(true);
+    try {
+      await restoreCard(supabase, card.id);
+      setError(null);
+      notifySuccess(card.column ? `Restored “${card.title}” to ${card.column.name}.` : `Restored “${card.title}”.`);
+      await props.onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
 
   const title = (
     <h2
@@ -156,35 +199,31 @@ export function CardPanel(props: {
     </h2>
   );
 
-  const frame = (children: ReactNode) =>
-    wide ? (
-      <aside aria-labelledby={ids.title} className="flex w-[28rem] shrink-0 flex-col border-l bg-card">
-        {children}
-      </aside>
-    ) : (
-      <Sheet
-        open
-        onOpenChange={(open, details) => {
-          if (open) return;
-          const key = details.reason === 'escape-key' ? (details.event as KeyboardEvent) : null;
-          if (key && (key.isComposing || holdsDraft(key.target))) return details.cancel();
-          blurActive();
-          props.onClose();
-        }}
+  const frame = (children: ReactNode) => (
+    <Sheet
+      open={props.open && mounted}
+      onOpenChangeComplete={(open) => !open && props.onClosed()}
+      onOpenChange={(open, details) => {
+        if (open) return;
+        if (details.reason === 'escape-key' && (details.event as KeyboardEvent).isComposing) return details.cancel();
+        if (details.reason === 'outside-press' && onToast(details.event)) return details.cancel();
+        blurActive();
+        props.onClose();
+      }}
+    >
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        aria-labelledby={ids.title}
+        className="gap-0 bg-card text-base text-card-foreground data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+        initialFocus={heading}
+        // The board returns focus to the card's tile itself, after the route changes.
+        finalFocus={false}
       >
-        <SheetContent
-          side="right"
-          showCloseButton={false}
-          aria-labelledby={ids.title}
-          className="gap-0 bg-card text-base text-card-foreground data-[side=right]:w-full data-[side=right]:sm:max-w-none"
-          initialFocus={heading}
-          // The board returns focus to the card's tile itself, after the route changes.
-          finalFocus={false}
-        >
-          {children}
-        </SheetContent>
-      </Sheet>
-    );
+        {children}
+      </SheetContent>
+    </Sheet>
+  );
 
   return frame(
     <>
@@ -194,7 +233,7 @@ export function CardPanel(props: {
           <X />
         </Button>
       </div>
-      {!wide && props.failure && (
+      {props.failure && (
         <p role="alert" className="px-5 pt-3 text-sm text-destructive">
           {props.failure}
         </p>
@@ -260,7 +299,6 @@ export function CardPanel(props: {
                 ref={commentBox}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
-                data-draft="comment"
                 aria-label="New comment"
                 aria-describedby={error ? ids.error : undefined}
                 placeholder="Write a comment"
@@ -281,6 +319,39 @@ export function CardPanel(props: {
               ))}
             </ul>
           </section>
+
+          <section className="flex flex-wrap gap-2 border-t pt-4" aria-label="Card actions">
+            {card.archived_at && (
+              <p className="w-full text-sm text-muted-foreground">
+                Archived {when(card.archived_at)}: it is off the board until restored.
+              </p>
+            )}
+            {/* One button for both, so focus stays on it when a restore turns it back into Archive. */}
+            <Button variant="outline" size="sm" onClick={() => void (card.archived_at ? restore() : archive())}>
+              {card.archived_at ? (
+                <>
+                  <ArchiveRestore /> Restore card
+                </>
+              ) : (
+                <>
+                  <Archive /> Archive card
+                </>
+              )}
+            </Button>
+            {mayDelete && (
+              <Button variant="destructive" size="sm" onClick={() => setConfirming(true)}>
+                <Trash2 /> Delete card
+              </Button>
+            )}
+          </section>
+          {mayDelete && (
+            <DeleteCardDialog
+              card={card}
+              open={confirming}
+              onOpenChange={setConfirming}
+              onDeleted={() => props.onDeleted(card)}
+            />
+          )}
         </div>
       )}
     </>,

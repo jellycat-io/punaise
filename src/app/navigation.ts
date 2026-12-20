@@ -13,7 +13,9 @@ export function useRoute(): Route {
   return matchRoute(url.pathname, url.search);
 }
 
-export function navigate(path: string): void {
-  history.pushState(null, '', path);
+/** `replace` swaps the current history entry, for a page that is gone and must not come back on Back. */
+export function navigate(path: string, { replace = false } = {}): void {
+  if (replace) history.replaceState(null, '', path);
+  else history.pushState(null, '', path);
   dispatchEvent(new PopStateEvent('popstate'));
 }

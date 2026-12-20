@@ -18,8 +18,12 @@ function announce(politeness: Politeness, message: string) {
   for (const listener of listeners) listener(politeness, message);
 }
 
-/** How long a success stays, unless hovered or focused. */
+/** How long a success stays, unless hovered or focused; one with an action, such as Undo, longer. */
 export const SUCCESS_MS = 6000;
+const ACTION_MS = 10000;
+
+/** Each success toast's own time, to give back when a hold ends. */
+const durations = new Map<string | number, number>();
 
 /** Whether keyboard focus is in the toast stack: a success that arrives then is held too. */
 let held = false;
@@ -29,17 +33,30 @@ export function holdSuccesses(hold: boolean) {
   held = hold;
   for (const t of toast.getToasts()) {
     if ('type' in t && t.type === 'success' && typeof t.title === 'string')
-      toast.success(t.title, { id: t.id, duration: hold ? Infinity : SUCCESS_MS });
+      toast.success(t.title, { id: t.id, duration: hold ? Infinity : (durations.get(t.id) ?? SUCCESS_MS) });
   }
 }
 
 /**
  * Something worked. `silent` shows the toast without announcing it, for a page whose own
- * `role="status"` already says the same.
+ * `role="status"` already says the same. An `action` is a button in the toast, said aloud with
+ * the way to reach it.
  */
-export function notifySuccess(message: string, options: { silent?: boolean } = {}) {
-  toast.success(message, { duration: held ? Infinity : SUCCESS_MS });
-  if (!options.silent) announce('polite', message);
+export function notifySuccess(
+  message: string,
+  options: { silent?: boolean; action?: { label: string; onClick: () => void } } = {},
+) {
+  const { action } = options;
+  const duration = action ? ACTION_MS : SUCCESS_MS;
+  const id = toast.success(message, {
+    duration: held ? Infinity : duration,
+    ...(action ? { action: { label: action.label, onClick: action.onClick } } : {}),
+    onDismiss: (t) => durations.delete(t.id),
+    onAutoClose: (t) => durations.delete(t.id),
+  });
+  durations.set(id, duration);
+  if (!options.silent)
+    announce('polite', action ? `${message} ${action.label} is in the notifications, Alt+T.` : message);
 }
 
 /**

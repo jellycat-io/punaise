@@ -52,8 +52,9 @@ function useAnnouncements() {
 /**
  * Keyboard use of the stack. Sonner pauses on hover and on its hotkey but not on Tab focus, and
  * spreads the stack only then: while focus is inside, every success toast is held and the stack
- * is spread, so each toast that takes focus is seen. Closing the toast that has focus would drop
- * it to the page: it goes to the next toast, or back to where it was before entering the stack.
+ * is spread, so each toast that takes focus is seen. Closing the toast that has focus, by its
+ * close button or its action, would drop it to the page: it goes to the next toast, or back to
+ * where it was before entering the stack.
  */
 function useStackFocus() {
   const before = useRef<HTMLElement | null>(null);
@@ -72,7 +73,10 @@ function useStackFocus() {
     },
     onClick: (event: MouseEvent<HTMLDivElement>) => {
       const target = event.target instanceof Element ? event.target : null;
-      const closing = target?.closest('[data-close-button]')?.closest<HTMLElement>('[data-sonner-toast]');
+      // The close button, or an action button, which closes its toast too.
+      const closing = target
+        ?.closest('[data-close-button], [data-button]')
+        ?.closest<HTMLElement>('[data-sonner-toast]');
       // A pointer that closes a toast without focusing it leaves focus where it was.
       if (!closing?.contains(document.activeElement)) return;
       const next = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-sonner-toast]')].find(
@@ -88,6 +92,10 @@ function useStackFocus() {
 /** Sonner's section is a polite live region with no prop to change it; it would say every toast
  * a second time, and politely even for errors. React leaves the unchanged prop alone after this. */
 const silence = (section: HTMLElement | null) => section?.setAttribute('aria-live', 'off');
+
+/** Whether an event happened on a toast: a sheet treats it as no click outside, so it stays open. */
+export const onToast = (event: Event) =>
+  event.target instanceof Element && !!event.target.closest('[data-sonner-toaster]');
 
 export function Toaster(props: ToasterProps) {
   const theme = usePageTheme();

@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   listCards,
   listColumns,
   listWorkspaces,
+  myRole,
+  NotFoundError,
   readCard,
   type BoardCard,
   type CardDetail,
@@ -14,18 +16,42 @@ import { supabase } from '@/lib/supabase.ts';
 
 const REFRESH_FAILED = 'board-refresh';
 
-export type BoardData = { workspace: Workspace; columns: Column[]; cards: BoardCard[]; open: CardDetail | null };
+export type BoardData = {
+  workspace: Workspace;
+  columns: Column[];
+  cards: BoardCard[];
+  open: CardDetail | null;
+  /** The card the URL names when it no longer exists, or is no longer this person's to read. */
+  missing: string | null;
+  /** Who is looking, for what the board offers them: a card's author or an owner may delete it. */
+  me: { id: string; owner: boolean };
+};
 
 async function fetchBoard(workspaceId: string, cardId: string | null): Promise<BoardData> {
-  const [workspaces, columns, cards, open] = await Promise.all([
+  const { data: session } = await supabase.auth.getSession();
+  const userId = session.session?.user.id;
+  if (!userId) throw new Error('You are signed out. Sign in to see this board.');
+  const [workspaces, columns, cards, open, role] = await Promise.all([
     listWorkspaces(supabase),
     listColumns(supabase, workspaceId),
     listCards(supabase, workspaceId),
-    cardId ? readCard(supabase, cardId) : null,
+    // A card deleted while its URL is open (by someone else, or before a Back) closes the card,
+    // not the board.
+    cardId
+      ? readCard(supabase, cardId).catch((e: Error) => (e instanceof NotFoundError ? null : Promise.reject(e)))
+      : null,
+    myRole(supabase, workspaceId, userId),
   ]);
   const workspace = workspaces.find((w) => w.id === workspaceId);
   if (!workspace) throw new Error('This workspace does not exist, or you are not a member.');
-  return { workspace, columns, cards, open };
+  return {
+    workspace,
+    columns,
+    cards,
+    open,
+    missing: cardId && !open ? cardId : null,
+    me: { id: userId, owner: role === 'owner' },
+  };
 }
 
 /**
@@ -36,22 +62,33 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // What reload fetches is what the page shows when it runs, not when it was handed out: an Undo
+  // toast calls it long after the card it came from has closed.
+  const current = useRef({ workspaceId, cardId });
+  useEffect(() => {
+    current.current = { workspaceId, cardId };
+  }, [workspaceId, cardId]);
+
   const reload = useCallback(
     () =>
-      fetchBoard(workspaceId, cardId).then(
+      fetchBoard(current.current.workspaceId, current.current.cardId).then(
         (next) => {
           setData(next);
           setError(null);
         },
         (e: Error) => setError(e.message),
       ),
-    [workspaceId, cardId],
+    [],
   );
 
   useEffect(() => {
     let live = true;
     fetchBoard(workspaceId, cardId).then(
-      (next) => live && setData(next),
+      (next) => {
+        if (!live) return;
+        setData(next);
+        setError(null);
+      },
       (e: Error) => live && setError(e.message),
     );
     const channel = supabase

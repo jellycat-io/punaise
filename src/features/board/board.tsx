@@ -1,29 +1,55 @@
-import { Plus } from 'lucide-react';
-import { useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { Archive, Plus } from 'lucide-react';
+import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { createCard, moveCard, type BoardCard, type Column } from '@/db/board.ts';
+import { createCard, moveCard, restoreCard, type BoardCard, type Card, type Column } from '@/db/board.ts';
 import { navigate } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
-import { notifySuccess } from '@/lib/notify.ts';
+import { notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { ArchivedCards } from './archived-cards.tsx';
 import { TileLinks } from './card-links.tsx';
 import { CardPanel } from './card-panel.tsx';
 import { useBoard } from './use-board.ts';
 
 const CARD_ID = 'text/card-id';
 
-/** Puts focus back on a card's tile once the board has drawn it. */
-const focusCard = (cardId: string) =>
-  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`)?.focus());
+/** Puts focus on a card's tile once the board has drawn it, or on `fallback` when it is not drawn. */
+const focusCard = (cardId: string, fallback: string) =>
+  requestAnimationFrame(() =>
+    (document.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`) ?? document.getElementById(fallback))?.focus(),
+  );
 
 export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: string | null }) {
   const { data, error, reload, setData } = useBoard(workspaceId, cardId);
   // A failed move, with the card it was for: the card's sheet shows only its own.
   const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const archivedButtonId = useId();
+  const headingId = useId();
   // Until the open card's own data arrives, `data.open` may still be the card shown before.
   const open = cardId && data?.open?.id === cardId ? data.open : null;
   useTitle(open?.title, data?.workspace.name);
+
+  // The card whose sheet is mounted: it outlives the card's URL until the sheet has slid out.
+  const [shown, setShown] = useState(cardId);
+  if (cardId && cardId !== shown) setShown(cardId);
+  const shownCard = shown && data?.open?.id === shown ? data.open : null;
+
+  // Closing a card puts focus on its tile a frame later; a card opened before then keeps it.
+  const tileFocus = useRef(0);
+  useEffect(() => {
+    if (cardId) cancelAnimationFrame(tileFocus.current);
+  }, [cardId]);
+
+  // The open card is gone: its URL leaves the history, and the person hears why the card closed.
+  const missing = cardId && data?.missing === cardId;
+  useEffect(() => {
+    if (!missing) return;
+    navigate(`/w/${workspaceId}`, { replace: true });
+    notifyError('That card was deleted, or you can no longer see it.', { id: 'card-gone' });
+    requestAnimationFrame(() => document.getElementById(headingId)?.focus());
+  }, [missing, workspaceId, headingId]);
 
   async function move(card: BoardCard, column: Column) {
     if (!data || card.column_id === column.id) return;
@@ -58,18 +84,61 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
 
   const columnById = (id: string) => data.columns.find((c) => c.id === id);
   const cardById = (id: string) => data.cards.find((c) => c.id === id);
+  const canDelete = (card: Pick<Card, 'created_by'>) => data.me.owner || card.created_by === data.me.id;
+
+  /**
+   * Gone from the board: focus moves to the Archived button, where it can be found again. Leaving
+   * the card's URL fetches the board, so no reload here.
+   */
+  function archived(card: Card) {
+    navigate(`/w/${workspaceId}`);
+    // Not focusCard: the tile is still drawn until the reload lands, and focus would drop with it.
+    requestAnimationFrame(() => document.getElementById(archivedButtonId)?.focus());
+    notifySuccess('Card archived.', {
+      action: {
+        label: 'Undo',
+        onClick: () =>
+          void restoreCard(supabase, card.id).then(
+            () => {
+              notifySuccess(`Restored “${card.title}”.`);
+              return reload();
+            },
+            (e: Error) => notifyError(e.message),
+          ),
+      },
+    });
+  }
 
   return (
     <div className="flex min-h-0 flex-1">
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-3 px-6 pt-5 pb-3">
-          <h1 className="text-lg font-semibold">{data.workspace.name}</h1>
+        <div className="flex flex-wrap items-center gap-3 px-6 pt-5 pb-3">
+          <h1 id={headingId} tabIndex={-1} className="text-lg font-semibold outline-none">
+            {data.workspace.name}
+          </h1>
           {failure && (
             <p role="alert" className="text-sm text-destructive">
               {failure.message}
             </p>
           )}
+          <Button
+            id={archivedButtonId}
+            variant="ghost"
+            size="sm"
+            className="ml-auto text-muted-foreground"
+            onClick={() => setArchivedOpen(true)}
+          >
+            <Archive /> Archived
+          </Button>
         </div>
+        <ArchivedCards
+          workspaceId={workspaceId}
+          columns={data.columns}
+          open={archivedOpen}
+          onOpenChange={setArchivedOpen}
+          canDelete={canDelete}
+          onChanged={reload}
+        />
         {/* Relative, so the columns' sr-only text is clipped here instead of widening the page. */}
         <div className="relative flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pb-6">
           {data.columns.map((column) => (
@@ -93,21 +162,30 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           ))}
         </div>
       </div>
-      {cardId && (
+      {shown && (
         <CardPanel
-          key={cardId}
-          card={open}
+          key={shown}
+          cardId={shown}
+          open={cardId === shown}
+          onClosed={() => setShown(null)}
+          card={shownCard}
           columns={data.columns}
-          failure={failure?.cardId === cardId ? failure.message : null}
+          canDelete={canDelete}
+          failure={failure?.cardId === shown ? failure.message : null}
           onMove={(columnId) => {
-            const card = cardById(cardId);
+            const card = cardById(shown);
             const column = columnById(columnId);
             if (card && column) void move(card, column);
           }}
           onChanged={reload}
           onClose={() => {
             navigate(`/w/${workspaceId}`);
-            focusCard(cardId);
+            tileFocus.current = focusCard(shown, headingId);
+          }}
+          onArchived={archived}
+          onDeleted={() => {
+            navigate(`/w/${workspaceId}`, { replace: true });
+            requestAnimationFrame(() => document.getElementById(headingId)?.focus());
           }}
         />
       )}
