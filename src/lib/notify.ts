@@ -1,0 +1,63 @@
+// Toasts and what screen readers hear of them. Sonner's own region is silenced (ui/sonner.tsx):
+// the Toaster's two live regions say each message once, politely for news and assertively for
+// errors, and they stay audible while a modal sheet hides the rest of the page.
+import { toast } from 'sonner';
+
+export type Politeness = 'polite' | 'assertive';
+type Listener = (politeness: Politeness, message: string) => void;
+
+const listeners = new Set<Listener>();
+
+/** Subscribes the Toaster's live regions; returns the unsubscribe. */
+export function onAnnounce(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+function announce(politeness: Politeness, message: string) {
+  for (const listener of listeners) listener(politeness, message);
+}
+
+/** How long a success stays, unless hovered or focused. */
+export const SUCCESS_MS = 6000;
+
+/** Whether keyboard focus is in the toast stack: a success that arrives then is held too. */
+let held = false;
+
+/** Holds every success toast showing (Infinity) or gives it its full time again. */
+export function holdSuccesses(hold: boolean) {
+  held = hold;
+  for (const t of toast.getToasts()) {
+    if ('type' in t && t.type === 'success' && typeof t.title === 'string')
+      toast.success(t.title, { id: t.id, duration: hold ? Infinity : SUCCESS_MS });
+  }
+}
+
+/**
+ * Something worked. `silent` shows the toast without announcing it, for a page whose own
+ * `role="status"` already says the same.
+ */
+export function notifySuccess(message: string, options: { silent?: boolean } = {}) {
+  toast.success(message, { duration: held ? Infinity : SUCCESS_MS });
+  if (!options.silent) announce('polite', message);
+}
+
+/**
+ * Something failed that the page shows nowhere else. It stays until closed (2.2.1). `id` keeps a
+ * repeated failure, such as a refresh that keeps failing, to one toast, said aloud only the first
+ * time; `dismissNotice` takes it away once the failure is over.
+ */
+export function notifyError(message: string, options: { id?: string } = {}) {
+  const { id } = options;
+  const showing = id !== undefined && toast.getToasts().some((t) => t.id === id);
+  toast.error(message, { duration: Infinity, ...(id !== undefined ? { id } : {}) });
+  if (!showing) announce('assertive', message);
+}
+
+/**
+ * Takes away the toast shown with this id, if it is still there. Not while keyboard focus is in
+ * the stack: the toast may be the one being read, and removing it would drop focus to the page.
+ */
+export function dismissNotice(id: string) {
+  if (!held) toast.dismiss(id);
+}

@@ -106,6 +106,18 @@ for (const [theme, selector] of [
     ['footer hovered or current link on background', c('foreground'), c('background'), 4.5],
     ['footer mark on background', c('primary'), c('background'), 3],
     ['footer blank to fill', c('foreground'), c('muted'), 4.5],
+    // Toasts sit on --popover over any page: the text, the success and error icons, the error
+    // toast's border against the page and a column, the close button's ring and hover, and focus.
+    ['toast text', c('popover-foreground'), c('popover'), 4.5],
+    ['success toast icon', c('primary'), c('popover'), 3],
+    ['error toast icon', c('destructive'), c('popover'), 3],
+    ['error toast border on background', c('destructive'), c('background'), 3],
+    ['error toast border on a column', c('destructive'), c('column'), 3],
+    ['toast close button ring', c('input'), c('popover'), 3],
+    ['toast close button text', c('popover-foreground'), c('popover'), 4.5],
+    ['hovered toast close button text', c('accent-foreground'), c('accent'), 4.5],
+    ['toast focus ring on a toast', c('ring'), c('popover'), 3],
+    ['toast focus ring on a column', c('ring'), c('column'), 3],
     // A hovered primary button is --primary at 90% over the page, a card or a column.
     ...(['background', 'card', 'column'] as const).map((s): [string, Rgb, Rgb, number] => [
       `hovered primary button text on ${s}`,

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { SIDEBAR_SHORTCUT_LABEL, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
+import { Toaster } from '@/components/ui/sonner';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Account } from '@/features/account/account.tsx';
 import { SignIn } from '@/features/auth/sign-in.tsx';
@@ -144,6 +145,7 @@ export function App() {
       ) : (
         <div className="flex min-h-dvh">{content}</div>
       )}
+      <Toaster />
     </TooltipProvider>
   );
 }

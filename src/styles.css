@@ -208,3 +208,32 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Toasts (sonner): its injected stylesheet comes after this one and sits in no layer, so these
+   rules carry one more attribute than its own. Colours are the theme's popover tokens, focus is
+   the app's ring, and the close button is 24 px (2.5.8). */
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] {
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.12);
+}
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-type='error'][data-styled='true'] {
+  border-color: var(--destructive);
+}
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast]:focus-visible,
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close-button]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close-button] {
+  width: 1.5rem;
+  height: 1.5rem;
+  background: var(--popover);
+  border-color: var(--input);
+  color: var(--popover-foreground);
+}
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close-button]:hover {
+  background: var(--accent);
+  border-color: var(--input);
+  color: var(--accent-foreground);
+}
