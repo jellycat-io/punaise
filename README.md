@@ -64,7 +64,7 @@ shows both clients' changes, and neither client can reach a workspace it was not
 
 | Folder | What it holds |
 | --- | --- |
-| `src/app/` | the shell: routes, navigation, session |
+| `src/app/` | the shell: routes, navigation, session, the sidebar and account menu |
 | `src/features/` | screens: sign-in, workspaces, board and card panel, OAuth consent, connections, account, privacy and legal notices |
 | `src/db/` | the board queries shared by the web and MCP, generated database types |
 | `src/domain/` | pure rules: card links, handoff format |

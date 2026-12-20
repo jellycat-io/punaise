@@ -446,6 +446,72 @@ holds the name and email, Account, Connections and Sign out; the nav keeps Works
   password; the avatar was checked by setting a GitHub avatar URL on the local test user's
   profile, then set back to null. The probe: sign in with GitHub and open the menu.
 
+## 2026-12-20 · The sidebar
+
+The header's lone Workspaces link became a collapsible sidebar, shadcn's Sidebar on Base UI in
+the shape of the `sidebar-07` block (the owner's call, over a workspace switcher in the top bar).
+It holds the logo, the workspaces with the current one marked (`aria-current="page"` and a filled
+tile with its first letter), New workspace, and at its foot the account menu, which left the
+header. From md up it collapses to a 48 px icon rail; below md it is an off-canvas sheet. The
+trigger sits at the header's left, and shadcn's shortcut toggles it: Cmd+B on a Mac, Ctrl+B
+elsewhere (a Mac's Ctrl+B moves the caret back in a text field, so it is left alone), not while
+another dialog, sheet or menu is open.
+
+- **Where it shows.** On every signed-in page but the OAuth consent screen, privacy and legal
+  notices included. Signed out, the header stays as it was. The consent screen is one decision
+  an MCP client is waiting on, so nothing in its frame leads away from it.
+- **The home page stays a landing page**, not a redirect to the last workspace. It is where an
+  account with no workspace lands, `/` keeps meaning one thing, the back button keeps working,
+  and a redirect would need one more stored value. It now reads the same list as the sidebar
+  (`src/app/workspaces.ts`), so a workspace created in either shows in both, and visiting it
+  fetches the list again. A failed load shows in the sidebar and on the home page, each with a
+  button to load it again; the sidebar announces it everywhere but the home page, which announces
+  its own. Overlapping loads apply only the latest answer.
+- **New workspace is a dialog** (shadcn's Dialog), reachable from the rail and the sheet alike;
+  an inline field does not fit the 48 px rail. The home page and the dialog share one form
+  (`src/features/workspaces/new-workspace-form.tsx`). The new board opens and takes focus;
+  closed without creating, focus goes back to New workspace. Known limit: resizing the window
+  across md while the dialog is open remounts the sidebar, and the typed name is lost.
+- **The default state is measured.** The open sidebar takes 256 px, the rail 48 px. At 1280 px
+  the board is 1024 px open (3 of the 4 default columns, 192 px hidden) and 1232 px as a rail (all
+  4); at 1024 px, 768 px open (2 columns, 448 px hidden) and 976 px as a rail (3). Columns went
+  from 288 to 280 px so the four fit beside the rail at 1280 px with no scroll; at 288 they missed
+  by 16 px. Until the person chooses, the sidebar starts open only from 1472 px, where the four
+  columns fit beside it, and as the rail below. Toggling changes only the board's width.
+- **The state is kept in local storage** (`punaise.sidebar`), not shadcn's cookie: nothing on a
+  server reads it, and a cookie would travel with every request for no reason. It is strictly
+  functional, so no consent is asked; `docs/privacy.md` and the privacy notice say so.
+- **Accessibility.** The logo and the workspaces sit in a `nav` named "Main". The trigger is a
+  button named "Sidebar" with `aria-expanded` (the sheet's state below md) and
+  `aria-keyshortcuts`; its tooltip shows the shortcut. In the rail every control keeps its name
+  (the text stays in the DOM, clipped) and shows it in a tooltip on hover and on keyboard focus.
+  Tooltips are disabled, not only hidden, while the labels show, because a hidden tooltip still
+  took the first Escape meant for the sheet. The account button's name is its visible text, the
+  name and email; in the rail its tooltip shows the name. The sheet (Base UI's Dialog) traps
+  focus, closes on Escape and on its close button, returns focus to the trigger, and following a
+  link inside it closes it and puts focus on the new page's `main`. The global
+  `prefers-reduced-motion` rule in `src/styles.css` stops the width animation. The profile is
+  loaded once by the shell (`src/app/my-profile.ts`), since the sheet remounts the account menu
+  each time it opens.
+- **Local changes to the registry parts.** `sidebar.tsx`: no cookie, `aria-expanded` and a
+  per-platform `aria-keyshortcuts` on the trigger, the shortcut rules above, "Navigation" as the
+  sheet's title with no description, the sheet's close button kept, tooltips disabled while
+  labels show. `use-mobile.ts` reads the media query synchronously, so the first render already
+  picks rail or sheet; the card panel uses it too instead of its own copy. The registry's `cn`
+  imports point at Punaise's own, the `cn` package the CLI added was removed again, and the
+  Next.js `'use client'` lines are gone. Parts nothing uses were deleted rather than shipped:
+  `SidebarRail` (an edge button the keyboard cannot reach, a second toggle for screen readers),
+  `SidebarInset` (a second `main`), the sidebar's input, separator, group action and content,
+  menu action, badge and sub-menu, `separator.tsx`, and the dialog's trigger, close and footer.
+- **Contrast.** New pairs pinned in `tests/contrast.test.ts`, light and dark: the group label at
+  70% (7.49 and 8.84:1), muted text on the sidebar (5.50, 8.55) and on a hovered row (5.27, 7.22),
+  the focus ring on a hovered row (6.22, 8.59), the current tile and the rail's mark on the sidebar
+  (6.50, 10.18) and on a hovered row (6.22, 8.59), tooltip text (19.80, 18.97).
+- **Checked in the browser** at 1280, 1024, 375 and 320 px, light and dark, by keyboard: Tab
+  order skip link, sidebar, header, page; rail tooltips on focus; the dialog and the account menu
+  open, close on Escape and return focus; the sheet traps focus; no horizontal scroll at 320 px.
+  Not verified with VoiceOver or NVDA themselves: the probe is a pass with each.
+
 ## 2026-12-20 · Features after V1 are decided one by one
 
 The hold on billing, built-in chat, agent orchestration, GitHub sync, webhooks and GitHub writes

@@ -88,6 +88,18 @@ for (const [theme, selector] of [
     ['sidebar primary text', c('sidebar-primary-foreground'), c('sidebar-primary'), 4.5],
     ['sidebar highlighted text', c('sidebar-accent-foreground'), c('sidebar-accent'), 4.5],
     ['sidebar focus ring', c('sidebar-ring'), c('sidebar'), 3],
+    // The app sidebar: the group label at 70%, the email in muted text (also on a hovered row), the
+    // focus ring on a hovered or current row, the current workspace's filled tile and the rail's
+    // mark against the sidebar.
+    ['sidebar group label', over(c('sidebar-foreground'), 0.7, c('sidebar')), c('sidebar'), 4.5],
+    ['sidebar muted text', c('muted-foreground'), c('sidebar'), 4.5],
+    ['sidebar muted text on a hovered row', c('muted-foreground'), c('sidebar-accent'), 4.5],
+    ['sidebar focus ring on a hovered row', c('sidebar-ring'), c('sidebar-accent'), 3],
+    ['current workspace tile on the sidebar', c('sidebar-primary'), c('sidebar'), 3],
+    ['current workspace tile on a hovered row', c('sidebar-primary'), c('sidebar-accent'), 3],
+    ['sidebar mark', c('sidebar-primary'), c('sidebar'), 3],
+    // Tooltips are the page's colours swapped: background text on a foreground fill.
+    ['tooltip text', c('background'), c('foreground'), 4.5],
     // The site footer sits on the page: links and fine print in muted text, a hovered or current
     // link in full text, the mark in primary, the publisher's blank as text on --muted.
     ['footer link on background', c('muted-foreground'), c('background'), 4.5],

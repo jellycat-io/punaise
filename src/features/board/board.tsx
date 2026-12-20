@@ -172,7 +172,7 @@ function BoardColumn(props: {
         setOver(false);
         props.onDrop(event.dataTransfer.getData(CARD_ID));
       }}
-      className={`flex w-72 shrink-0 flex-col rounded-xl bg-column p-2 ${over ? 'ring-2 ring-ring' : ''}`}
+      className={`flex w-70 shrink-0 flex-col rounded-xl bg-column p-2 ${over ? 'ring-2 ring-ring' : ''}`}
     >
       <h2 id={headingId} className="flex items-center justify-between px-2 py-1.5 text-sm font-semibold">
         {props.column.name}

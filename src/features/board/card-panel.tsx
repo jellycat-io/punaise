@@ -1,20 +1,12 @@
 import { X } from 'lucide-react';
-import {
-  useEffect,
-  useEffectEvent,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ClientBadge } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
+import { useIsMobile } from '@/hooks/use-mobile.ts';
 import {
   addComment,
   COMMENT_MAX,
@@ -49,17 +41,6 @@ const ACTIVITY: Record<string, string> = {
 };
 
 const SECTION_HEADING = 'text-xs font-semibold text-muted-foreground uppercase';
-
-/** Tailwind's `md` breakpoint: from here up the panel sits beside the board. */
-const WIDE = '(min-width: 48rem)';
-
-function subscribeWide(changed: () => void) {
-  const query = matchMedia(WIDE);
-  query.addEventListener('change', changed);
-  return () => query.removeEventListener('change', changed);
-}
-
-const useWide = () => useSyncExternalStore(subscribeWide, () => matchMedia(WIDE).matches);
 
 /** An unsent comment is kept: Escape in its box does nothing rather than lose the draft. */
 const holdsDraft = (target: EventTarget | null) =>
@@ -125,7 +106,8 @@ export function CardPanel(props: {
 
   // Beside the board, Escape closes the panel wherever focus is on the page, unless something
   // nearer used it. The sheet handles its own Escape, through the same draft rule.
-  const wide = useWide();
+  // From md up the panel sits beside the board; below, it is a sheet.
+  const wide = !useIsMobile();
   const close = useEffectEvent(() => props.onClose());
 
   // Crossing the breakpoint remounts the panel's content, which drops focus without a blur: the

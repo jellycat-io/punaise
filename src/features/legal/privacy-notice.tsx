@@ -59,8 +59,9 @@ export function PrivacyNotice() {
       <section>
         <h2>On your device</h2>
         <p>
-          Your browser keeps your sign-in session and your theme choice in local storage. Both are needed for the app to
-          work, so no consent is asked. There are no other cookies or trackers.
+          Your browser keeps your sign-in session, your theme choice and whether the sidebar is open in local storage.
+          They are needed for the app to work as you set it, so no consent is asked. There are no other cookies or
+          trackers.
         </p>
       </section>
       <section>

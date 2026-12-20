@@ -17,7 +17,7 @@ the three in step.
 | Auth audit rows (actions, email) | `auth.audit_log_entries` | security (legitimate interest) | until the account is deleted |
 | Auth logs with IP addresses | Supabase's platform logs | security (legitimate interest) | Supabase's retention for the plan: not verified |
 | MCP request log: user id, client id, tool, timing | Vercel's function logs (`server/mcp.ts` writes one line per request and tool call) | security, debugging (legitimate interest) | Vercel's retention for the plan: not verified |
-| Session and theme | the browser's local storage | needed for the app to work (no consent needed: CNIL's exemption for strictly necessary storage) | until sign-out or cleared |
+| Session, theme, and whether the sidebar is open (`punaise.sidebar`) | the browser's local storage; the session's tokens go to Supabase with each request, the theme and the sidebar state are never sent | needed for the app to work as the person set it (no consent needed: CNIL's exemption for strictly necessary storage) | the session until sign-out; the theme and the sidebar until cleared |
 
 No analytics, no advertising, no third-party scripts (the Content-Security-Policy allows only the
 site and Supabase).
