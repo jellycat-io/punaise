@@ -675,3 +675,23 @@ owner asks privacy@supabase.com himself.
   with Supabase, with new accounts closed meanwhile. It replaces "the standard contractual clauses
   in each provider's DPA", which may not hold for Supabase's free tier. To revisit before sign-ups
   open.
+
+## 2026-12-20 · A provider linked later fills the profile's gaps
+
+Linking GitHub to an account first opened by magic link left its profile with the email's local
+part as name and no avatar: the profile was filled only when the account was created. Supabase Auth
+links an identity by inserting into `auth.identities` and merging the identity's data into
+`auth.users.raw_user_meta_data` (auth v2.200.0, `internal/api/external.go`, LinkAccount), and it
+merges that data again on every later sign-in. A trigger on the `auth.users` update now fills the
+profile (migration `20261220050000_profile_from_linked_identity.sql`):
+
+- **The avatar** when the profile has none; **the name** while it is still the fallback the account
+  got at creation (the email's local part, or "someone"). The brief said "when empty", but the name
+  is never empty, so the fallback is what counts as empty (the session's reading, reported to the
+  owner).
+- **Only data new to the metadata counts**, so a later sign-in never puts back an avatar or a name
+  the person cleared. A name the person set to exactly their email's local part reads as the
+  fallback; no screen edits the profile yet, so only a direct API write can reach that case.
+- The trigger is on `auth.users`, as the other two are, rather than on `auth.identities`: a trigger
+  there is known to work on the hosted project.
+- An idempotent backfill in the same migration fixes profiles linked before it.
