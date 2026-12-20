@@ -393,3 +393,24 @@ the real client at the one moment that matters.
 - Checked in the browser with two local test clients registered under those names through
   `scripts/mcp-client.ts` (`MCP_CLIENT_NAME`): both consent pages look the same, and the badges
   and tiles show in light and dark, at 1024 px and 375 px.
+
+## 2026-12-20 · Text a person reads is never blank, and a handoff needs a summary
+
+The owner's ruling. A comment's body, a card's title and a workspace's or column's name must hold
+more than whitespace, in every layer:
+
+- Postgres: `check (x ~ '\S')` on `comments.body`, `cards.title`, `workspaces.name` and
+  `columns.name` (`20261220020000_not_blank.sql`), so a caller that skips the app, a direct
+  `add_comment` RPC included, is refused too. `\S` rather than `btrim()`, which strips only
+  spaces and would let `E'\n\t'` through. JavaScript's `trim()` also strips a few Unicode spaces
+  (no-break space, BOM) that `\S` counts as text, so the database is a slightly looser floor than
+  the app.
+- `src/db/board.ts` turns those four refusals into words ("a card needs a title"), so neither
+  the web app nor an MCP client ever shows a constraint name.
+- The MCP server trims a comment's body, a handoff's next step and items, and a new card's title
+  before checking them, as the web app already trims what people type, and stores them trimmed.
+
+A handoff needs a summary: `comment_on_card` refuses a handoff whose `body` is blank. Before, a
+blank body passed and the handoff was stored as its sections alone. The summary is what the
+card panel shows first and what the next session reads first, so a handoff without one is
+refused.
