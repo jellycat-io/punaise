@@ -317,7 +317,7 @@ function CommentItem({ comment }: { comment: Comment }) {
       {handoff ? (
         <div className="space-y-2">
           <Badge>Handoff</Badge>
-          {summary && <p className="whitespace-pre-wrap">{summary}</p>}
+          {summary && <p className="break-words whitespace-pre-wrap">{summary}</p>}
           {(
             [
               ['Changed', handoff.changed],
@@ -347,11 +347,11 @@ function CommentItem({ comment }: { comment: Comment }) {
           )}
           <div>
             <p className="text-xs font-semibold text-muted-foreground">Next step</p>
-            <p>{handoff.next}</p>
+            <p className="break-words whitespace-pre-wrap">{handoff.next}</p>
           </div>
         </div>
       ) : (
-        <p className="whitespace-pre-wrap">{comment.body}</p>
+        <p className="break-words whitespace-pre-wrap">{comment.body}</p>
       )}
     </li>
   );

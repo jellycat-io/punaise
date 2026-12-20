@@ -112,6 +112,41 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(logs.some((l) => l.startsWith('tool comment_on_card ok'))).toBe(true);
   });
 
+  test('blank text is refused like empty text, and padded text is stored trimmed', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Quiet' });
+    const mcp = await connect(
+      (await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'create'])).token,
+    );
+
+    const empty = await call(mcp, 'comment_on_card', { card: card.id, body: '' });
+    const blank = await call(mcp, 'comment_on_card', { card: card.id, body: ' \n\t ' });
+    expect(empty.isError).toBe(true);
+    expect(blank.isError).toBe(true);
+    expect(blank.content[0]?.text).toBe(empty.content[0]?.text);
+    const handoff = (next: string, changed: string[] = []) => ({
+      card: card.id,
+      body: 'Done.',
+      handoff: { changed, decided: [], links: [], next },
+    });
+    expect((await call(mcp, 'comment_on_card', handoff('  '))).isError).toBe(true);
+    expect((await call(mcp, 'comment_on_card', handoff('Ship it', [' ']))).isError).toBe(true);
+    expect((await call(mcp, 'create_card', { workspace_id: marrow.id, title: ' \t' })).isError).toBe(true);
+    expect((await board.readCard(max.db, card.id)).comments).toEqual([]);
+
+    expect((await call(mcp, 'comment_on_card', { card: card.id, body: '  hi \n' })).isError).toBeFalsy();
+    const created = json(await call(mcp, 'create_card', { workspace_id: marrow.id, title: '  Padded  ' })) as {
+      title: string;
+    };
+    expect(created.title).toBe('Padded');
+    expect((await call(mcp, 'comment_on_card', handoff(' Ship it ', [' save reader ']))).isError).toBeFalsy();
+    const bodies = (await board.readCard(max.db, card.id)).comments.map((c) => c.body);
+    expect(bodies[0]).toBe('hi');
+    expect(bodies[1]).toContain('- save reader\n');
+    expect(bodies[1]).toContain('**Next step**\nShip it');
+  });
+
   test('a client sees nothing of a workspace it was not granted, and only does what it was granted', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');

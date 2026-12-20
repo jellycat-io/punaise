@@ -191,7 +191,7 @@ function BoardColumn(props: {
               aria-current={props.openCardId === card.id ? 'true' : undefined}
               onDragStart={(event) => event.dataTransfer.setData(CARD_ID, card.id)}
               onClick={() => props.onOpen(card)}
-              className="w-full cursor-grab rounded-lg border bg-card px-3 py-2.5 text-left text-sm shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary"
+              className="w-full cursor-grab rounded-lg border bg-card px-3 py-2.5 text-left text-sm break-words shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary"
             >
               {card.title}
             </button>

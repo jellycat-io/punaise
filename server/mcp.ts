@@ -15,7 +15,7 @@ const MAX_BODY_BYTES = 256 * 1024;
 // Input limits, at or under the database's own checks (supabase/migrations).
 const cardInput = z.string().min(1).max(2000).describe('The card id or its board link');
 const columnInput = z.string().min(1).max(100).describe('A column name or id');
-const handoffItems = (what: string) => z.array(z.string().min(1).max(1000)).max(30).describe(what);
+const handoffItems = (what: string) => z.array(z.string().trim().min(1).max(1000)).max(30).describe(what);
 
 export type McpConfig = {
   supabaseUrl: string;
@@ -154,7 +154,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       description: 'Pins a new card, in the first column unless one is named.',
       inputSchema: {
         workspace_id: z.string().uuid(),
-        title: z.string().min(1).max(200),
+        title: z.string().trim().min(1).max(200),
         description: z.string().max(board.DESCRIPTION_MAX).optional(),
         column: columnInput.optional(),
       },
@@ -187,13 +187,13 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         'or PR links, and the next step, so a fresh session can pick up from the card alone.',
       inputSchema: {
         card: cardInput,
-        body: z.string().min(1).max(board.COMMENT_MAX).describe('The comment, or the handoff summary'),
+        body: z.string().trim().min(1).max(board.COMMENT_MAX).describe('The comment, or the handoff summary'),
         handoff: z
           .object({
             changed: handoffItems('What changed'),
             decided: handoffItems('What was decided'),
             links: handoffItems('Branch, issue or pull request URLs'),
-            next: z.string().min(1).max(2000),
+            next: z.string().trim().min(1).max(2000),
           })
           .optional(),
       },
