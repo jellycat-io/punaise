@@ -105,15 +105,24 @@ export function addComment(db: Db, cardId: string, body: string): Promise<Commen
   return comment(db, cardId, body, 'note', {});
 }
 
-export function addHandoff(db: Db, cardId: string, summary: string, handoff: Handoff): Promise<Comment> {
-  return comment(db, cardId, handoffBody(summary, handoff), 'handoff', handoff);
+/** The longest comment body the database accepts (`comments.body`). */
+export const COMMENT_MAX = 20000;
+
+export async function addHandoff(db: Db, cardId: string, summary: string, handoff: Handoff): Promise<Comment> {
+  const body = handoffBody(summary, handoff);
+  // Counted in code points, as Postgres's length() does.
+  const length = [...body].length;
+  if (length > COMMENT_MAX)
+    throw new BoardError(`handoff: ${length} characters once written out, over the ${COMMENT_MAX} limit`);
+  return comment(db, cardId, body, 'handoff', handoff);
 }
 
-export async function moveCard(db: Db, cardId: string, columnId: string, position?: number): Promise<Card> {
+/** Moves a card to the end of a column: positions are epoch seconds, so now sorts last. */
+export async function moveCard(db: Db, cardId: string, columnId: string): Promise<Card> {
   return must(
     await db
       .from('cards')
-      .update({ column_id: columnId, position: position ?? Date.now() / 1000 })
+      .update({ column_id: columnId, position: Date.now() / 1000 })
       .eq('id', cardId)
       .select()
       .maybeSingle(),

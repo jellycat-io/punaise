@@ -1,39 +1,79 @@
 import { Plus } from 'lucide-react';
-import { useState, type DragEvent, type FormEvent } from 'react';
+import { useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { createCard, moveCard, type Card, type Column } from '@/db/board.ts';
 import { navigate } from '@/app/navigation.ts';
+import { useTitle } from '@/app/title.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { CardPanel } from './card-panel.tsx';
 import { useBoard } from './use-board.ts';
 
+const CARD_ID = 'text/card-id';
+
+/** Puts focus back on a card's tile once the board has drawn it. */
+const focusCard = (cardId: string) =>
+  requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-card-id="${cardId}"]`)?.focus());
+
 export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: string | null }) {
   const { data, error, reload, setData } = useBoard(workspaceId, cardId);
   const [failure, setFailure] = useState<string | null>(null);
+  // Read by screen readers: a move by drag or by the card's column field is said aloud.
+  const [announcement, setAnnouncement] = useState('');
+  // Until the open card's own data arrives, `data.open` may still be the card shown before.
+  const open = cardId && data?.open?.id === cardId ? data.open : null;
+  useTitle(open?.title, data?.workspace.name);
 
-  if (error) return <p className="p-8 text-sm text-destructive">{error}</p>;
-  if (!data) return <p className="p-8 text-sm text-muted-foreground">Loading…</p>;
-
-  async function drop(column: Column, cardIdDropped: string) {
-    const card = data?.cards.find((c) => c.id === cardIdDropped);
-    if (!data || !card || card.column_id === column.id) return;
+  async function move(card: Card, column: Column) {
+    if (!data || card.column_id === column.id) return;
+    setFailure(null);
     // Optimistic: the card moves now, the reload that the activity row triggers confirms it.
-    setData({ ...data, cards: data.cards.map((c) => (c.id === card.id ? { ...c, column_id: column.id } : c)) });
+    setData({
+      ...data,
+      cards: data.cards.map((c) => (c.id === card.id ? { ...c, column_id: column.id } : c)),
+      open: data.open?.id === card.id ? { ...data.open, column_id: column.id, column } : data.open,
+    });
     try {
       await moveCard(supabase, card.id, column.id);
+      setAnnouncement(`Moved “${card.title}” to ${column.name}.`);
     } catch (e) {
       setFailure((e as Error).message);
       void reload();
     }
   }
 
+  const live = (
+    <p role="status" className="sr-only">
+      {announcement}
+    </p>
+  );
+  if (error)
+    return (
+      <p role="alert" className="p-8 text-sm text-destructive">
+        {error}
+      </p>
+    );
+  if (!data)
+    return (
+      <p role="status" className="p-8 text-sm text-muted-foreground">
+        Loading…
+      </p>
+    );
+
+  const columnById = (id: string) => data.columns.find((c) => c.id === id);
+  const cardById = (id: string) => data.cards.find((c) => c.id === id);
+
   return (
     <div className="flex min-h-0 flex-1">
+      {live}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-3 px-6 pt-5 pb-3">
           <h1 className="text-lg font-semibold">{data.workspace.name}</h1>
-          {failure && <p className="text-sm text-destructive">{failure}</p>}
+          {failure && (
+            <p role="alert" className="text-sm text-destructive">
+              {failure}
+            </p>
+          )}
         </div>
         <div className="flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pb-6">
           {data.columns.map((column) => (
@@ -43,7 +83,10 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
               cards={data.cards.filter((c) => c.column_id === column.id)}
               openCardId={cardId}
               onOpen={(card) => navigate(`/w/${workspaceId}/c/${card.id}`)}
-              onDrop={(id) => void drop(column, id)}
+              onDrop={(id) => {
+                const card = cardById(id);
+                if (card) void move(card, column);
+              }}
               onCreate={async (title) => {
                 const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
                 await reload();
@@ -56,10 +99,18 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
       {cardId && (
         <CardPanel
           key={cardId}
-          card={data.open}
+          card={open}
           columns={data.columns}
+          onMove={(columnId) => {
+            const card = cardById(cardId);
+            const column = columnById(columnId);
+            if (card && column) void move(card, column);
+          }}
           onChanged={reload}
-          onClose={() => navigate(`/w/${workspaceId}`)}
+          onClose={() => {
+            navigate(`/w/${workspaceId}`);
+            focusCard(cardId);
+          }}
         />
       )}
     </div>
@@ -77,13 +128,29 @@ function BoardColumn(props: {
   const [over, setOver] = useState(false);
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const headingId = useId();
+  const errorId = useId();
+  const addButton = useRef<HTMLButtonElement>(null);
+
+  // Cancelling gives focus back to the button that opened the form.
+  function cancel() {
+    setAdding(false);
+    setError(null);
+    requestAnimationFrame(() => addButton.current?.focus());
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!title.trim()) return;
-    await props.onCreate(title.trim());
-    setTitle('');
-    setAdding(false);
+    try {
+      await props.onCreate(title.trim());
+      setTitle('');
+      setError(null);
+      setAdding(false);
+    } catch (e) {
+      setError((e as Error).message);
+    }
   }
 
   const accept = (event: DragEvent) => {
@@ -93,31 +160,34 @@ function BoardColumn(props: {
 
   return (
     <section
-      aria-label={props.column.name}
+      aria-labelledby={headingId}
       onDragOver={accept}
       onDragLeave={() => setOver(false)}
       onDrop={(event) => {
         event.preventDefault();
         setOver(false);
-        props.onDrop(event.dataTransfer.getData('text/card-id'));
+        props.onDrop(event.dataTransfer.getData(CARD_ID));
       }}
       className={`flex w-72 shrink-0 flex-col rounded-xl bg-column p-2 ${over ? 'ring-2 ring-ring' : ''}`}
     >
-      <h2 className="flex items-center justify-between px-2 py-1.5 text-sm font-semibold">
+      <h2 id={headingId} className="flex items-center justify-between px-2 py-1.5 text-sm font-semibold">
         {props.column.name}
-        <span className="text-xs font-normal text-muted-foreground">{props.cards.length}</span>
+        <span className="text-xs font-normal text-muted-foreground">
+          {props.cards.length}
+          <span className="sr-only"> {props.cards.length === 1 ? 'card' : 'cards'}</span>
+        </span>
       </h2>
-      <ul className="flex flex-col gap-2 overflow-y-auto">
+      <ul className="flex flex-col gap-2 overflow-y-auto p-0.5">
         {props.cards.map((card) => (
           <li key={card.id}>
             <button
               type="button"
               draggable
-              onDragStart={(event) => event.dataTransfer.setData('text/card-id', card.id)}
+              data-card-id={card.id}
+              aria-current={props.openCardId === card.id ? 'true' : undefined}
+              onDragStart={(event) => event.dataTransfer.setData(CARD_ID, card.id)}
               onClick={() => props.onOpen(card)}
-              className={`w-full cursor-grab rounded-lg border bg-card px-3 py-2.5 text-left text-sm shadow-xs hover:border-primary ${
-                props.openCardId === card.id ? 'border-primary' : ''
-              }`}
+              className="w-full cursor-grab rounded-lg border bg-card px-3 py-2.5 text-left text-sm shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary"
             >
               {card.title}
             </button>
@@ -130,27 +200,36 @@ function BoardColumn(props: {
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            aria-label={`New card in ${props.column.name}`}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
             placeholder="Card title"
             maxLength={200}
-            onKeyDown={(e) => e.key === 'Escape' && setAdding(false)}
+            onKeyDown={(e) => e.key === 'Escape' && cancel()}
           />
+          {error && (
+            <p id={errorId} role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
           <div className="flex gap-2">
             <Button type="submit" size="sm">
               Pin card
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={() => setAdding(false)}>
+            <Button type="button" size="sm" variant="ghost" onClick={cancel}>
               Cancel
             </Button>
           </div>
         </form>
       ) : (
         <Button
+          ref={addButton}
           variant="ghost"
           size="sm"
           className="mt-1 justify-start text-muted-foreground"
           onClick={() => setAdding(true)}
         >
-          <Plus /> Add a card
+          <Plus /> Add a card<span className="sr-only"> to {props.column.name}</span>
         </Button>
       )}
     </section>

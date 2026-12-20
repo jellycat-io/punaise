@@ -28,7 +28,7 @@
   --card: #ffffff;
   --card-foreground: #18181b;
   --column: #ebe9e4;
-  --primary: #d93f45;
+  --primary: #cc363c;
   --primary-foreground: #ffffff;
   --secondary: #efeee9;
   --secondary-foreground: #18181b;
@@ -37,9 +37,10 @@
   --accent: #e9e7e1;
   --accent-foreground: #18181b;
   --destructive: #a31626;
+  --destructive-foreground: #ffffff;
   --border: #dedcd5;
-  --input: #d4d2ca;
-  --ring: #d93f45;
+  --input: #86847c;
+  --ring: #cc363c;
   --agent: #3451b2;
   --radius: 0.6rem;
 }
@@ -59,8 +60,9 @@
   --accent: #2c2c32;
   --accent-foreground: #f4f4f5;
   --destructive: #fda4af;
+  --destructive-foreground: #18181b;
   --border: #303036;
-  --input: #45454d;
+  --input: #6e6e78;
   --ring: #ef6b70;
   --agent: #9db1ff;
 }
@@ -81,6 +83,7 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -96,5 +99,21 @@
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
+  }
+  /* Links and plain buttons get the same visible focus as the ui parts' ring. */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

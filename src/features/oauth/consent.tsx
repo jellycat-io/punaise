@@ -1,9 +1,12 @@
 import { ShieldCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useTitle } from '@/app/title.ts';
 import { listWorkspaces, type Workspace } from '@/db/board.ts';
+import { setClientGrants, type GrantAction } from '@/db/grants.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { ACTIONS, type GrantAction } from './actions.ts';
+import { ACTIONS } from './actions.ts';
 
 function toggle<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set);
@@ -25,6 +28,8 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
   const [actions, setActions] = useState<Set<GrantAction>>(new Set(['read', 'comment', 'move']));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const id = useId();
+  useTitle(details ? `Authorize ${details.clientName}` : 'Authorize a client');
 
   useEffect(() => {
     if (!authorizationId) return;
@@ -49,34 +54,49 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
     })();
   }, [authorizationId]);
 
-  if (!authorizationId) return <p className="p-8 text-sm text-destructive">This page needs an authorization id.</p>;
-  if (error) return <p className="p-8 text-sm text-destructive">{error}</p>;
-  if (!details) return <p className="p-8 text-sm text-muted-foreground">Loading…</p>;
+  if (!authorizationId)
+    return (
+      <p role="alert" className="p-8 text-sm text-destructive">
+        This page needs an authorization id.
+      </p>
+    );
+  if (error && !details)
+    return (
+      <p role="alert" className="p-8 text-sm text-destructive">
+        {error}
+      </p>
+    );
+  if (!details)
+    return (
+      <p role="status" className="p-8 text-sm text-muted-foreground">
+        Loading…
+      </p>
+    );
+
+  const incomplete = chosen.size === 0 || actions.size === 0;
 
   async function approve() {
     if (!details) return;
     setBusy(true);
-    const { error: grantError } = await supabase.rpc('set_client_grants', {
-      client: details.clientId,
-      client_name: details.clientName,
-      workspaces: [...chosen],
-      actions: [...actions],
-    });
-    if (grantError) {
+    try {
+      await setClientGrants(supabase, {
+        clientId: details.clientId,
+        clientName: details.clientName,
+        workspaceIds: [...chosen],
+        actions: [...actions],
+      });
+      const { error: e } = await supabase.auth.oauth.approveAuthorization(details.authorizationId);
+      if (e) throw e;
+    } catch (e) {
       setBusy(false);
-      return setError(grantError.message);
-    }
-    const { error: e } = await supabase.auth.oauth.approveAuthorization(details.authorizationId);
-    if (e) {
-      setBusy(false);
-      setError(e.message);
+      setError((e as Error).message);
     }
   }
 
   return (
     <div className="mx-auto mt-16 w-full max-w-md space-y-6 rounded-xl border bg-card p-6">
       <div className="flex items-start gap-3">
-        <ShieldCheck className="mt-0.5 size-5 text-agent" />
+        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-agent" aria-hidden="true" />
         <div>
           <h1 className="font-semibold">Authorize {details.clientName}</h1>
           <p className="text-sm text-muted-foreground">
@@ -90,29 +110,48 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
         <legend className="mb-2 text-xs font-semibold text-muted-foreground uppercase">Workspaces</legend>
         {workspaces.length === 0 && <p className="text-sm text-muted-foreground">Create a workspace first.</p>}
         {workspaces.map((w) => (
-          <label key={w.id} className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={chosen.has(w.id)} onChange={() => setChosen(toggle(chosen, w.id))} />
-            {w.name}
-          </label>
+          <div key={w.id} className="flex items-center gap-2 text-sm">
+            <Checkbox
+              id={`${id}-ws-${w.id}`}
+              checked={chosen.has(w.id)}
+              onChange={() => setChosen(toggle(chosen, w.id))}
+            />
+            <label htmlFor={`${id}-ws-${w.id}`}>{w.name}</label>
+          </div>
         ))}
       </fieldset>
 
       <fieldset className="space-y-2">
         <legend className="mb-2 text-xs font-semibold text-muted-foreground uppercase">Actions</legend>
         {ACTIONS.map((a) => (
-          <label key={a.value} className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
+          <div key={a.value} className="flex items-center gap-2 text-sm">
+            <Checkbox
+              id={`${id}-action-${a.value}`}
+              aria-describedby={`${id}-hint-${a.value}`}
               checked={actions.has(a.value)}
               onChange={() => setActions(toggle(actions, a.value))}
             />
-            <span className="font-medium">{a.label}</span>
-            <span className="text-muted-foreground">{a.hint}</span>
-          </label>
+            <label htmlFor={`${id}-action-${a.value}`} className="font-medium">
+              {a.label}
+            </label>
+            <span id={`${id}-hint-${a.value}`} className="text-muted-foreground">
+              {a.hint}
+            </span>
+          </div>
         ))}
       </fieldset>
 
       <p className="text-xs break-all text-muted-foreground">Returns to {details.redirectUri}</p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {incomplete && (
+        <p id={`${id}-incomplete`} className="text-sm text-muted-foreground">
+          Tick at least one workspace and one action to authorize.
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         <Button
           variant="ghost"
@@ -121,7 +160,11 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
         >
           Deny
         </Button>
-        <Button disabled={busy || chosen.size === 0 || actions.size === 0} onClick={() => void approve()}>
+        <Button
+          disabled={busy || incomplete}
+          aria-describedby={incomplete ? `${id}-incomplete` : undefined}
+          onClick={() => void approve()}
+        >
           Authorize
         </Button>
       </div>

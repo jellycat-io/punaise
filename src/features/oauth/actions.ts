@@ -1,7 +1,6 @@
-import type { Database } from '@/db/database.types.ts';
+import type { GrantAction } from '@/db/grants.ts';
 
-export type GrantAction = Database['public']['Enums']['grant_action'];
-
+/** The actions the consent page offers, in the order it shows them. */
 export const ACTIONS: { value: GrantAction; label: string; hint: string }[] = [
   { value: 'read', label: 'Read', hint: 'list, search and read cards' },
   { value: 'comment', label: 'Comment', hint: 'add comments and handoffs' },

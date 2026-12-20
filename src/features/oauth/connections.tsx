@@ -2,42 +2,31 @@ import { Bot } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { useTitle } from '@/app/title.ts';
+import { listGrants, revokeClient, type Grant } from '@/db/grants.ts';
 import { supabase } from '@/lib/supabase.ts';
-
-type Grant = {
-  client_id: string;
-  client_name: string;
-  actions: string[];
-  created_at: string;
-  workspace: { name: string } | null;
-};
 
 /** The MCP clients this user authorized, per workspace, and the way to cut them off. */
 export function Connections() {
   const [grants, setGrants] = useState<Grant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  useTitle('Connections');
 
-  const load = useCallback(
-    () =>
-      supabase
-        .from('mcp_grants')
-        .select('client_id, client_name, actions, created_at, workspace:workspaces(name)')
-        .order('created_at')
-        .then(({ data, error: e }) => (e ? setError(e.message) : setGrants(data))),
-    [],
-  );
+  const load = useCallback(() => listGrants(supabase).then(setGrants, (e: Error) => setError(e.message)), []);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function revoke(clientId: string) {
-    // The grant rows go first: RLS refuses the client at its next query, whatever tokens it holds.
-    const { error: e } = await supabase.from('mcp_grants').delete().eq('client_id', clientId);
-    if (e) return setError(e.message);
-    // Then Supabase's own consent, which ends the client's sessions and refresh tokens.
-    const revoked = await supabase.auth.oauth.revokeGrant({ clientId });
-    if (revoked.error) setError(revoked.error.message);
+  async function revoke(clientId: string, name: string) {
+    try {
+      await revokeClient(supabase, clientId);
+      setError(null);
+      setNotice(`${name} is revoked.`);
+    } catch (e) {
+      setError((e as Error).message);
+    }
     await load();
   }
 
@@ -51,23 +40,35 @@ export function Connections() {
           MCP clients you authorized. Each one sees only the workspaces and actions listed here.
         </p>
       </div>
-      {error && <p className="text-sm text-destructive">{error}</p>}
+      <p role="status" className="sr-only">
+        {notice}
+      </p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      {grants === null && !error && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading…
+        </p>
+      )}
       {grants?.length === 0 && <p className="text-sm text-muted-foreground">No client authorized.</p>}
       {clients.map(([clientId, name]) => (
-        <section key={clientId} className="space-y-3 rounded-xl border bg-card p-4">
+        <section key={clientId} aria-label={name} className="space-y-3 rounded-xl border bg-card p-4">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-medium">
-              <Bot className="size-4 text-agent" /> {name}
+              <Bot className="size-4 text-agent" aria-hidden="true" /> {name}
             </h2>
-            <Button variant="destructive" size="sm" onClick={() => void revoke(clientId)}>
-              Revoke
+            <Button variant="destructive" size="sm" onClick={() => void revoke(clientId, name)}>
+              Revoke<span className="sr-only"> {name}</span>
             </Button>
           </div>
           <ul className="space-y-1 text-sm">
             {grants
               ?.filter((g) => g.client_id === clientId)
               .map((g) => (
-                <li key={g.workspace?.name} className="flex flex-wrap items-center gap-1.5">
+                <li key={g.workspace_id} className="flex flex-wrap items-center gap-1.5">
                   <span className="font-medium">{g.workspace?.name}</span>
                   {g.actions.map((a) => (
                     <Badge key={a} variant="secondary">

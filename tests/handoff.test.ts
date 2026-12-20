@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { addHandoff, BoardError, COMMENT_MAX, type Db } from '../src/db/board.ts';
 import { handoffBody, isHandoff } from '../src/domain/handoff.ts';
 
 const handoff = {
@@ -23,4 +24,24 @@ test('only well-formed handoff data is read as a handoff', () => {
   expect(isHandoff(handoff)).toBe(true);
   expect(isHandoff({ ...handoff, next: 3 })).toBe(false);
   expect(isHandoff(null)).toBe(false);
+});
+
+// Stands in for the database: any use of it rejects with this, so a test sees whether the
+// limit stopped the handoff first.
+const REACHED = 'reached the database';
+const db = new Proxy({} as Db, {
+  get() {
+    throw new Error(REACHED);
+  },
+});
+
+test('a handoff longer than a comment may be is refused before it reaches the database', async () => {
+  const long = { ...handoff, next: 'x'.repeat(COMMENT_MAX) };
+  await expect(addHandoff(db, 'card', 'summary', long)).rejects.toBeInstanceOf(BoardError);
+});
+
+test('the limit counts code points, as Postgres does', async () => {
+  // 15000 code points, 30000 UTF-16 units: under the limit for the database.
+  const emoji = { ...handoff, next: '🧷'.repeat(15000) };
+  await expect(addHandoff(db, 'card', 'summary', emoji)).rejects.toThrow(REACHED);
 });

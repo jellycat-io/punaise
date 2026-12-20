@@ -1,8 +1,9 @@
 import { Mail } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useTitle } from '@/app/title.ts';
 import { supabase } from '@/lib/supabase.ts';
 
 function GitHubMark() {
@@ -18,6 +19,9 @@ export function SignIn({ reason }: { reason?: string }) {
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | { error: string }>('idle');
   const back = location.href;
+  const errorId = useId();
+  const failed = typeof state === 'object';
+  useTitle('Sign in');
 
   async function magicLink(event: FormEvent) {
     event.preventDefault();
@@ -40,7 +44,8 @@ export function SignIn({ reason }: { reason?: string }) {
         <GitHubMark /> Continue with GitHub
       </Button>
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
-        <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
+        <span aria-hidden="true" className="h-px flex-1 bg-border" /> or{' '}
+        <span aria-hidden="true" className="h-px flex-1 bg-border" />
       </div>
       <form className="space-y-2" onSubmit={(e) => void magicLink(e)}>
         <Label htmlFor="email">Email</Label>
@@ -48,6 +53,9 @@ export function SignIn({ reason }: { reason?: string }) {
           id="email"
           type="email"
           required
+          autoComplete="email"
+          aria-invalid={failed ? true : undefined}
+          aria-describedby={failed ? errorId : undefined}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="you@example.com"
@@ -55,8 +63,14 @@ export function SignIn({ reason }: { reason?: string }) {
         <Button type="submit" variant="outline" className="w-full" disabled={state === 'sending'}>
           <Mail /> Email me a sign-in link
         </Button>
-        {state === 'sent' && <p className="text-sm text-muted-foreground">Check your inbox for the link.</p>}
-        {typeof state === 'object' && <p className="text-sm text-destructive">{state.error}</p>}
+        <p role="status" className="text-sm text-muted-foreground">
+          {state === 'sent' ? 'Check your inbox for the link.' : ''}
+        </p>
+        {failed && (
+          <p id={errorId} role="alert" className="text-sm text-destructive">
+            {state.error}
+          </p>
+        )}
       </form>
     </div>
   );
