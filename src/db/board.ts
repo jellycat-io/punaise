@@ -26,6 +26,9 @@ export type CardDetail = Card & {
 /** Thrown for anything the database refused or could not find; the message is safe to show. */
 export class BoardError extends Error {}
 
+/** No row came back: it does not exist, or RLS hides it from this caller. */
+export class NotFoundError extends BoardError {}
+
 /** The database's checks, said in words a person reads instead of a constraint name. */
 const REFUSED: Record<string, string> = {
   comments_body_not_blank: 'a comment needs some text',
@@ -47,7 +50,7 @@ function words(message: string): string {
 
 function must<T>(result: { data: T | null; error: { message: string } | null }, what: string): T {
   if (result.error) throw new BoardError(`${what}: ${words(result.error.message)}`);
-  if (result.data === null) throw new BoardError(`${what}: not found, or not granted`);
+  if (result.data === null) throw new NotFoundError(`${what}: not found, or not granted`);
   return result.data;
 }
 
@@ -57,6 +60,22 @@ const LINK_AUTHOR = 'author:profiles!card_links_created_by_fkey(id, display_name
 
 export async function listWorkspaces(db: Db): Promise<Workspace[]> {
   return must(await db.from('workspaces').select('*').order('created_at'), 'list workspaces');
+}
+
+/** The caller's role in a workspace, or null when not a member. */
+export async function myRole(
+  db: Db,
+  workspaceId: string,
+  userId: string,
+): Promise<Tables['memberships']['Row']['role'] | null> {
+  const row = await db
+    .from('memberships')
+    .select('role')
+    .eq('workspace_id', workspaceId)
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (row.error) throw new BoardError(`read membership: ${words(row.error.message)}`);
+  return row.data?.role ?? null;
 }
 
 export async function createWorkspace(db: Db, name: string): Promise<Workspace> {
@@ -73,19 +92,34 @@ export async function listCards(db: Db, workspaceId: string): Promise<BoardCard[
       .from('cards')
       .select('*, links:card_links(ref)')
       .eq('workspace_id', workspaceId)
+      .is('archived_at', null)
       .order('position')
       .order('created_at', { referencedTable: 'card_links' }),
     'list cards',
   );
 }
 
-/** Title and description, case-insensitive; `%` and `_` in the query are literal. */
+/** A workspace's archived cards, the latest archived first. */
+export async function listArchivedCards(db: Db, workspaceId: string): Promise<Card[]> {
+  return must(
+    await db
+      .from('cards')
+      .select('*')
+      .eq('workspace_id', workspaceId)
+      .not('archived_at', 'is', null)
+      .order('archived_at', { ascending: false }),
+    'list archived cards',
+  );
+}
+
+/** Title and description, case-insensitive; `%` and `_` in the query are literal. Archived cards are left out. */
 export async function searchCards(db: Db, query: string, workspaceId?: string): Promise<Card[]> {
   const term = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   let q = db
     .from('cards')
     .select('*')
-    .or(`title.ilike.${JSON.stringify(term)},description.ilike.${JSON.stringify(term)}`);
+    .or(`title.ilike.${JSON.stringify(term)},description.ilike.${JSON.stringify(term)}`)
+    .is('archived_at', null);
   if (workspaceId) q = q.eq('workspace_id', workspaceId);
   return must(await q.order('updated_at', { ascending: false }).limit(50), 'search cards');
 }
@@ -207,4 +241,25 @@ export async function editCard(db: Db, cardId: string, edit: { title?: string; d
   if (edit.description !== undefined && [...edit.description].length > DESCRIPTION_MAX)
     throw new BoardError(`edit card: the description is over the ${DESCRIPTION_MAX} character limit`);
   return must(await db.from('cards').update(edit).eq('id', cardId).select().maybeSingle(), 'edit card');
+}
+
+/** Hides a card from the board; the database stamps the time. An MCP client needs `move`. */
+export async function archiveCard(db: Db, cardId: string): Promise<Card> {
+  return must(
+    await db.from('cards').update({ archived_at: new Date().toISOString() }).eq('id', cardId).select().maybeSingle(),
+    'archive card',
+  );
+}
+
+/** Puts an archived card back on the board, in the column it left; the web's own. */
+export async function restoreCard(db: Db, cardId: string): Promise<Card> {
+  return must(
+    await db.from('cards').update({ archived_at: null }).eq('id', cardId).select().maybeSingle(),
+    'restore card',
+  );
+}
+
+/** Deletes a card for good, with its comments and links: the web's own, by its author or an owner. */
+export async function deleteCard(db: Db, cardId: string): Promise<Card> {
+  return must(await db.from('cards').delete().eq('id', cardId).select().maybeSingle(), 'delete card');
 }

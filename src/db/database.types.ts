@@ -89,14 +89,14 @@ isOneToOne: false
                   ]
                 },"cards": {
                   Row: {
-                    "column_id": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"position": number,"title": string,"updated_at": string,"workspace_id": string
+                    "archived_at": string | null,"column_id": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"position": number,"title": string,"updated_at": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "column_id": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title": string,"updated_at"?: string,"workspace_id": string
+                    "archived_at"?: string | null,"column_id": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title": string,"updated_at"?: string,"workspace_id": string
                   }
                   Update: {
-                    "column_id"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title"?: string,"updated_at"?: string,"workspace_id"?: string
+                    "archived_at"?: string | null,"column_id"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title"?: string,"updated_at"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
