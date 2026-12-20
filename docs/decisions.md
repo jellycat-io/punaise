@@ -279,3 +279,26 @@ element reserves the scrollbar's gutter so the header does not shift between pag
   long pages and leave it out of the slim board row, where people spend their time.
 - Checked in the browser, light and dark, at 1024 px and 375 px, signed in and out: groups stack
   below 640 px with no horizontal scroll, and the focus ring shows on every link by keyboard.
+
+## 2026-12-20 · Integration tests clean up after themselves
+
+`bun run test:db` runs against the same local Supabase the owner develops in, so each test
+removes what it created: `testUser` and `registerClient` in `tests/integration/oauth-fixture.ts`
+record the ids, and `cleanUp`, an `afterEach` in every file, deletes in one transaction the
+workspaces those users belong to, Auth's audit rows naming them, the users (profiles,
+memberships, grants, sessions and identities cascade) and the OAuth clients (their
+authorizations and consents cascade). Two runs leave every table in `auth` and `public` at the
+same count, and the suite still runs in about 3.5 s. `afterEach` also runs after a failed test, and
+a cleanup that fails keeps its ids for the next one; a run killed mid-test still leaves rows, with
+their users on `@test.local` addresses and their clients on the fixture's redirect,
+`http://127.0.0.1:9/callback`.
+
+- It goes through SQL on the database URL, not the admin API: the admin API's OAuth client
+  delete only sets `deleted_at` (checked), and deleting a user leaves its workspaces behind
+  with no members, since `workspaces.created_by` is set null rather than cascading.
+- A second local stack (its own `project_id` and ports) was turned down: a second copy of
+  `supabase/config.toml` to keep in step, a second set of containers running beside the dev
+  stack, and a start of tens of seconds whenever it is down. CI gains nothing from it, since its
+  database job starts a fresh stack anyway.
+- Rolling each test back in a transaction is not possible: Auth and PostgREST write through
+  their own connections.
