@@ -532,15 +532,19 @@ permission (`docs/auth.md`).
 
 - **Pull requests only, until the GitHub sync lands** (the owner's call: "We do PRs only until we
   sync github properly"). Links are PRs only until the read-only GitHub App's sync is built;
-  issues, branches and commits come back with it. The parser and the SQL checks accept
-  `https://github.com/<owner>/<repo>/pull/<n>` with any suffix (`/files`, `/commits/…`) and the
-  short `owner/repo#<n>`, stored as a PR (the owner's call, relayed by the dispatch session): GitHub
-  numbers issues and PRs in one sequence and answers `/pull/<n>` with a 302 to `/issues/<n>` when n
-  is an issue (checked on a public repository without signing in). The limit: a short form that
-  names an issue is stored as a PR, labelled `· PR`, and stays `kind = 'pr'` once issues are
-  admitted, since the App never rewrites these rows; its status lookup then finds no PR. Refusing
-  the short form until the sync lands would avoid that, at the cost of the form agents write most. GitHub's issue, branch and commit pages are refused with
-  "Only pull request links for now"; in a handoff they stay text in the comment and make no row.
+  issues, branches and commits come back with it. Only `https://github.com/<owner>/<repo>/pull/<n>`
+  with any suffix (`/files`, `/commits/…`) is a link. GitHub's issue, branch and commit pages are
+  refused with "Only pull request links for now"; in a handoff they stay text in the comment and
+  make no row.
+- **Full PR URLs only** (the owner's call). The short `owner/repo#<n>` is refused with "Paste the
+  pull request URL", by the panel and by `link_card` and `unlink_card` alike, and in a handoff it
+  stays text. Why: GitHub numbers issues and PRs in one sequence (it answers `/pull/<n>` with a 302
+  to `/issues/<n>` when n is an issue, checked on a public repository without signing in), so `#n`
+  cannot say which it is. Stored as a PR, an issue would read `· PR` and stay `kind = 'pr'` once
+  issues are admitted, since the App never rewrites these rows. `unlink_card` takes the URL too
+  rather than keeping `#n` as a lookup key: one input form for both tools is simpler to describe,
+  and the URL is what `read_card` returns. The SQL checks have nothing to add here: they see the
+  parts, not the form the person pasted.
 - **Adding issues, branches or commits later is one migration.** `link_kind` already names
   `issue`, `pr`, `branch` and `commit`; `card_links_kind_supported` (`kind = 'pr'`) is what admits
   only PRs, and `ref` is text so a branch name or a sha fits the same column. The migration that

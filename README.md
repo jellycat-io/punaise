@@ -43,8 +43,8 @@ one request through every hop: `docs/debugging.md`.
 
 Tools: `list_workspaces`, `list_cards`, `search_cards`, `read_card` (with the card's pull request
 links), `create_card`, `comment_on_card` (with an optional structured `handoff`, whose pull request
-URLs are also pinned to the card), `link_card` and `unlink_card` (a GitHub pull request URL, or
-`owner/repo#12`; only pull requests for now), `move_card`. Every tool that takes a card takes its id or its board link.
+URLs are also pinned to the card), `link_card` and `unlink_card` (a full GitHub pull request URL; only pull requests for now, and not
+the short `owner/repo#12`), `move_card`. Every tool that takes a card takes its id or its board link.
 Linking needs the `comment` grant and no GitHub permission: Punaise stores the URL's parts and
 calls no GitHub API.
 
