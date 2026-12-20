@@ -14,6 +14,12 @@ test('the consent page reads its authorization id from the query', () => {
   expect(matchRoute('/oauth/consent')).toEqual({ name: 'consent', authorizationId: null });
 });
 
+test('the account page and the two notices have their own paths', () => {
+  expect(matchRoute('/privacy')).toEqual({ name: 'privacy' });
+  expect(matchRoute('/legal/')).toEqual({ name: 'legal' });
+  expect(matchRoute('/account')).toEqual({ name: 'account' });
+});
+
 test('anything else is home, connections or not found', () => {
   expect(matchRoute('/')).toEqual({ name: 'home' });
   expect(matchRoute('/connections')).toEqual({ name: 'connections' });

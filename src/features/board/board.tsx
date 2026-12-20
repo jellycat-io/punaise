@@ -205,7 +205,11 @@ function BoardColumn(props: {
             aria-describedby={error ? errorId : undefined}
             placeholder="Card title"
             maxLength={200}
-            onKeyDown={(e) => e.key === 'Escape' && cancel()}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.preventDefault();
+              cancel();
+            }}
           />
           {error && (
             <p id={errorId} role="alert" className="text-sm text-destructive">

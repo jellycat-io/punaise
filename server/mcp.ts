@@ -155,7 +155,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       inputSchema: {
         workspace_id: z.string().uuid(),
         title: z.string().min(1).max(200),
-        description: z.string().max(20000).optional(),
+        description: z.string().max(board.DESCRIPTION_MAX).optional(),
         column: columnInput.optional(),
       },
     },

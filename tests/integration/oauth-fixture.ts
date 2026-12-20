@@ -16,12 +16,19 @@ export function userClient(accessToken?: string): SupabaseClient {
   });
 }
 
-/** The local stack's secret key, read from `supabase status` rather than kept in the repository. */
+let cachedSecretKey: string | undefined;
+
+/**
+ * The local stack's secret key, read once from `supabase status` rather than kept in the
+ * repository: the command takes about a second.
+ */
 function secretKey(): string {
   if (process.env.SUPABASE_SECRET_KEY) return process.env.SUPABASE_SECRET_KEY;
+  if (cachedSecretKey) return cachedSecretKey;
   const status = Bun.spawnSync(['supabase', 'status', '-o', 'json'], { stderr: 'ignore' });
   const key = (JSON.parse(status.stdout.toString() || '{}') as { SECRET_KEY?: string }).SECRET_KEY;
   if (!key) throw new Error('no SUPABASE_SECRET_KEY and `supabase status` gave none: is local Supabase running?');
+  cachedSecretKey = key;
   return key;
 }
 

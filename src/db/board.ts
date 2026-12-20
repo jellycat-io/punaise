@@ -130,7 +130,12 @@ export async function moveCard(db: Db, cardId: string, columnId: string): Promis
   );
 }
 
+/** The longest card description the database accepts (`cards_description_length`). */
+export const DESCRIPTION_MAX = 20000;
+
 /** Title and description: the web's own edit; the database refuses it to an MCP client. */
 export async function editCard(db: Db, cardId: string, edit: { title?: string; description?: string }): Promise<Card> {
+  if (edit.description !== undefined && [...edit.description].length > DESCRIPTION_MAX)
+    throw new BoardError(`edit card: the description is over the ${DESCRIPTION_MAX} character limit`);
   return must(await db.from('cards').update(edit).eq('id', cardId).select().maybeSingle(), 'edit card');
 }

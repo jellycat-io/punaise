@@ -4,6 +4,9 @@ export type Route =
   | { name: 'board'; workspaceId: string; cardId: string | null }
   | { name: 'consent'; authorizationId: string | null }
   | { name: 'connections' }
+  | { name: 'account' }
+  | { name: 'privacy' }
+  | { name: 'legal' }
   | { name: 'not-found' };
 
 export function matchRoute(pathname: string, search = ''): Route {
@@ -12,6 +15,9 @@ export function matchRoute(pathname: string, search = ''): Route {
   if (path === '/oauth/consent')
     return { name: 'consent', authorizationId: new URLSearchParams(search).get('authorization_id') };
   if (path === '/connections') return { name: 'connections' };
+  if (path === '/account') return { name: 'account' };
+  if (path === '/privacy') return { name: 'privacy' };
+  if (path === '/legal') return { name: 'legal' };
   const board = /^\/w\/([0-9a-f-]{36})(?:\/c\/([0-9a-f-]{36}))?$/i.exec(path);
   if (board?.[1]) return { name: 'board', workspaceId: board[1], cardId: board[2] ?? null };
   return { name: 'not-found' };

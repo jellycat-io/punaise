@@ -62,7 +62,7 @@ shows both clients' changes, and neither client can reach a workspace it was not
 | Folder | What it holds |
 | --- | --- |
 | `src/app/` | the shell: routes, navigation, session |
-| `src/features/` | screens: sign-in, workspaces, board and card panel, OAuth consent, connections |
+| `src/features/` | screens: sign-in, workspaces, board and card panel, OAuth consent, connections, account, privacy and legal notices |
 | `src/db/` | the board queries shared by the web and MCP, generated database types |
 | `src/domain/` | pure rules: card links, handoff format |
 | `src/components/ui/` | shadcn/ui parts |
@@ -72,5 +72,5 @@ shows both clients' changes, and neither client can reach a workspace it was not
 | `supabase/` | local config and migrations (schema, RLS, triggers) |
 | `scripts/` | `mcp-client.ts`, the debugging MCP client |
 | `tests/` | unit tests; `integration/` needs local Supabase |
-| `docs/` | auth model, debugging guide, decisions |
+| `docs/` | auth model, personal data (`privacy.md`), debugging guide, decisions |
 | `harness/` | vendored harness tools (edited in the harness repository) |

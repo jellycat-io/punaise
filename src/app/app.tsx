@@ -1,10 +1,13 @@
 import { LogOut } from 'lucide-react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { Account } from '@/features/account/account.tsx';
 import { SignIn } from '@/features/auth/sign-in.tsx';
 import { Board } from '@/features/board/board.tsx';
 import { Connections } from '@/features/oauth/connections.tsx';
 import { Consent } from '@/features/oauth/consent.tsx';
+import { LegalNotice } from '@/features/legal/legal-notice.tsx';
+import { PrivacyNotice } from '@/features/legal/privacy-notice.tsx';
 import { ThemeControl } from '@/features/theme.tsx';
 import { WorkspaceList } from '@/features/workspaces/workspace-list.tsx';
 import { supabase } from '@/lib/supabase.ts';
@@ -58,7 +61,7 @@ export function App() {
     <div className="flex h-dvh flex-col">
       <a
         href="#main"
-        className="sr-only rounded-md bg-background px-3 py-2 text-sm focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50"
+        className="sr-only rounded-md border bg-background text-sm focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2"
       >
         Skip to content
       </a>
@@ -74,6 +77,9 @@ export function App() {
             <NavLink to="/connections" current={route.name === 'connections'}>
               Connections
             </NavLink>
+            <NavLink to="/account" current={route.name === 'account'}>
+              Account
+            </NavLink>
           </nav>
         )}
         <div className="ml-auto flex items-center gap-3">
@@ -86,7 +92,12 @@ export function App() {
         </div>
       </header>
       <main id="main" ref={main} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
-        {session === undefined ? null : session === null ? (
+        {/* The notices are public: anyone may read them before signing in. */}
+        {route.name === 'privacy' ? (
+          <PrivacyNotice />
+        ) : route.name === 'legal' ? (
+          <LegalNotice />
+        ) : session === undefined ? null : session === null ? (
           <SignIn
             {...(route.name === 'consent' ? { reason: 'An MCP client is asking for access to your board.' } : {})}
           />
@@ -98,10 +109,20 @@ export function App() {
           <Consent authorizationId={route.authorizationId} />
         ) : route.name === 'connections' ? (
           <Connections />
+        ) : route.name === 'account' ? (
+          <Account session={session} />
         ) : (
           <NotFound />
         )}
       </main>
+      <footer className="flex gap-4 border-t px-6 py-2 text-xs">
+        <NavLink to="/privacy" current={route.name === 'privacy'}>
+          Privacy
+        </NavLink>
+        <NavLink to="/legal" current={route.name === 'legal'}>
+          Legal notice
+        </NavLink>
+      </footer>
     </div>
   );
 }

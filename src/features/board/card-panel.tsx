@@ -1,5 +1,5 @@
 import { Bot, X } from 'lucide-react';
-import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -7,6 +7,7 @@ import { Textarea } from '@/components/ui/textarea';
 import {
   addComment,
   COMMENT_MAX,
+  DESCRIPTION_MAX,
   editCard,
   type Activity,
   type CardDetail,
@@ -91,20 +92,25 @@ export function CardPanel(props: {
     }
   }
 
-  function closeOnEscape(event: KeyboardEvent) {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
-    // An unsent comment is kept: Escape in its box does nothing rather than lose the draft.
-    if (event.target instanceof HTMLTextAreaElement && event.target.dataset.draft === 'comment' && comment.trim())
-      return;
-    // Blurring first runs the description's save-on-blur before the panel goes.
-    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-    props.onClose();
-  }
+  // Escape closes the panel wherever focus is on the page, unless something nearer used it.
+  const close = useEffectEvent(() => props.onClose());
+  useEffect(() => {
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      // An unsent comment is kept: Escape in its box does nothing rather than lose the draft.
+      const target = event.target;
+      if (target instanceof HTMLTextAreaElement && target.dataset.draft === 'comment' && target.value.trim()) return;
+      // Blurring first runs the description's save-on-blur before the panel goes.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      close();
+    }
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, []);
 
   return (
     <aside
       aria-labelledby={ids.title}
-      onKeyDown={closeOnEscape}
       className="flex shrink-0 flex-col border-l bg-card max-sm:fixed max-sm:inset-0 max-sm:z-10 sm:w-[28rem]"
     >
       <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
@@ -151,6 +157,7 @@ export function CardPanel(props: {
               onChange={(e) => setDescription(e.target.value)}
               onBlur={() => void saveDescription()}
               placeholder="What this card is about, and where it stands."
+              maxLength={DESCRIPTION_MAX}
               rows={4}
             />
           </section>

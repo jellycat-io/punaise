@@ -56,13 +56,13 @@ isOneToOne: false
                   ]
                 },"cards": {
                   Row: {
-                    "column_id": string,"created_at": string,"created_by": string,"description": string,"id": string,"position": number,"title": string,"updated_at": string,"workspace_id": string
+                    "column_id": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"position": number,"title": string,"updated_at": string,"workspace_id": string
                   }
                   Insert: {
-                    "column_id": string,"created_at"?: string,"created_by"?: string,"description"?: string,"id"?: string,"position"?: number,"title": string,"updated_at"?: string,"workspace_id": string
+                    "column_id": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title": string,"updated_at"?: string,"workspace_id": string
                   }
                   Update: {
-                    "column_id"?: string,"created_at"?: string,"created_by"?: string,"description"?: string,"id"?: string,"position"?: number,"title"?: string,"updated_at"?: string,"workspace_id"?: string
+                    "column_id"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title"?: string,"updated_at"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -106,13 +106,13 @@ isOneToOne: false
                   ]
                 },"comments": {
                   Row: {
-                    "author_id": string,"body": string,"card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"data": NonNullable<Json>,"id": string,"kind": string,"workspace_id": string
+                    "author_id": string | null,"body": string,"card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"data": NonNullable<Json>,"id": string,"kind": string,"workspace_id": string
                   }
                   Insert: {
-                    "author_id"?: string,"body": string,"card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: string,"kind"?: string,"workspace_id": string
+                    "author_id"?: string | null,"body": string,"card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: string,"kind"?: string,"workspace_id": string
                   }
                   Update: {
-                    "author_id"?: string,"body"?: string,"card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: string,"kind"?: string,"workspace_id"?: string
+                    "author_id"?: string | null,"body"?: string,"card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: string,"kind"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -200,13 +200,13 @@ isOneToOne: false
                   ]
                 },"workspaces": {
                   Row: {
-                    "created_at": string,"created_by": string,"id": string,"name": string
+                    "created_at": string,"created_by": string | null,"id": string,"name": string
                   }
                   Insert: {
-                    "created_at"?: string,"created_by"?: string,"id"?: string,"name": string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string,"id"?: string,"name"?: string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string
                   }
                   Relationships: [
                     {
@@ -225,7 +225,7 @@ isOneToOne: false
           Functions: {
             "add_comment":
 { Args: { "body": string,"card": string,"data"?: Json,"kind"?: string }; Returns: {
-              "author_id": string,
+              "author_id": string | null,
 "body": string,
 "card_id": string,
 "client_id": string | null,
@@ -242,6 +242,12 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"delete_my_account":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"export_my_data":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "set_client_grants":
 { Args: { "actions": (Database["public"]['Enums']["grant_action"])[],"client": string,"client_name": string,"workspaces": (string)[] }; Returns: undefined
                            }

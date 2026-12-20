@@ -1,0 +1,80 @@
+import { AppLink } from '@/app/link.tsx';
+import { Fact, LegalPage } from './legal-page.tsx';
+import { PUBLISHER } from './publisher.ts';
+
+/** What Punaise keeps about a person, why, for how long, and their rights (GDPR, articles 13 and 14). */
+export function PrivacyNotice() {
+  return (
+    <LegalPage title="Privacy notice">
+      <section>
+        <h2>Who is responsible</h2>
+        <p>
+          The controller of your data is <Fact value={PUBLISHER.name} missing="legal name" />,{' '}
+          <Fact value={PUBLISHER.address} missing="address" />. Write to{' '}
+          <Fact value={PUBLISHER.email} missing="contact email" /> about anything in this notice.
+        </p>
+      </section>
+      <section>
+        <h2>What is kept, and why</h2>
+        <ul>
+          <li>
+            Your account: email address, and from GitHub if you sign in with it, your username, name and avatar address.
+            To sign you in and show who wrote what. Legal basis: the contract you accept by using Punaise.
+          </li>
+          <li>
+            What you write: workspaces, cards, comments and handoffs, and the activity log of who changed what and
+            through which client. That is the service itself. Same basis.
+          </li>
+          <li>The MCP clients you authorize and what you allowed each to do. To enforce those limits. Same basis.</li>
+          <li>
+            Technical logs: sign-in events and IP addresses at the authentication service, and one line per request to
+            the MCP server with your user id and the client&apos;s id. To keep the service secure and find faults. Legal
+            basis: legitimate interest in a secure service.
+          </li>
+        </ul>
+        <p>No advertising, no analytics, no tracking, and nothing is sold or shared for marketing.</p>
+      </section>
+      <section>
+        <h2>How long</h2>
+        <p>
+          Your account and what you wrote are kept until you delete your account. Logs are kept as long as the providers
+          below hold them: <Fact value={null} missing="log retention of each provider, per plan" />.
+        </p>
+      </section>
+      <section>
+        <h2>Who processes it</h2>
+        <ul>
+          <li>Supabase: database, sign-in and sign-in emails.</li>
+          <li>Vercel: hosting of the site and of the MCP server.</li>
+          <li>GitHub: only if you sign in with it, to prove who you are. Punaise asks it for no repository access.</li>
+        </ul>
+        <p>
+          Data is stored in <Fact value={null} missing="the region chosen for each provider" />. These companies are
+          based in the United States; transfers rely on <Fact value={null} missing="the transfer mechanism" />.
+        </p>
+      </section>
+      <section>
+        <h2>On your device</h2>
+        <p>
+          Your browser keeps your sign-in session and your theme choice in local storage. Both are needed for the app to
+          work, so no consent is asked. There are no other cookies or trackers.
+        </p>
+      </section>
+      <section>
+        <h2>Your rights</h2>
+        <p>
+          You may access, correct, export or delete your data, object to or restrict its use. Your{' '}
+          <AppLink to="/account" className="underline">
+            account page
+          </AppLink>{' '}
+          exports everything Punaise holds about you and deletes your account. For anything else, write to the address
+          above. You may also complain to the CNIL (
+          <a href="https://www.cnil.fr" className="underline">
+            cnil.fr
+          </a>
+          ).
+        </p>
+      </section>
+    </LegalPage>
+  );
+}
