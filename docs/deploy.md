@@ -93,8 +93,11 @@ secret and service-role keys are never set anywhere at runtime.
 
 ## State
 
-Live on `https://punaise.jellycat.fr` since 2026-12-20, from `d18b0e2` (v0.1.0), with new
-accounts closed. Checked on the domain: the security headers and the Supabase `connect-src`;
+Live on `https://punaise.jellycat.fr` since 2026-12-20, with new accounts closed; production
+runs `5c4ada5` (v0.1.0) since 2026-12-21, after the migration `move_card_between` was pushed.
+Rechecked on that deployment: the security headers, the Supabase `connect-src`, the one slim
+footer with its sha, `/mcp`'s 401 with `resource_metadata`, and no console error on the sign-in
+page. Checked on the first deployment (`d18b0e2`): the security headers and the Supabase `connect-src`;
 `/legal` and `/privacy` complete; the footer's sha; the sign-in page's closed notice; no console
 error; `/mcp` answers 401 with `resource_metadata`, whose JSON names the hosted authorization
 server; the function runs in cdg1; the firewall answers 429 past 60 requests a minute while
