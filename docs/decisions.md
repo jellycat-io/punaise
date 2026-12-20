@@ -68,3 +68,66 @@ The repository is `jellycat-io/punaise`, public (the owner's call), as a portfol
 no licence file, so the code is all rights reserved, which keeps selling it later open. Nothing
 secret is committed: local Supabase keys are the CLI's public defaults, real ones live in
 gitignored `.env` files and in Vercel.
+
+## 2026-12-20 · The agency bar
+
+Every jellycat project is client work or a public portfolio piece, so Punaise is held to it:
+WCAG 2.2 AA, security by default, GDPR and French legal notice rules, and code a client could
+read (the owner's call). Why: the code is public and part of the pitch, so a gap in any of them
+shows.
+
+## 2026-12-20 · Colours measured, tokens changed to pass
+
+Measured with WCAG's formula, both themes. Before the audit these failed: light primary button
+text 4.42:1 (#d93f45), both focus rings at 50% alpha (2.02:1 light, 2.41:1 dark), form field
+borders (1.39 to 2.02:1), the dark destructive button (white on pink, 4.20:1). Now: light
+`--primary` and `--ring` #cc363c (white text 5.05:1, as text on the page 4.63:1), `--input`
+#86847c light (3.09:1 on a column, 3.75:1 on a card) and #6e6e78 dark (3.40:1), focus rings at
+full colour, a `--destructive-foreground` token (dark text on the dark theme's pink, 9.37:1).
+Disabled controls stay at half opacity: WCAG exempts them. `tests/contrast.test.ts` pins every
+pair. Why: the theme looked right but four of its pairs were below the floor.
+
+## 2026-12-20 · A card moves by keyboard through its Column field
+
+The card panel has a Column select that moves the card, and a live region says each move (by
+drag or by the field) aloud. Proposed by the audit, the owner to confirm. Rules out a per-card
+"Move to" menu for now: it would need a menu part and saves one step (opening the card) over the
+field. Escape closes the panel from anywhere on the page, except in a comment box holding an
+unsent draft.
+
+## 2026-12-20 · Security headers and the page policy
+
+`vercel.json` sends HSTS (two years, `includeSubDomains`, no `preload`: preloading binds the
+domain for good, so it waits for the owner's domain), nosniff, `X-Frame-Options: DENY`,
+`frame-ancestors 'none'`, `Referrer-Policy: strict-origin-when-cross-origin`, COOP and a
+Permissions-Policy denying the device APIs. The Content-Security-Policy that names the Supabase
+origin is written into `index.html` by the build (`build/csp.ts`), since only the build knows that
+origin and `vercel.json` cannot read environment variables. The theme's first-paint script is a
+file so `script-src` stays `'self'`. Proposed by the audit; `includeSubDomains` is the owner's to
+confirm once the domain is known. Not verified on Vercel: nothing is deployed.
+
+## 2026-12-20 · The MCP endpoint answers native clients only
+
+Claude Code and Codex send no `Origin`. A request that carries a foreign one comes from a web
+page and is refused (403) before authentication, as the MCP specification asks against DNS
+rebinding, and `/mcp` sends no CORS header. The protected-resource metadata is public and
+readable from any origin. Every tool input has a bound at or under the database's checks, the
+body is capped at 256 KiB, and caller text echoed in errors and logs is cut to 80 characters.
+Rules out browser-based MCP clients until one is needed.
+
+## 2026-12-20 · Export and account deletion
+
+`/account` exports what Punaise holds about the person as JSON and deletes the account; both
+refuse an MCP client's token. Deletion removes the workspaces the person alone belongs to; in a
+shared workspace their cards and comments stay, attributed to "a deleted user", and the
+longest-standing other member becomes owner. Proposed by the audit, the owner to confirm. Why
+keep the words: a handoff history is the other members' record too, and deleting them leaves
+holes in their cards. Today every workspace has one member, so only the first branch runs.
+Details and processors: `docs/privacy.md`.
+
+## 2026-12-20 · The publisher's identity is the owner's to fill
+
+The legal notice and the privacy notice read the publisher's name, legal form, SIRET,
+registration, VAT number, address, contact and publication director from
+`src/features/legal/publisher.ts`. Every field is empty and shows as a visible blank until the
+owner fills it; no session writes one. `SECURITY.md`'s reporting address is open the same way.
