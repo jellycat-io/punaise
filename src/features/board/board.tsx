@@ -2,7 +2,7 @@ import { Archive, Plus, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { createCard, moveCard, restoreCard, type BoardCard, type Card, type Column } from '@/db/board.ts';
+import { createCard, moveCard, dropPosition, restoreCard, type BoardCard, type Card, type Column } from '@/db/board.ts';
 import { AppLink } from '@/app/link.tsx';
 import { leaveCard, navigate, openCard } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
@@ -11,10 +11,13 @@ import { notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
 import { TileLinks } from './card-links.tsx';
+import { BlankDragImage, DragOverlay } from './card-drag.tsx';
 import { CardPanel } from './card-panel.tsx';
 import { useBoard } from './use-board.ts';
+import { useCardDrag, type DropTarget } from './use-card-drag.ts';
 
-const CARD_ID = 'text/card-id';
+/** A card tile's face, shared by the tile and the card being dragged. */
+const TILE = 'w-full rounded-lg border bg-card px-3 py-2.5 text-left text-sm break-words';
 
 /** Puts focus on a card's tile once the board has drawn it, or on `fallback` when it is not drawn. */
 const focusCard = (cardId: string, fallback: string) =>
@@ -55,23 +58,44 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
       notifyError('That card was deleted, or you can no longer see it.', { id: 'card-gone' });
   }, [missing, workspaceId, headingId]);
 
-  async function move(card: BoardCard, column: Column) {
-    if (!data || card.column_id === column.id) return;
+  /** Moves a card to a column, at `position` or else last; within its own column only with a position. */
+  async function move(card: BoardCard, column: Column, position?: number) {
+    const across = card.column_id !== column.id;
+    if (!data || (!across && position === undefined)) return;
     setFailure(null);
+    const moved = { column_id: column.id, position: position ?? Date.now() / 1000 };
     // Optimistic: the card moves now, the reload that the activity row triggers confirms it.
     setData({
       ...data,
-      cards: data.cards.map((c) => (c.id === card.id ? { ...c, column_id: column.id } : c)),
-      open: data.open?.id === card.id ? { ...data.open, column_id: column.id, column } : data.open,
+      cards: data.cards
+        .map((c) => (c.id === card.id ? { ...c, ...moved } : c))
+        .toSorted((a, b) => a.position - b.position),
+      open: data.open?.id === card.id ? { ...data.open, ...moved, column } : data.open,
     });
     try {
-      await moveCard(supabase, card.id, column.id);
-      notifySuccess(`Moved “${card.title}” to ${column.name}.`);
+      await moveCard(supabase, card.id, column.id, moved.position);
+      if (across) notifySuccess(`Moved “${card.title}” to ${column.name}.`);
     } catch (e) {
       setFailure({ cardId: card.id, message: (e as Error).message });
       void reload();
     }
   }
+
+  /** A dropped card takes the position between its new neighbours; dropped where it was, it stays. */
+  function drop(droppedId: string, { columnId, index }: DropTarget) {
+    const card = data?.cards.find((c) => c.id === droppedId);
+    const column = data?.columns.find((c) => c.id === columnId);
+    if (!data || !card || !column) return;
+    const position = dropPosition(
+      data.cards.filter((c) => c.column_id === columnId),
+      droppedId,
+      index,
+      Date.now() / 1000,
+    );
+    if (position !== null) void move(card, column, position);
+  }
+  const cardDrag = useCardDrag(drop);
+  const dragged = cardDrag.drag && data?.cards.find((c) => c.id === cardDrag.drag?.cardId);
 
   if (error)
     return (
@@ -160,10 +184,10 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
               cards={data.cards.filter((c) => c.column_id === column.id)}
               openCardId={cardId}
               onOpen={(card) => openCard(`/w/${workspaceId}`, `/w/${workspaceId}/c/${card.id}`)}
-              onDrop={(id) => {
-                const card = cardById(id);
-                if (card) void move(card, column);
-              }}
+              draggedId={cardDrag.drag?.cardId ?? null}
+              dropIndex={cardDrag.target?.columnId === column.id ? cardDrag.target.index : null}
+              dropHeight={cardDrag.drag?.height ?? 0}
+              onDragStart={cardDrag.start}
               onCreate={async (title) => {
                 const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
                 notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
@@ -173,6 +197,16 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             />
           ))}
         </div>
+        <BlankDragImage ref={cardDrag.blank} />
+        {cardDrag.drag && dragged && (
+          <DragOverlay drag={cardDrag.drag}>
+            {/* Lifted: a shadow and a slight tilt, which reduced motion keeps since nothing animates. */}
+            <div className={`${TILE} rotate-1 border-primary shadow-lg`}>
+              {dragged.title}
+              <TileLinks links={dragged.links} />
+            </div>
+          </DragOverlay>
+        )}
       </div>
       {shown && (
         <CardPanel
@@ -212,10 +246,14 @@ function BoardColumn(props: {
   cards: BoardCard[];
   openCardId: string | null;
   onOpen: (card: BoardCard) => void;
-  onDrop: (cardId: string) => void;
+  /** The card being dragged, anywhere on the board. */
+  draggedId: string | null;
+  /** Where the dragged card would land in this column, when this column is the drop target. */
+  dropIndex: number | null;
+  dropHeight: number;
+  onDragStart: (event: DragEvent<HTMLElement>, cardId: string) => void;
   onCreate: (title: string) => Promise<void>;
 }) {
-  const [over, setOver] = useState(false);
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -243,22 +281,23 @@ function BoardColumn(props: {
     }
   }
 
-  const accept = (event: DragEvent) => {
-    event.preventDefault();
-    setOver(true);
-  };
+  // The cards, with an empty slot where the dragged card would land. The drop index counts the
+  // other cards only; the hidden dragged tile keeps its place, since moving it would end its drag.
+  const slots: (BoardCard | null)[] = [...props.cards];
+  if (props.dropIndex !== null) {
+    const next = props.cards.filter((c) => c.id !== props.draggedId)[props.dropIndex];
+    slots.splice(next ? slots.indexOf(next) : slots.length, 0, null);
+  }
 
   return (
     <section
       aria-labelledby={headingId}
-      onDragOver={accept}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        event.preventDefault();
-        setOver(false);
-        props.onDrop(event.dataTransfer.getData(CARD_ID));
-      }}
-      className={`flex w-70 shrink-0 flex-col rounded-xl bg-column p-2 ${over ? 'ring-2 ring-ring' : ''}`}
+      data-column-id={props.column.id}
+      // Any other drag, a file say, is refused here instead of opening in place of the board.
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => event.preventDefault()}
+      // The drop target is tinted: --primary at 5% mixed into the column's own colour.
+      className={`flex w-70 shrink-0 flex-col rounded-xl p-2 transition-colors ${props.dropIndex === null ? 'bg-column' : 'bg-[color-mix(in_srgb,var(--primary)_5%,var(--column))]'}`}
     >
       <h2 id={headingId} className="flex items-center justify-between px-2 py-1.5 text-sm font-semibold">
         {props.column.name}
@@ -268,22 +307,32 @@ function BoardColumn(props: {
         </span>
       </h2>
       <ul className="flex flex-col gap-2 overflow-y-auto p-0.5">
-        {props.cards.map((card) => (
-          <li key={card.id}>
-            <button
-              type="button"
-              draggable
-              data-card-id={card.id}
-              aria-current={props.openCardId === card.id ? 'true' : undefined}
-              onDragStart={(event) => event.dataTransfer.setData(CARD_ID, card.id)}
-              onClick={() => props.onOpen(card)}
-              className="w-full cursor-grab rounded-lg border bg-card px-3 py-2.5 text-left text-sm break-words shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary"
-            >
-              {card.title}
-              <TileLinks links={card.links} />
-            </button>
-          </li>
-        ))}
+        {slots.map((card) =>
+          card ? (
+            // The dragged tile stays in the page, hidden, so its drag goes on.
+            <li key={card.id} hidden={props.draggedId === card.id}>
+              <button
+                type="button"
+                draggable
+                data-card-id={card.id}
+                aria-current={props.openCardId === card.id ? 'true' : undefined}
+                onDragStart={(event) => props.onDragStart(event, card.id)}
+                onClick={() => props.onOpen(card)}
+                className={`${TILE} cursor-grab shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary`}
+              >
+                {card.title}
+                <TileLinks links={card.links} />
+              </button>
+            </li>
+          ) : (
+            <li
+              key="drop"
+              aria-hidden="true"
+              className="rounded-lg border-2 border-dashed border-primary bg-primary/10"
+              style={{ height: props.dropHeight }}
+            />
+          ),
+        )}
       </ul>
       {adding ? (
         <form className="mt-2 space-y-2" onSubmit={(e) => void submit(e)}>

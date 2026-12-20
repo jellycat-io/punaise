@@ -118,6 +118,17 @@ for (const [theme, selector] of [
     ['hovered toast close button text', c('accent-foreground'), c('accent'), 4.5],
     ['toast focus ring on a toast', c('ring'), c('popover'), 3],
     ['toast focus ring on a column', c('ring'), c('column'), 3],
+    // A card's drop slot: a --primary dashed border between the target column, tinted with
+    // --primary at 5%, and the slot's own fill, a further 10%.
+    ['drop slot border on the target column', c('primary'), over(c('primary'), 0.05, c('column')), 3],
+    ['drop slot border on its fill', c('primary'), over(c('primary'), 0.1, over(c('primary'), 0.05, c('column'))), 3],
+    // The dragged card's border on the page under it: a card, a column or the page.
+    ...(['card', 'column', 'background'] as const).map((s): [string, Rgb, Rgb, number] => [
+      `dragged card border on ${s}`,
+      c('primary'),
+      c(s),
+      3,
+    ]),
     // A hovered primary button is --primary at 90% over the page, a card or a column.
     ...(['background', 'card', 'column'] as const).map((s): [string, Rgb, Rgb, number] => [
       `hovered primary button text on ${s}`,
