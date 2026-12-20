@@ -808,3 +808,43 @@ now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 
   Closing a card (Escape, a click outside, the close button) and archiving one still push the board,
   so Back reopens the card, archived or not, as before.
 
+
+## 2026-12-21 · Moving cards by drag, by key and from the sheet
+
+- **Dragging a card** draws it above the board in a portal, with a dashed slot where it will land;
+  the browser's own translucent drag image is replaced by a blank one. Native HTML5 drag events
+  stay, with no library: dnd-kit's stable packages have not shipped since 2024, and Pragmatic drag
+  and drop is native underneath, so its drag image would be translucent too. A drop between cards
+  sets the card's place; the sheet's Column select and MCP `move_card` still put it last.
+- **Reordering without dragging** (the owner's ruling, for WCAG 2.1.1 and 2.5.7): on a focused
+  tile, Alt+Up and Alt+Down move the card a place within its column, Alt+Left and Alt+Right move it
+  to the end of the column beside. The sheet has Move up and Move down buttons, disabled at the
+  ends but still focusable, so the last step keeps focus. Focus stays on the moved card's tile.
+- **What is said:** a move by key or by the sheet's buttons is said through the polite live region,
+  with the card's new place ("2 of 5 in Backlog"), and shows no toast; at an end it says the card is
+  already first or last. **A reorder shows no toast**, by drag either. A drag or a select across
+  columns keeps its toast, as before.
+- **The keys:** Alt with an arrow is not a macOS shortcut on a button (Option+arrows move by word
+  only in text), and VoiceOver's own commands add Control. In Chrome and Firefox on Windows and
+  Linux, Alt+Left and Alt+Right are Back and Forward; the tile takes them first and cancels them,
+  so they never leave the board while a tile has focus. NVDA and JAWS in browse mode keep the arrow
+  keys for reading: a screen reader user moves by key in focus mode, or with the sheet's buttons.
+  Not verified with NVDA or JAWS.
+- **Positions** are epoch seconds in a double. The web names the dropped card's neighbours and
+  `public.move_card_between` takes the midpoint of their current positions, so a board with stale
+  positions still lands the card where it was dropped. When the gap is too small for a midpoint
+  (about a dozen drops into the same slot), it first renumbers the column one second apart in its
+  current order (the owner's ruling: quiet renumber). The renumber is no one's action: it writes
+  no activity row and leaves `updated_at` alone, so search's "recent first" does not change.
+- **Why no move can be made quiet:** `move_card_between` runs as the caller, so RLS, the guard
+  and the log apply to the move as to any update. Only `private.renumber_column`, security definer
+  and refused to anyone who may not move cards in that workspace, turns `punaise.renumbering` on,
+  transaction-local, for its own update of positions in their existing order, and turns it off
+  before it returns. The log and guard triggers skip only a position-only change while it is on.
+  No API caller can set it: PostgREST runs no SET and exposes neither `set_config` nor the private
+  schema. The renumber locks the column's cards first and skips any row that changed under it, so
+  a move committed meanwhile is never written back quietly; and `cards_position_bounded` keeps
+  positions finite and within epoch range, so a renumber can never collapse a column into a tie;
+  a move that would push a position past the bound is refused, which epoch seconds never near.
+  `tests/integration/card-order.test.ts` checks each of these, and a client granted read only that
+  names two tied neighbours is refused the renumber.
