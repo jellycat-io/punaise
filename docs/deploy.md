@@ -90,6 +90,22 @@ secret and service-role keys are never set anywhere at runtime.
 12. **Production**, on the owner's go: `vercel deploy --prod`, read the build log for the publisher
     check, then the DNS record, then the smoke test on `https://punaise.jellycat.fr`.
 
+## State
+
+Live on `https://punaise.jellycat.fr` since 2026-12-20, from `d18b0e2` (v0.1.0), with new
+accounts closed. Checked on the domain: the security headers and the Supabase `connect-src`;
+`/legal` and `/privacy` complete; the footer's sha; the sign-in page's closed notice; no console
+error; `/mcp` answers 401 with `resource_metadata`, whose JSON names the hosted authorization
+server; the function runs in cdg1; the firewall answers 429 past 60 requests a minute while
+`/legal` stays 200. On the hosted project: the five migrations, the `drop_password` trigger, a
+password refused end to end, GitHub's authorize asking `user:email` only, the site URL and the
+redirect list on the domain. MCP end to end on the domain: the debug client discovered the
+metadata from the 401, registered, got the owner's consent, listed the workspaces, read his card
+and commented on it, the comment stamped "via Punaise deploy check"; the client was then deleted
+and its session revoked.
+
+The protected preview deployments stay as they are; no bypass token remains.
+
 ## Before opening sign-ups
 
 Not launch blockers while the owner is the only user; each must be settled before `disable_signup`
@@ -119,9 +135,12 @@ Run it on every new deployment URL (`$URL`).
   `bun scripts/mcp-client.ts tools` discovers the metadata from the 401, registers, opens consent,
   and lists the tools; then `call read_card` and `call comment_on_card` on the test card. The
   comment shows on the board with the client's name. Revoke the client in Connections afterwards.
+  One run at a time per `MCP_STORE`, and only the latest authorization URL: the run keeps its PKCE
+  verifier in that file and takes only the callback that carries its own `state`.
 - **Logs:** `vercel logs $URL` shows one `[mcp]` line per request, with no token in it.
 
 ## Not verified here
 
 The DPAs (the owner signs Supabase's; Vercel's is part of its terms). Log retention is 1 day at
-both on these plans and the free plan makes no backups (`docs/privacy.md`). The hosted database's locale is en_US.UTF-8, as local, so the not-blank checks behave alike.
+both on these plans and the free plan makes no backups (`docs/privacy.md`). The hosted database's locale is en_US.UTF-8, as local, so the not-blank checks behave alike. The Vercel build log prints `TS2688` for the `bun` and `vite/client` type definitions while compiling
+`api/mcp.ts`; the build and the function work, and the cause is not looked into yet.
