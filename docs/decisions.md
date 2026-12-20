@@ -402,9 +402,10 @@ more than whitespace, in every layer:
 - Postgres: `check (x ~ '\S')` on `comments.body`, `cards.title`, `workspaces.name` and
   `columns.name` (`20261220020000_not_blank.sql`), so a caller that skips the app, a direct
   `add_comment` RPC included, is refused too. `\S` rather than `btrim()`, which strips only
-  spaces and would let `E'\n\t'` through. JavaScript's `trim()` also strips a few Unicode spaces
-  (no-break space, BOM) that `\S` counts as text, so the database is a slightly looser floor than
-  the app.
+  spaces and would let `E'\n\t'` through. Whitespace there is what the database locale says:
+  locally (en_US.UTF-8) a no-break space or an ideographic space is refused, but a BOM, which
+  JavaScript's `trim()` strips, counts as text, and a zero-width space passes every layer. The
+  hosted locale is not verified.
 - `src/db/board.ts` turns those four refusals into words ("a card needs a title"), so neither
   the web app nor an MCP client ever shows a constraint name.
 - The MCP server trims a comment's body, a handoff's next step and items, and a new card's title
