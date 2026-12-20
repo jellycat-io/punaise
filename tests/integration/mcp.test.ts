@@ -290,6 +290,8 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(refused.isError).toBe(true);
     expect(refused.content[0]?.text).toBe('add link: not granted');
     expect((await call(mcp, 'link_card', { card: card.id, url: 'https://gitlab.com/o/r/pull/1' })).isError).toBe(true);
+    const shortForm = await call(mcp, 'link_card', { card: card.id, url: 'salty-max/marrow#12' });
+    expect(shortForm.content[0]?.text).toBe('paste the pull request URL: "salty-max/marrow#12"');
     const issue = await call(mcp, 'link_card', { card: card.id, url: 'https://github.com/o/r/issues/1' });
     expect(issue.content[0]?.text).toBe('only pull request links for now: "https://github.com/o/r/issues/1"');
 
@@ -310,7 +312,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     // The web's own link: the client may not remove it, the web may.
     const web = await board.addLink(max.db, card.id, { owner: 'o', repo: 'r', kind: 'pr', ref: '5' });
     expect(web.client_id).toBeNull();
-    const notYours = await call(mcp, 'unlink_card', { card: card.id, url: 'o/r#5' });
+    const short = await call(mcp, 'unlink_card', { card: card.id, url: 'o/r#5' });
+    expect(short.content[0]?.text).toBe('paste the pull request URL: "o/r#5"');
+    const notYours = await call(mcp, 'unlink_card', { card: card.id, url: 'https://github.com/o/r/pull/5' });
     expect(notYours.content[0]?.text).toBe('remove link: not found, or not granted');
 
     const read = json(await call(reader, 'read_card', { card: card.id })) as { links: { label: string }[] };
@@ -344,6 +348,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       'https://github.com/salty-max/marrow/pull/13/files',
       'https://github.com/salty-max/marrow/tree/feature/save-v3',
       'https://github.com/salty-max/marrow/issues/4',
+      'salty-max/marrow#14',
       'branch feature/save-v3, not a URL',
       'https://example.test/notes',
     ];
@@ -395,7 +400,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
 
     const denied = await call(asAna, 'unlink_card', { card: card.id, url: 'https://github.com/o/r/pull/7' });
     expect(denied.content[0]?.text).toBe('remove link: not found, or not granted');
-    expect((await call(asMax, 'unlink_card', { card: card.id, url: 'o/r#7' })).isError).toBeFalsy();
+    expect(
+      (await call(asMax, 'unlink_card', { card: card.id, url: 'https://github.com/o/r/pull/7' })).isError,
+    ).toBeFalsy();
     expect((await board.readCard(max.db, card.id)).links).toEqual([]);
   });
 });

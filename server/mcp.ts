@@ -21,7 +21,7 @@ const urlInput = z
   .trim()
   .min(1)
   .max(2000)
-  .describe('A GitHub pull request URL, or owner/repo#12 for pull request 12');
+  .describe('A GitHub pull request URL, https://github.com/<owner>/<repo>/pull/<n>');
 const handoffItems = (what: string) => z.array(z.string().trim().min(1).max(1000)).max(30).describe(what);
 
 export type McpConfig = {
@@ -261,7 +261,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'unlink_card',
     {
       description:
-        'Removes a pull request link from a card, named by its URL or owner/repo#12. A client may remove ' +
+        'Removes a pull request link from a card, named by its URL. A client may remove ' +
         'only the links it added itself.',
       inputSchema: { card: cardInput, url: urlInput },
       annotations: { destructiveHint: true },

@@ -15,7 +15,7 @@ export type ParsedLink = { ok: true; link: GithubLink } | { ok: false; error: st
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$/;
 const REPO = /^[A-Za-z0-9._-]{1,100}$/;
 const NUMBER = /^[1-9][0-9]{0,9}$/;
-const SHORT = /^([^/\s#]+)\/([^/\s#]+)#([0-9]+)$/;
+const SHORT = /^[^/\s#]+\/[^/\s#]+#[0-9]+$/;
 
 export const isOwner = (owner: string): boolean => OWNER.test(owner) && !owner.includes('--');
 export const isRepo = (repo: string): boolean => REPO.test(repo) && repo !== '.' && repo !== '..';
@@ -31,10 +31,11 @@ function pullRequest(owner: string, repo: string, ref: string): ParsedLink {
 
 const NOT_GITHUB = 'not a GitHub pull request link';
 export const ONLY_PULL_REQUESTS = 'only pull request links for now';
+export const FULL_URL = 'paste the pull request URL';
 
 /**
  * Reads a pasted pull request link: `https://github.com/<owner>/<repo>/pull/<n>` with any suffix
- * (`/files`, `/commits/…`), or `owner/repo#12`, read as a pull request. A missing scheme is read as
+ * (`/files`, `/commits/…`). The short `owner/repo#12` is refused: it may name an issue. A missing scheme is read as
  * https; the query string and fragment are dropped. Any other host or scheme is refused, and so are
  * GitHub's issue, branch and commit pages.
  */
@@ -43,8 +44,7 @@ export function parseGithubLink(input: string): ParsedLink {
   if (text.length === 0) return refused('paste a pull request link');
   if (text.length > 2000) return refused('that link is too long');
 
-  const short = SHORT.exec(text);
-  if (short) return pullRequest(short[1] ?? '', short[2] ?? '', short[3] ?? '');
+  if (SHORT.test(text)) return refused(FULL_URL);
 
   let url: URL;
   try {

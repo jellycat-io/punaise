@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
   githubUrl,
   linkLabel,
+  FULL_URL,
   ONLY_PULL_REQUESTS,
   parseGithubLink,
   type GithubLink,
@@ -38,8 +39,9 @@ describe('parseGithubLink', () => {
     expect(ok('https://github.com/o/r/pull/3#issuecomment-99')).toMatchObject({ kind: 'pr', ref: '3' });
   });
 
-  test('reads the short owner/repo#12 form as a pull request', () => {
-    expect(ok('salty-max/marrow#12')).toEqual({ owner: 'salty-max', repo: 'marrow', kind: 'pr', ref: '12' });
+  test('refuses the short owner/repo#12 form, which may name an issue', () => {
+    expect(FULL_URL).toBe('paste the pull request URL');
+    for (const input of ['salty-max/marrow#12', ' o/r#1 ']) expect(error(input)).toBe(FULL_URL);
   });
 
   test('accepts www, http, a missing scheme and surrounding spaces', () => {
@@ -96,7 +98,6 @@ describe('parseGithubLink', () => {
     expect(error('https://github.com/o/r%20x/pull/1')).toBe('"r x" is not a GitHub repository name');
     expect(error('https://github.com/o/r/pull/0')).toBe('"0" is not a pull request number');
     expect(error('https://github.com/o/r/pull/12a')).toContain('number');
-    expect(error('o/r#0')).toContain('number');
     expect(error('')).toBe('paste a pull request link');
   });
 
@@ -109,7 +110,6 @@ describe('parseGithubLink', () => {
 describe('githubUrl and linkLabel', () => {
   test('rebuild one canonical URL and the reference GitHub writes', () => {
     expect(githubUrl(ok('github.com/o/r/pull/12/files?x=1#y'))).toBe('https://github.com/o/r/pull/12');
-    expect(githubUrl(ok('o/r#12'))).toBe('https://github.com/o/r/pull/12');
     expect(githubUrl(ok('https://www.github.com/o/r/pull/3'))).toBe('https://github.com/o/r/pull/3');
     expect(linkLabel(ok('https://github.com/o/r/pull/12'))).toBe('o/r#12');
     expect(githubUrl({ owner: 'o', repo: 'r', kind: 'issue', ref: '1' })).toBe('');
