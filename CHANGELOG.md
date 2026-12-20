@@ -1,0 +1,38 @@
+# Changelog
+
+Every notable change to Punaise. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
+and versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html); when a version is bumped
+is in `docs/decisions.md`, "Versioning".
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-20
+
+The first version: V1's handoff loop, with its acceptance test passed against real Claude Code and
+Codex clients.
+
+### Added
+
+- Sign-in with GitHub (no repository scope) or a magic link; password sign-in is refused.
+- Workspaces with a board of columns and cards: create, edit, drag between columns, or move one
+  by keyboard through the card's Column field, with each move announced.
+- A card panel with the description, comments, structured handoffs (what changed, what was
+  decided, links, next step) and the card's activity, beside the board from 768 px and a sheet
+  below.
+- A remote MCP server (Streamable HTTP, stateless) with `list_workspaces`, `list_cards`,
+  `search_cards`, `read_card`, `create_card`, `comment_on_card` and `move_card`; the tools that act on
+  a card take its id or its board link.
+- MCP clients authorize through Supabase's OAuth 2.1 server with dynamic registration and PKCE,
+  on Punaise's own consent page, per workspace and per action (read, comment, move, create).
+- Access rules in Postgres only: RLS and triggers that stamp the author and client on every
+  write and log it, so the board, comments and activity show which client made each change.
+- Connections, to list and revoke authorized clients.
+- Data export and account deletion, a privacy notice and a legal notice.
+- The brand theme in light and dark, with every colour pair measured against WCAG 2.2 AA, and a
+  site footer with the version and the build's commit.
+- Security headers and a strict Content-Security-Policy written into the built page.
+
+<!-- The links resolve once the owner tags v0.1.0. -->
+
+[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/jellycat-io/punaise/releases/tag/v0.1.0

@@ -56,7 +56,21 @@ function LegalLinks({ route }: { route: Route }) {
   );
 }
 
-const Version = () => <span>Version {import.meta.env.APP_VERSION}</span>;
+/** `v0.1.0 · abc1234`, read aloud as "Version 0.1.0, build abc1234". */
+const Version = () => (
+  <span>
+    <span aria-hidden="true">v</span>
+    <span className="sr-only">Version </span>
+    {import.meta.env.APP_VERSION}
+    {import.meta.env.APP_REVISION && (
+      <>
+        <span aria-hidden="true"> · </span>
+        <span className="sr-only">, build </span>
+        {import.meta.env.APP_REVISION}
+      </>
+    )}
+  </span>
+);
 
 /**
  * The site footer. Board pages get one slim row (legal links and version), so the board keeps

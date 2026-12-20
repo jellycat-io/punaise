@@ -302,3 +302,25 @@ their users on `@test.local` addresses and their clients on the fixture's redire
   database job starts a fresh stack anyway.
 - Rolling each test back in a transaction is not possible: Auth and PostgREST write through
   their own connections.
+
+## 2026-12-20 · V1's acceptance test passed
+
+The README's acceptance test passed on 2026-12-20 with real clients, on the local stack (the web
+app on 5199, the MCP server on 8787, local Supabase): GitHub sign-in, a Marrow card
+handed off by Claude Code through MCP, a fresh Codex session given only the card link updating the
+same card, both clients' changes attributed on the board, and an ungranted `Test` workspace
+invisible to a granted client. The Vercel deployment is still not verified. That closes V1's handoff loop, so the features V1 held back
+(billing, chat, orchestration, GitHub sync, webhooks, GitHub writes) may now be considered, each
+on the owner's call.
+
+## 2026-12-20 · Versioning
+
+Semantic versioning, starting at 0.1.0 for V1 (the owner's call). While the major is 0, a minor
+bump marks a new capability or a change that breaks an MCP tool's input or output, and a patch
+bump a fix or a change nobody outside notices; 1.0.0 waits until Punaise has outside users whose
+clients depend on its tools. `package.json` holds the version and `CHANGELOG.md` (Keep a
+Changelog) says what each one holds, with an Unreleased section collecting changes in between.
+The footer shows `v<version> · <short sha>`: the build reads the commit from Vercel's
+`VERCEL_GIT_COMMIT_SHA`, else from `git rev-parse`, and adds `-dev` when the tree has uncommitted
+changes (`build/revision.ts`). Tags (`v0.1.0`) and GitHub releases are the owner's go; no session
+creates or pushes one.

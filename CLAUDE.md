@@ -38,7 +38,7 @@ Project rules:
   `src/db/board.ts`, never a second copy. No feature before something in the acceptance test
   needs it.
 - Evidence first: a claim nobody checked is marked "not verified" with the probe that would settle
-  it. Codex and the Vercel deployment are not verified yet.
+  it. The Vercel deployment is not verified yet (Codex is, by V1's acceptance test, locally).
 - TypeScript on bun: no `npx`, `dlx`, `bunx` (nor `bun x`), only `node_modules/.bin`; bun's
   release-age guard (`bunfig.toml`, `minimumReleaseAge`) stays on; exact versions.
 - Where it runs: Vercel serves the SPA and `api/mcp.ts`; Supabase holds the data. A deploy, a
