@@ -445,3 +445,11 @@ holds the name and email, Account, Connections and Sign out; the nav keeps Works
 - Not verified: a real GitHub sign-in in the browser pane, which needs the owner's GitHub
   password; the avatar was checked by setting a GitHub avatar URL on the local test user's
   profile, then set back to null. The probe: sign in with GitHub and open the menu.
+
+## 2026-12-20 · Features after V1 are decided one by one
+
+The hold on billing, built-in chat, agent orchestration, GitHub sync, webhooks and GitHub writes
+until V1's acceptance test passed is dropped (the owner's call). Each feature is now the owner's
+call when it comes up, rather than waiting on a list. The README's acceptance-test section stays as
+the record of what V1 proved. Why: the test passed, so the hold has done its job, and a standing
+list would read as a roadmap nobody decided.

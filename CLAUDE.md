@@ -23,8 +23,8 @@ Project rules:
   token, never taken from a request body, and every write leaves an activity row.
 - A schema change is a new migration, then `bun run db:types`; a migration already committed is
   never edited once it has run anywhere but this machine.
-- V1 is the handoff loop. Billing, built-in chat, agent orchestration, GitHub sync, webhooks and
-  GitHub writes wait until the acceptance test in the README passes.
+- V1 was the handoff loop; the README's acceptance test records what it proved. Every feature
+  after it is the owner's call when it comes up.
 - Decisions are the owner's. Where the brief is silent or unclear, a session reports what it found
   and the options; the owner rules, and the ruling goes into `docs/decisions.md` with its date and
   reason, because a guess written into code reads as a decision later.
@@ -35,8 +35,7 @@ Project rules:
 - Comments are technical documentation, not a log: what the code does when it doesn't say it, and
   why, in the present tense. No task number, date or history; a file header is one to three lines.
 - One part per job: the UI uses `src/components/ui/` parts and the board queries in
-  `src/db/board.ts`, never a second copy. No feature before something in the acceptance test
-  needs it.
+  `src/db/board.ts`, never a second copy. No feature before the owner asks for it.
 - Evidence first: a claim nobody checked is marked "not verified" with the probe that would settle
   it. The Vercel deployment is not verified yet (Codex is, by V1's acceptance test, locally).
 - TypeScript on bun: no `npx`, `dlx`, `bunx` (nor `bun x`), only `node_modules/.bin`; bun's
