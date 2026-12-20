@@ -158,6 +158,20 @@
   }
 }
 
+/* Radix injects these rules as <style> elements, which the page policy (style-src 'self') blocks,
+   so they live here: the scroll lock behind a sheet and the select list's hidden scrollbar. The
+   body never scrolls itself, so the lock needs no scrollbar-gap padding. */
+body[data-scroll-locked] {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+[data-radix-select-viewport] {
+  scrollbar-width: none;
+}
+[data-radix-select-viewport]::-webkit-scrollbar {
+  display: none;
+}
+
 /* The header's wordmark: a background, so only the current theme's file downloads, and it swaps
    with the .dark class the theme control sets. Forced colours drop it for the plain name. */
 .wordmark {

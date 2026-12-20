@@ -114,7 +114,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
             <Checkbox
               id={`${id}-ws-${w.id}`}
               checked={chosen.has(w.id)}
-              onChange={() => setChosen(toggle(chosen, w.id))}
+              onCheckedChange={() => setChosen(toggle(chosen, w.id))}
             />
             <label htmlFor={`${id}-ws-${w.id}`}>{w.name}</label>
           </div>
@@ -129,7 +129,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
               id={`${id}-action-${a.value}`}
               aria-describedby={`${id}-hint-${a.value}`}
               checked={actions.has(a.value)}
-              onChange={() => setActions(toggle(actions, a.value))}
+              onCheckedChange={() => setActions(toggle(actions, a.value))}
             />
             <label htmlFor={`${id}-action-${a.value}`} className="font-medium">
               {a.label}

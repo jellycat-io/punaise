@@ -1,8 +1,18 @@
 import { Bot, X } from 'lucide-react';
-import { useEffect, useEffectEvent, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type FormEvent,
+  type ReactNode,
+} from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { NativeSelect } from '@/components/ui/native-select';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import {
   addComment,
@@ -43,13 +53,37 @@ const ACTIVITY: Record<string, string> = {
 
 const SECTION_HEADING = 'text-xs font-semibold text-muted-foreground uppercase';
 
+/** Tailwind's `md` breakpoint: from here up the panel sits beside the board. */
+const WIDE = '(min-width: 48rem)';
+
+function subscribeWide(changed: () => void) {
+  const query = matchMedia(WIDE);
+  query.addEventListener('change', changed);
+  return () => query.removeEventListener('change', changed);
+}
+
+const useWide = () => useSyncExternalStore(subscribeWide, () => matchMedia(WIDE).matches);
+
+/** An unsent comment is kept: Escape in its box does nothing rather than lose the draft. */
+const holdsDraft = (target: EventTarget | null) =>
+  target instanceof HTMLTextAreaElement && target.dataset.draft === 'comment' && target.value.trim() !== '';
+
+/** Blurring first runs the description's save-on-blur before the panel goes. */
+function blurActive() {
+  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+}
+
 /**
- * The open card, as a labelled region beside the board. It takes focus when it opens and
- * Escape closes it; the board puts focus back on the card's tile.
+ * The open card. From `md` up it is a labelled region beside the board; below, a full-width
+ * modal sheet over it. Either way it takes focus when it opens, Escape closes it, and the board
+ * puts focus back on the card's tile.
  */
 export function CardPanel(props: {
   card: CardDetail | null;
   columns: Column[];
+  /** The board's move announcement and move failure, repeated in the sheet, which hides the board. */
+  announcement: string;
+  failure: string | null;
   onMove: (columnId: string) => void;
   onChanged: () => Promise<void>;
   onClose: () => void;
@@ -92,41 +126,97 @@ export function CardPanel(props: {
     }
   }
 
-  // Escape closes the panel wherever focus is on the page, unless something nearer used it.
+  // Beside the board, Escape closes the panel wherever focus is on the page, unless something
+  // nearer used it. The sheet handles its own Escape, through the same draft rule.
+  const wide = useWide();
   const close = useEffectEvent(() => props.onClose());
+
+  // Crossing the breakpoint remounts the panel's content, which drops focus without a blur: the
+  // description is saved and focus goes back to the title.
+  const layout = useRef(wide);
+  const relayout = useEffectEvent(() => {
+    void saveDescription();
+    heading.current?.focus();
+  });
   useEffect(() => {
+    if (wide === layout.current) return;
+    layout.current = wide;
+    relayout();
+  }, [wide]);
+
+  useEffect(() => {
+    if (!wide) return;
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
-      // An unsent comment is kept: Escape in its box does nothing rather than lose the draft.
-      const target = event.target;
-      if (target instanceof HTMLTextAreaElement && target.dataset.draft === 'comment' && target.value.trim()) return;
-      // Blurring first runs the description's save-on-blur before the panel goes.
-      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      if (holdsDraft(event.target)) return;
+      blurActive();
       close();
     }
     document.addEventListener('keydown', closeOnEscape);
     return () => document.removeEventListener('keydown', closeOnEscape);
-  }, []);
+  }, [wide]);
 
-  return (
-    <aside
-      aria-labelledby={ids.title}
-      className="flex shrink-0 flex-col border-l bg-card max-sm:fixed max-sm:inset-0 max-sm:z-10 sm:w-[28rem]"
+  const title = (
+    <h2
+      id={ids.title}
+      aria-busy={!loaded}
+      ref={heading}
+      tabIndex={-1}
+      className="min-w-0 rounded-sm text-base font-semibold break-words outline-none"
     >
-      <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
-        <h2
-          id={ids.title}
-          aria-busy={!loaded}
-          ref={heading}
-          tabIndex={-1}
-          className="min-w-0 rounded-sm text-base font-semibold break-words outline-none"
+      {card?.title ?? 'Loading the card…'}
+    </h2>
+  );
+
+  const frame = (children: ReactNode) =>
+    wide ? (
+      <aside aria-labelledby={ids.title} className="flex w-[28rem] shrink-0 flex-col border-l bg-card">
+        {children}
+      </aside>
+    ) : (
+      <Sheet open onOpenChange={(open) => open || props.onClose()}>
+        <SheetContent
+          side="right"
+          showCloseButton={false}
+          aria-describedby={undefined}
+          className="w-full gap-0 bg-card sm:max-w-none"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            heading.current?.focus();
+          }}
+          // The board returns focus to the card's tile itself, after the route changes.
+          onCloseAutoFocus={(event) => event.preventDefault()}
+          aria-labelledby={ids.title}
+          onEscapeKeyDown={(event) =>
+            event.isComposing || holdsDraft(event.target) ? event.preventDefault() : blurActive()
+          }
+          onInteractOutside={blurActive}
         >
-          {card?.title ?? 'Loading the card…'}
-        </h2>
+          {children}
+        </SheetContent>
+      </Sheet>
+    );
+
+  return frame(
+    <>
+      <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
+        {wide ? title : <SheetTitle asChild>{title}</SheetTitle>}
         <Button variant="ghost" size="icon" aria-label="Close the card" onClick={props.onClose}>
           <X />
         </Button>
       </div>
+      {!wide && (
+        <>
+          <p role="status" className="sr-only">
+            {props.announcement}
+          </p>
+          {props.failure && (
+            <p role="alert" className="px-5 pt-3 text-sm text-destructive">
+              {props.failure}
+            </p>
+          )}
+        </>
+      )}
       {error && (
         <p id={ids.error} role="alert" className="px-5 pt-3 text-sm text-destructive">
           {error}
@@ -138,13 +228,18 @@ export function CardPanel(props: {
             <label htmlFor={ids.column} className={SECTION_HEADING}>
               Column
             </label>
-            <NativeSelect id={ids.column} value={card.column_id} onChange={(e) => props.onMove(e.target.value)}>
-              {props.columns.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </NativeSelect>
+            <Select value={card.column_id} onValueChange={props.onMove}>
+              <SelectTrigger id={ids.column} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {props.columns.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </section>
 
           <section className="space-y-2">
@@ -199,7 +294,7 @@ export function CardPanel(props: {
           </section>
         </div>
       )}
-    </aside>
+    </>,
   );
 }
 

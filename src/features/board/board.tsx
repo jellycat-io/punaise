@@ -17,7 +17,8 @@ const focusCard = (cardId: string) =>
 
 export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: string | null }) {
   const { data, error, reload, setData } = useBoard(workspaceId, cardId);
-  const [failure, setFailure] = useState<string | null>(null);
+  // A failed move, with the card it was for: the card's sheet shows only its own.
+  const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
   // Read by screen readers: a move by drag or by the card's column field is said aloud.
   const [announcement, setAnnouncement] = useState('');
   // Until the open card's own data arrives, `data.open` may still be the card shown before.
@@ -37,7 +38,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
       await moveCard(supabase, card.id, column.id);
       setAnnouncement(`Moved “${card.title}” to ${column.name}.`);
     } catch (e) {
-      setFailure((e as Error).message);
+      setFailure({ cardId: card.id, message: (e as Error).message });
       void reload();
     }
   }
@@ -71,7 +72,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           <h1 className="text-lg font-semibold">{data.workspace.name}</h1>
           {failure && (
             <p role="alert" className="text-sm text-destructive">
-              {failure}
+              {failure.message}
             </p>
           )}
         </div>
@@ -102,6 +103,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           key={cardId}
           card={open}
           columns={data.columns}
+          announcement={announcement}
+          failure={failure?.cardId === cardId ? failure.message : null}
           onMove={(columnId) => {
             const card = cardById(cardId);
             const column = columnById(columnId);
