@@ -1,6 +1,8 @@
 // Toasts and what screen readers hear of them. Sonner's own region is silenced (ui/sonner.tsx):
 // the Toaster's two live regions say each message once, politely for news and assertively for
 // errors, and they stay audible while a modal sheet hides the rest of the page.
+import { XIcon } from 'lucide-react';
+import { createElement } from 'react';
 import { toast } from 'sonner';
 
 export type Politeness = 'polite' | 'assertive';
@@ -17,6 +19,19 @@ export function onAnnounce(listener: Listener): () => void {
 function announce(politeness: Politeness, message: string) {
   for (const listener of listeners) listener(politeness, message);
 }
+
+let made = 0;
+
+/**
+ * Each toast's own close button, passed as its action so it comes last in the toast, after an
+ * Undo passed as its cancel: the order it is read and tabbed in is the order it is seen.
+ */
+const closeButton = (id: string | number) =>
+  createElement(
+    'button',
+    { type: 'button', 'data-close': '', 'aria-label': 'Close the notification', onClick: () => toast.dismiss(id) },
+    createElement(XIcon, { 'aria-hidden': true }),
+  );
 
 /** How long a success stays, unless hovered or focused; one with an action, such as Undo, longer. */
 export const SUCCESS_MS = 6000;
@@ -48,9 +63,23 @@ export function notifySuccess(
 ) {
   const { action } = options;
   const duration = action ? ACTION_MS : SUCCESS_MS;
-  const id = toast.success(message, {
+  const id = `toast-${++made}`;
+  toast.success(message, {
+    id,
     duration: held ? Infinity : duration,
-    ...(action ? { action: { label: action.label, onClick: action.onClick } } : {}),
+    // Sonner closes a toast by its cancel without calling onDismiss, so the entry goes here.
+    ...(action
+      ? {
+          cancel: {
+            label: action.label,
+            onClick: () => {
+              durations.delete(id);
+              action.onClick();
+            },
+          },
+        }
+      : {}),
+    action: closeButton(id),
     onDismiss: (t) => durations.delete(t.id),
     onAutoClose: (t) => durations.delete(t.id),
   });
@@ -72,7 +101,8 @@ export function announceSuccess(message: string) {
 export function notifyError(message: string, options: { id?: string } = {}) {
   const { id } = options;
   const showing = id !== undefined && toast.getToasts().some((t) => t.id === id);
-  toast.error(message, { duration: Infinity, ...(id !== undefined ? { id } : {}) });
+  const shown = id ?? `toast-${++made}`;
+  toast.error(message, { id: shown, duration: Infinity, action: closeButton(shown) });
   if (!showing) announce('assertive', message);
 }
 

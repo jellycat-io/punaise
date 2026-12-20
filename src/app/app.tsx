@@ -95,7 +95,12 @@ export function App() {
           <ThemeControl />
         </div>
       </header>
-      <main id="main" ref={main} tabIndex={-1} className={cn('flex flex-1 flex-col outline-none', board && 'min-h-0')}>
+      <main
+        id="main"
+        ref={main}
+        tabIndex={-1}
+        className={cn('flex flex-1 flex-col outline-none', board ? 'min-h-0' : 'pb-(--toast-clearance)')}
+      >
         {/* The notices are public: anyone may read them before signing in. */}
         {route.name === 'privacy' ? (
           <PrivacyNotice />
@@ -121,7 +126,7 @@ export function App() {
           <NotFound />
         )}
       </main>
-      <Footer route={route} signedIn={Boolean(session)} slim={board} />
+      <Footer route={route} />
     </div>
   );
 

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Fact } from '@/features/legal/legal-page.tsx';
 import { PUBLISHER } from '@/features/legal/publisher.ts';
 import { AppLink } from './link.tsx';
@@ -15,44 +15,6 @@ function FooterLink({ to, current, children }: { to: string; current: boolean; c
     <AppLink to={to} aria-current={current ? 'page' : undefined} className={linkClass}>
       {children}
     </AppLink>
-  );
-}
-
-/** A link to GitHub, in the same tab; its text says where it goes. */
-function GitHubLink({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a href={href} className={linkClass}>
-      {children}
-    </a>
-  );
-}
-
-/** A labelled group of links: the heading is visible, and names the nav landmark too. */
-function LinkGroup({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <nav aria-labelledby={id}>
-      <h2 id={id} className="text-xs font-semibold text-foreground">
-        {title}
-      </h2>
-      <ul className="mt-2 space-y-0.5">{children}</ul>
-    </nav>
-  );
-}
-
-function LegalLinks({ route }: { route: Route }) {
-  return (
-    <>
-      <li>
-        <FooterLink to="/privacy" current={route.name === 'privacy'}>
-          Privacy notice
-        </FooterLink>
-      </li>
-      <li>
-        <FooterLink to="/legal" current={route.name === 'legal'}>
-          Legal notice
-        </FooterLink>
-      </li>
-    </>
   );
 }
 
@@ -73,79 +35,53 @@ const Version = () => (
 );
 
 /**
- * The site footer. Board pages get one slim row (legal links and version), so the board keeps
- * its height; every other page scrolls, and gets the full footer after its content.
+ * The site footer, one slim row on every page, signed in or not: the legal notices, the source,
+ * the publisher and the version; navigation lives in the sidebar. Its height is published as
+ * `--footer-height`, so a toast at the bottom of the window sits above it.
  */
-export function Footer({ route, signedIn, slim }: { route: Route; signedIn: boolean; slim: boolean }) {
-  if (slim)
-    return (
-      <footer className="flex flex-wrap items-center gap-x-4 border-t px-6 py-1 text-xs text-muted-foreground">
-        <nav aria-label="Legal">
-          <ul className="flex gap-4">
-            <LegalLinks route={route} />
-          </ul>
-        </nav>
-        <span className="ml-auto">
-          <Version />
-        </span>
-      </footer>
+export function Footer({ route }: { route: Route }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const footer = ref.current;
+    if (!footer) return;
+    const root = document.documentElement;
+    const observer = new ResizeObserver(() =>
+      root.style.setProperty('--footer-height', `${footer.getBoundingClientRect().height}px`),
     );
+    observer.observe(footer);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty('--footer-height');
+    };
+  }, []);
 
   return (
-    <footer className="border-t px-6 pt-8 pb-6 text-sm">
-      <div className="mx-auto grid max-w-5xl gap-8 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
-        <div className="max-w-xs">
-          <p className="flex items-center gap-2 font-semibold">
-            <span aria-hidden="true" className="punaise-mark size-5 bg-primary" />
-            Punaise
-          </p>
-          <p className="mt-2 text-muted-foreground">
-            A corkboard for software built with AI: each card is a task a fresh Claude Code or Codex session picks up
-            through MCP.
-          </p>
-        </div>
-        {signedIn && (
-          <LinkGroup id="footer-product" title="Product">
-            <li>
-              <FooterLink to="/" current={route.name === 'home'}>
-                Workspaces
-              </FooterLink>
-            </li>
-            <li>
-              <FooterLink to="/connections" current={route.name === 'connections'}>
-                Connections
-              </FooterLink>
-            </li>
-            <li>
-              <FooterLink to="/account" current={route.name === 'account'}>
-                Account
-              </FooterLink>
-            </li>
-          </LinkGroup>
-        )}
-        <LinkGroup id="footer-legal" title="Legal">
-          <LegalLinks route={route} />
-        </LinkGroup>
-        <LinkGroup id="footer-project" title="Project">
+    <footer ref={ref} className="flex flex-wrap items-center gap-x-4 border-t px-6 py-1 text-xs text-muted-foreground">
+      <nav aria-label="Legal and source">
+        <ul className="flex flex-wrap gap-x-4">
           <li>
-            <GitHubLink href={REPOSITORY}>Source on GitHub</GitHubLink>
+            <FooterLink to="/privacy" current={route.name === 'privacy'}>
+              Privacy notice
+            </FooterLink>
           </li>
           <li>
-            <GitHubLink href={`${REPOSITORY}/blob/main/SECURITY.md`}>Security policy on GitHub</GitHubLink>
+            <FooterLink to="/legal" current={route.name === 'legal'}>
+              Legal notice
+            </FooterLink>
           </li>
           <li>
-            <GitHubLink href={`${REPOSITORY}#connect-a-client`}>MCP setup on GitHub</GitHubLink>
+            <a href={REPOSITORY} className={linkClass}>
+              Source on GitHub
+            </a>
           </li>
-        </LinkGroup>
-      </div>
-      <div className="mx-auto mt-8 flex max-w-5xl flex-wrap justify-between gap-x-4 gap-y-1 border-t pt-4 text-xs text-muted-foreground">
-        <p>
+        </ul>
+      </nav>
+      <p className="ml-auto flex min-h-6 flex-wrap items-center gap-x-4">
+        <span>
           © {YEAR} <Fact value={PUBLISHER.name} missing="legal name" />
-        </p>
-        <p>
-          <Version />
-        </p>
-      </div>
+        </span>
+        <Version />
+      </p>
     </footer>
   );
 }

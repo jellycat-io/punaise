@@ -248,7 +248,7 @@ export function CardPanel(props: {
         </p>
       )}
       {card && (
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-6 overflow-y-auto px-5 pt-4 pb-[calc(1rem+var(--toast-reach,0px))]">
           <section className="space-y-2">
             <label htmlFor={ids.column} className={SECTION_HEADING}>
               Column

@@ -80,7 +80,7 @@ export function ArchivedCards(props: {
           </SheetTitle>
           <SheetDescription>Off the board, with their comments and links. Restore one to put it back.</SheetDescription>
         </SheetHeader>
-        <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
+        <div className="flex-1 space-y-3 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--toast-reach,0px))]">
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

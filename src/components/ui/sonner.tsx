@@ -3,7 +3,8 @@
 // (src/lib/notify.ts); a toast pauses while the pointer or keyboard focus is on the stack.
 import { CircleCheckIcon, OctagonXIcon } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent } from 'react';
-import { Toaster as Sonner, type ToasterProps } from 'sonner';
+import { Toaster as Sonner, useSonner, type ToasterProps } from 'sonner';
+import { useIsMobile } from '@/hooks/use-mobile';
 import { holdSuccesses, onAnnounce, type Politeness } from '@/lib/notify.ts';
 
 type Theme = 'light' | 'dark';
@@ -74,9 +75,7 @@ function useStackFocus() {
     onClick: (event: MouseEvent<HTMLDivElement>) => {
       const target = event.target instanceof Element ? event.target : null;
       // The close button, or an action button, which closes its toast too.
-      const closing = target
-        ?.closest('[data-close-button], [data-button]')
-        ?.closest<HTMLElement>('[data-sonner-toast]');
+      const closing = target?.closest('[data-close], [data-button]')?.closest<HTMLElement>('[data-sonner-toast]');
       // A pointer that closes a toast without focusing it leaves focus where it was.
       if (!closing?.contains(document.activeElement)) return;
       const next = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-sonner-toast]')].find(
@@ -97,10 +96,64 @@ const silence = (section: HTMLElement | null) => section?.setAttribute('aria-liv
 export const onToast = (event: Event) =>
   event.target instanceof Element && !!event.target.closest('[data-sonner-toaster]');
 
+/**
+ * While an error waits at the bottom of the window, how far the stack reaches up: as
+ * `--toast-reach` from the window's bottom edge, for the sheets that cover the footer, and as
+ * `--toast-clearance` from the footer's top, for the board and the pages. They pad their ends by
+ * it, so their controls stay clear of the error. A success alone leaves the layout as it is: it is
+ * gone in seconds.
+ */
+function useErrorClearance(bottom: boolean, spread: boolean) {
+  const { toasts } = useSonner();
+  // The stack as one key: any toast that comes, goes or changes type moves the errors in it.
+  const stack = bottom ? toasts.map((t) => `${t.id}:${t.type}`).join(' ') + (spread ? ' spread' : '') : '';
+  useEffect(() => {
+    const root = document.documentElement;
+    const measure = () => {
+      const tops = [
+        ...document.querySelectorAll(
+          '[data-sonner-toast][data-type="error"]:not([data-visible="false"]):not([data-removed="true"])',
+        ),
+      ].map((t) => t.getBoundingClientRect().top);
+      if (!stack || tops.length === 0) {
+        root.style.removeProperty('--toast-reach');
+        root.style.removeProperty('--toast-clearance');
+        return;
+      }
+      const reach = Math.max(0, Math.ceil(innerHeight - Math.min(...tops)));
+      const footer = parseFloat(root.style.getPropertyValue('--footer-height')) || 0;
+      root.style.setProperty('--toast-reach', `${reach}px`);
+      root.style.setProperty('--toast-clearance', `${Math.max(0, reach - footer)}px`);
+    };
+    // Every frame while the stack slides into place, then whenever the window changes size.
+    const start = performance.now();
+    let frame = requestAnimationFrame(function follow(now) {
+      measure();
+      if (now - start < 1000) frame = requestAnimationFrame(follow);
+    });
+    addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      removeEventListener('resize', measure);
+    };
+  }, [stack]);
+  // Left in place between measures, so the layout does not jump; gone with the toaster.
+  useEffect(
+    () => () => {
+      document.documentElement.style.removeProperty('--toast-reach');
+      document.documentElement.style.removeProperty('--toast-clearance');
+    },
+    [],
+  );
+}
+
 export function Toaster(props: ToasterProps) {
   const theme = usePageTheme();
   const said = useAnnouncements();
   const { inside, handlers } = useStackFocus();
+  // Bottom right from md up, above the footer; below md, at the top, under the header.
+  const narrow = useIsMobile();
+  useErrorClearance(!narrow, inside);
 
   return (
     <div {...handlers}>
@@ -113,14 +166,12 @@ export function Toaster(props: ToasterProps) {
       <Sonner
         ref={silence}
         theme={theme}
-        // Over the header's empty middle from 600 px up; below, under the header, above the
-        // board's first card, so no control is hidden while an error waits to be closed.
-        position="top-center"
-        offset={{ top: 8 }}
+        // Below md: over the header's empty middle from 600 px, under the header below that, so
+        // no control is hidden while an error waits to be closed.
+        position={narrow ? 'top-center' : 'bottom-right'}
+        offset={narrow ? { top: 8 } : { bottom: 'calc(var(--footer-height, 2rem) + 0.75rem)', right: 16 }}
         mobileOffset={{ top: 64 }}
         expand={inside}
-        closeButton
-        toastOptions={{ closeButtonAriaLabel: 'Close the notification' }}
         customAriaLabel="Notifications (Alt+T)"
         icons={{
           success: <CircleCheckIcon className="size-4 text-primary" />,

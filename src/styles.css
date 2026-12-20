@@ -167,6 +167,8 @@
   /* Pages scroll the window; a reserved gutter keeps the header still when one does not. */
   html {
     scrollbar-gutter: stable;
+    /* A focused control scrolled into view lands above an error toast waiting at the bottom. */
+    scroll-padding-bottom: var(--toast-reach, 0px);
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;
@@ -211,7 +213,8 @@
 
 /* Toasts (sonner): its injected stylesheet comes after this one and sits in no layer, so these
    rules carry one more attribute than its own. Colours are the theme's popover tokens, focus is
-   the app's ring, and the close button is 24 px (2.5.8). */
+   the app's ring. The close button is the app's own (src/lib/notify.ts): a 24 px (2.5.8) icon
+   button inside the toast, last in its row and in its tab order, after any Undo. */
 [data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] {
   font-family: var(--font-sans);
   font-size: 0.875rem;
@@ -221,19 +224,42 @@
   border-color: var(--destructive);
 }
 [data-sonner-toaster][data-sonner-theme] [data-sonner-toast]:focus-visible,
-[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close-button]:focus-visible {
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close]:focus-visible,
+[data-sonner-toaster][data-sonner-theme]
+  [data-sonner-toast][data-styled='true']
+  [data-button][data-button]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
+  box-shadow: none;
 }
-[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close-button] {
+/* Undo comes as sonner's cancel button, so it sits before the close button; it looks like an action.
+   One attribute more than sonner's own dark rule for cancel, which it injects after this sheet. */
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-cancel][data-button] {
+  margin-left: auto;
+  background: var(--normal-text);
+  color: var(--normal-bg);
+}
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close] {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  margin-left: auto;
   width: 1.5rem;
   height: 1.5rem;
-  background: var(--popover);
-  border-color: var(--input);
-  color: var(--popover-foreground);
+  border-radius: calc(var(--radius) - 2px);
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
 }
-[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close-button]:hover {
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-cancel] + [data-close] {
+  margin-left: 0;
+}
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close]:hover {
   background: var(--accent);
-  border-color: var(--input);
   color: var(--accent-foreground);
+}
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled='true'] [data-close] svg {
+  width: 1rem;
+  height: 1rem;
 }

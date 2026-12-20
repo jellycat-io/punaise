@@ -101,10 +101,9 @@ for (const [theme, selector] of [
     // Tooltips are the page's colours swapped: background text on a foreground fill.
     ['tooltip text', c('background'), c('foreground'), 4.5],
     // The site footer sits on the page: links and fine print in muted text, a hovered or current
-    // link in full text, the mark in primary, the publisher's blank as text on --muted.
+    // link in full text, the publisher's blank as text on --muted.
     ['footer link on background', c('muted-foreground'), c('background'), 4.5],
     ['footer hovered or current link on background', c('foreground'), c('background'), 4.5],
-    ['footer mark on background', c('primary'), c('background'), 3],
     ['footer blank to fill', c('foreground'), c('muted'), 4.5],
     // Toasts sit on --popover over any page: the text, the success and error icons, the error
     // toast's border against the page and a column, the close button's ring and hover, and focus.
@@ -113,8 +112,9 @@ for (const [theme, selector] of [
     ['error toast icon', c('destructive'), c('popover'), 3],
     ['error toast border on background', c('destructive'), c('background'), 3],
     ['error toast border on a column', c('destructive'), c('column'), 3],
-    ['toast close button ring', c('input'), c('popover'), 3],
-    ['toast close button text', c('popover-foreground'), c('popover'), 4.5],
+    ['toast close button icon', c('muted-foreground'), c('popover'), 3],
+    // Undo is the toast's text colour as a fill, with the toast's fill as its text.
+    ['toast Undo text on its fill', c('popover'), c('popover-foreground'), 4.5],
     ['hovered toast close button text', c('accent-foreground'), c('accent'), 4.5],
     ['toast focus ring on a toast', c('ring'), c('popover'), 3],
     ['toast focus ring on a column', c('ring'), c('column'), 3],
