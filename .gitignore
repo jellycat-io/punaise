@@ -3,9 +3,10 @@ node_modules/
 dist/
 .DS_Store
 
-# the harness's local state
+# the harness's local state, and Claude Code's per-machine settings (MCP server approvals)
 .harness/
 .cache/
+.claude/settings.local.json
 
 # local secrets: the GitHub OAuth App secret, Vercel env
 .env
