@@ -74,14 +74,16 @@ export async function cleanUp(): Promise<void> {
 
 /**
  * A fresh confirmed user and its web session's client, signed in by magic link (the app's
- * password sign-in is refused by the auth hook).
+ * password sign-in is refused by the auth hook). `metadata` is the sign-in metadata the user is
+ * created with: a provider's name by default, `{}` for someone who only ever used the magic link.
  */
 export async function testUser(
   name: string,
+  metadata: Record<string, unknown> = { user_name: name },
 ): Promise<{ id: string; email: string; token: string; db: SupabaseClient }> {
   const admin = adminClient();
   const email = `${name}-${crypto.randomUUID().slice(0, 8)}@test.local`;
-  const created = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: { user_name: name } });
+  const created = await admin.auth.admin.createUser({ email, email_confirm: true, user_metadata: metadata });
   if (created.error) throw created.error;
   createdIds.users.add(created.data.user.id);
   const link = await admin.auth.admin.generateLink({ type: 'magiclink', email });
