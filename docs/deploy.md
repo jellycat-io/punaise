@@ -76,8 +76,10 @@ secret and service-role keys are never set anywhere at runtime.
 9. **Legal details**: `VITE_PUBLISHER_NAME`, `_STATUS`, `_ADDRESS`, `_EMAIL`, `_PHONE` and
    `VITE_PUBLICATION_DIRECTOR`, set in Vercel's **production** environment only, never in the
    repository. A production build fails naming any that is missing (`build/publisher.ts`).
-10. **Supabase DPA signed** by the owner in the dashboard (Organization > Legal Documents): a launch
-    blocker, since the privacy notice says transfers rely on each provider's DPA.
+10. **Supabase DPA**: pending: Supabase to confirm DPA coverage on the free plan, or upgrade;
+    sign-ups stay closed until then (`docs/decisions.md`, "Launch closed"). Before launch the
+    owner signs in once (his production account), then `disable_signup` is set to true, and
+    `/auth/v1/settings` must answer `"disable_signup": true`.
 11. **Production**, on the owner's go: `vercel deploy --prod`, read the build log for the publisher
     check, then attach the domain (`vercel domains add punaise-app.vercel.app` on the project, or
     the dashboard's Domains page), and run the smoke test on `https://punaise-app.vercel.app`. The

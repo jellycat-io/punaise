@@ -646,3 +646,26 @@ number is JAMS, the arbitration body), /contact and /contact/sales (/legal/impri
 /legal/eu-dsa are 404), and at supabase.com/legal/dpa, /privacy, /terms, /legal, /company,
 /contact/sales, /contact-us and /security. The long pages were read partly through a summary. Supersedes "The publisher's identity
 is the owner's to fill".
+
+## 2026-12-20 · Launch closed: new accounts refused until the DPA question is settled
+
+Production opens with sign-ups disabled on the hosted project (`disable_signup`), once the owner's
+own account exists, so Punaise processes no one else's personal data (the owner's call, "Launch
+closed, ask Supabase"). Why: Supabase's terms (supabase.com/terms, section 7, read 2026-12-20)
+incorporate its Data Processing Addendum except that it "does not apply to Customer's use of any
+free tier", until the customer upgrades to a paid plan, and they leave the customer responsible for
+keeping personal information out of a free tier where the law requires a DPA. The clause names "the
+Turso Services", which reads as a drafting slip, so whether it covers this project is unclear; the
+owner asks privacy@supabase.com himself.
+
+- **Reopening:** Supabase confirms in writing that its DPA covers the free plan, or the project
+  moves to a paid plan with the DPA in force. Then sign-ups reopen (`disable_signup` false), and
+  `docs/privacy.md` names the email provider once an EU SMTP sender replaces the built-in mailer.
+- **The sign-in page says so.** It reads `disable_signup` from Supabase Auth's public
+  `/auth/v1/settings` rather than keeping a copy, so reopening is one setting: while sign-ups are
+  closed it shows "New accounts are closed for now. Existing accounts sign in as usual." A refused
+  new account, by GitHub (`signup_disabled`, sent back in the address) or by email link
+  (`otp_disabled`), shows the same sentence instead of Supabase's message
+  (`src/features/auth/sign-ups.ts`).
+- Existing accounts keep signing in, and their MCP clients (Claude Code and Codex) keep
+  authorizing: consent and grants need no new account.
