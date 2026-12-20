@@ -20,6 +20,9 @@ const BYPASS = process.env.VERCEL_PROTECTION_BYPASS;
 const PORT = 8976;
 const REDIRECT = `http://127.0.0.1:${PORT}/callback`;
 const NAME = process.env.MCP_CLIENT_NAME ?? 'Punaise debug client';
+// One state per run: the callback listener takes only the code that answers this run's
+// authorization URL, so an older URL approved in the browser cannot reach the token exchange.
+const STATE = crypto.randomUUID();
 
 type Store = { client?: OAuthClientInformationMixed; tokens?: OAuthTokens; verifier?: string };
 const load = (): Store => (existsSync(STORE) ? (JSON.parse(readFileSync(STORE, 'utf8')) as Store) : {});
@@ -43,6 +46,7 @@ const provider: OAuthClientProvider = {
   saveTokens: (tokens) => save({ tokens }),
   saveCodeVerifier: (verifier) => save({ verifier }),
   codeVerifier: () => load().verifier ?? '',
+  state: () => STATE,
   redirectToAuthorization: (url) => console.error(`\n[auth] open this in a browser to authorize:\n${url.href}\n`),
 };
 
@@ -65,12 +69,26 @@ const traced: typeof fetch = Object.assign(
 );
 
 function waitForCode(): Promise<string> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     const server = Bun.serve({
       hostname: '127.0.0.1',
       port: PORT,
       fetch(req) {
-        const code = new URL(req.url).searchParams.get('code');
+        const url = new URL(req.url);
+        const code = url.searchParams.get('code');
+        if (url.pathname !== '/callback') return new Response('not found', { status: 404 });
+        if (url.searchParams.get('state') !== STATE) {
+          console.error("[auth] ignored a callback without this run's state; open the latest URL");
+          return new Response('This callback does not answer the latest authorization URL.', { status: 400 });
+        }
+        const denied = url.searchParams.get('error');
+        if (denied) {
+          setTimeout(() => {
+            void server.stop();
+            reject(new Error(`authorization refused: ${denied}`));
+          }, 10);
+          return new Response('Authorization refused.');
+        }
         if (!code) return new Response('no code', { status: 400 });
         setTimeout(() => {
           void server.stop();
