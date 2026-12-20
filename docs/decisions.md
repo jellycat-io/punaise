@@ -761,9 +761,9 @@ now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 
   good means its comments' text and its log go, not linger in rows that point at nothing. The
   workspace keeps one `card.deleted` row naming the title and the old id, stamped with who did it
   and through which client. Deleting a whole workspace writes no such row.
-- **Who** (the session's proposal, the owner's call): any member archives and restores; deleting is
-  for the web app only (`private.is_web()`), by the card's author or a workspace owner, so a member
-  cannot erase someone else's work. An MCP client archives with `archive_card` under the `move`
+- **Who** (the owner's ruling, on the session's proposal): any member archives and restores;
+  deleting is for the web app only (`private.is_web()`), by the card's author or a workspace
+  owner, so a member cannot erase someone else's work. An MCP client archives with `archive_card` under the `move`
   grant, since it takes a card off the board as a move does; it never restores or deletes. The
   guard trigger refuses a client's restore and the delete policy refuses any client.
 - **Undo:** archiving says "Card archived." with an Undo action that restores the card; the toast
