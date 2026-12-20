@@ -240,12 +240,40 @@ export async function removeLink(db: Db, linkId: string): Promise<CardLink> {
   );
 }
 
-/** Moves a card to the end of a column: positions are epoch seconds, so now sorts last. */
-export async function moveCard(db: Db, cardId: string, columnId: string): Promise<Card> {
+/**
+ * The position for a card dropped between `before` and `after` (the neighbours' positions, absent
+ * at either end). Positions are epoch seconds, so a card dropped last gets now, as a new card does;
+ * between two cards it takes the midpoint, and above the first one, one less than it.
+ */
+export function positionBetween(before: number | undefined, after: number | undefined, now: number): number {
+  if (after === undefined) return before === undefined ? now : Math.max(now, before + 1);
+  if (before === undefined) return after - 1;
+  return (before + after) / 2;
+}
+
+/**
+ * The position for `card` dropped at `index` among the column's other cards (`inColumn` is the
+ * column in order, with the card when it is already there), or null when that is where it is.
+ * Midpoints halve the gap each time: about a dozen drops into the same slot exhaust a double's
+ * precision near epoch seconds, and the card then ties with a neighbour.
+ */
+export function dropPosition(
+  inColumn: Pick<Card, 'id' | 'position'>[],
+  cardId: string,
+  index: number,
+  now: number,
+): number | null {
+  if (inColumn.findIndex((c) => c.id === cardId) === index) return null;
+  const others = inColumn.filter((c) => c.id !== cardId);
+  return positionBetween(others[index - 1]?.position, others[index]?.position, now);
+}
+
+/** Moves a card to a column, at `position` or else last: positions are epoch seconds, so now sorts last. */
+export async function moveCard(db: Db, cardId: string, columnId: string, position?: number): Promise<Card> {
   return must(
     await db
       .from('cards')
-      .update({ column_id: columnId, position: Date.now() / 1000 })
+      .update({ column_id: columnId, position: position ?? Date.now() / 1000 })
       .eq('id', cardId)
       .select()
       .maybeSingle(),
