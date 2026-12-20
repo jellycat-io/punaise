@@ -1,5 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
+/* shadcn's variants for Base UI's data attributes (data-open, data-checked and the rest). */
+@import 'shadcn/tailwind.css';
 @custom-variant dark (&:where(.dark, .dark *));
 
 @font-face {
@@ -43,7 +45,7 @@
   --muted-foreground: #5c536d;
   --accent: #ece6f8;
   --accent-foreground: #211833;
-  --destructive: #b42318;
+  --destructive: #a31c14;
   --destructive-foreground: #fffdfa;
   --border: #e2dace;
   --input: #847b91;
@@ -156,20 +158,6 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
-}
-
-/* Radix injects these rules as <style> elements, which the page policy (style-src 'self') blocks,
-   so they live here: the scroll lock behind a sheet and the select list's hidden scrollbar. The
-   body never scrolls itself, so the lock needs no scrollbar-gap padding. */
-body[data-scroll-locked] {
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-[data-radix-select-viewport] {
-  scrollbar-width: none;
-}
-[data-radix-select-viewport]::-webkit-scrollbar {
-  display: none;
 }
 
 /* The header's wordmark: a background, so only the current theme's file downloads, and it swaps

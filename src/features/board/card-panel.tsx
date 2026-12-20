@@ -12,7 +12,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import {
   addComment,
@@ -174,23 +174,24 @@ export function CardPanel(props: {
         {children}
       </aside>
     ) : (
-      <Sheet open onOpenChange={(open) => open || props.onClose()}>
+      <Sheet
+        open
+        onOpenChange={(open, details) => {
+          if (open) return;
+          const key = details.reason === 'escape-key' ? (details.event as KeyboardEvent) : null;
+          if (key && (key.isComposing || holdsDraft(key.target))) return details.cancel();
+          blurActive();
+          props.onClose();
+        }}
+      >
         <SheetContent
           side="right"
           showCloseButton={false}
-          aria-describedby={undefined}
-          className="w-full gap-0 bg-card sm:max-w-none"
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            heading.current?.focus();
-          }}
-          // The board returns focus to the card's tile itself, after the route changes.
-          onCloseAutoFocus={(event) => event.preventDefault()}
           aria-labelledby={ids.title}
-          onEscapeKeyDown={(event) =>
-            event.isComposing || holdsDraft(event.target) ? event.preventDefault() : blurActive()
-          }
-          onInteractOutside={blurActive}
+          className="gap-0 bg-card text-base text-card-foreground data-[side=right]:w-full data-[side=right]:sm:max-w-none"
+          initialFocus={heading}
+          // The board returns focus to the card's tile itself, after the route changes.
+          finalFocus={false}
         >
           {children}
         </SheetContent>
@@ -200,7 +201,7 @@ export function CardPanel(props: {
   return frame(
     <>
       <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
-        {wide ? title : <SheetTitle asChild>{title}</SheetTitle>}
+        {title}
         <Button variant="ghost" size="icon" aria-label="Close the card" onClick={props.onClose}>
           <X />
         </Button>
@@ -228,7 +229,11 @@ export function CardPanel(props: {
             <label htmlFor={ids.column} className={SECTION_HEADING}>
               Column
             </label>
-            <Select value={card.column_id} onValueChange={props.onMove}>
+            <Select
+              value={card.column_id}
+              items={props.columns.map((c) => ({ value: c.id, label: c.name }))}
+              onValueChange={(columnId) => columnId && props.onMove(columnId)}
+            >
               <SelectTrigger id={ids.column} className="w-full">
                 <SelectValue />
               </SelectTrigger>

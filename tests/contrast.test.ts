@@ -84,6 +84,23 @@ for (const [theme, selector] of [
     ['sidebar primary text', c('sidebar-primary-foreground'), c('sidebar-primary'), 4.5],
     ['sidebar highlighted text', c('sidebar-accent-foreground'), c('sidebar-accent'), 4.5],
     ['sidebar focus ring', c('sidebar-ring'), c('sidebar'), 3],
+    // A hovered primary button is --primary at 90% over the page, a card or a column.
+    ...(['background', 'card', 'column'] as const).map((s): [string, Rgb, Rgb, number] => [
+      `hovered primary button text on ${s}`,
+      c('primary-foreground'),
+      over(c('primary'), 0.9, c(s)),
+      4.5,
+    ]),
+    // The destructive button is its own colour on a tint of itself: 10% (20% hovered) in light,
+    // 20% (30% hovered) in dark, over a card, the page or a column.
+    ...(['card', 'background', 'column'] as const).flatMap((s) =>
+      (theme === 'light' ? [0.1, 0.2] : [0.2, 0.3]).map((alpha): [string, Rgb, Rgb, number] => [
+        `destructive button text at ${alpha * 100}% on ${s}`,
+        c('destructive'),
+        over(c('destructive'), alpha, c(s)),
+        4.5,
+      ]),
+    ),
     // Dark fields are filled with --input at 30%, 50% on hover (the ui parts' dark:bg-input/30).
     ...(theme === 'dark'
       ? ([
