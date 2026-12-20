@@ -86,6 +86,19 @@ secret and service-role keys are never set anywhere at runtime.
     domain is attached only now because a project domain points at the current production
     deployment at once, and until launch that is the first build, with blank legal notices.
 
+## Before opening sign-ups
+
+Not launch blockers while the owner is the only user; each must be settled before `disable_signup`
+goes back to false.
+
+- Supabase confirms its DPA covers the free plan, or the project moves to a paid plan with the DPA
+  in force (`docs/decisions.md`, "Launch closed").
+- The privacy notice's transfers line is revisited to match that answer.
+- An EU SMTP provider replaces Supabase's built-in mailer, and joins the processors in
+  `docs/privacy.md`.
+- A proper domain, if the owner wants one: the site URL, redirects, `APP_URL`, the GitHub OAuth
+  App's homepage and HSTS `preload` follow it.
+
 ## Smoke test
 
 Run it on every new deployment URL (`$URL`).

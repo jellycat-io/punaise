@@ -55,9 +55,8 @@ The header shows a GitHub user's avatar straight from `avatars.githubusercontent
 page load sends the visitor's IP address and browser details to GitHub (with no referrer:
 `referrerpolicy="no-referrer"`); people who sign in by email get initials and send nothing.
 
-Vercel and GitHub are US companies and Supabase a Singapore one: transfers rely on the standard
-contractual clauses in each provider's DPA (the owner's call). Vercel's DPA is part of its terms;
-Supabase's terms leave the free tier outside its DPA (`docs/decisions.md`, "Launch closed"), so
+Vercel and GitHub are US companies and Supabase a Singapore one: transfers to Vercel rely on the
+standard contractual clauses in its DPA, which is part of its terms. Supabase's terms leave the free tier outside its DPA (`docs/decisions.md`, "Launch closed"), so
 sign-ups stay closed, and only the owner's own account is processed, until Supabase confirms
 coverage or the project moves to a paid plan. EU regions keep the data
 at rest in the EU but do not remove the transfer question for support access.

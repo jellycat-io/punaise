@@ -54,8 +54,9 @@ export function PrivacyNotice() {
         </ul>
         <p>
           The database is in Paris (Supabase, on AWS eu-west-3) and the MCP server runs in Paris (Vercel, cdg1). Vercel
-          and GitHub are based in the United States and Supabase in Singapore. Transfers are protected by the standard
-          contractual clauses in each provider&apos;s data processing agreement.
+          and GitHub are based in the United States and Supabase in Singapore. Transfers to Vercel are protected by the
+          standard contractual clauses in its data processing agreement. Whether Supabase&apos;s agreement covers this
+          project&apos;s free plan is being confirmed with Supabase, and new accounts are closed meanwhile.
         </p>
       </section>
       <section>

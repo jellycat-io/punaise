@@ -669,3 +669,9 @@ owner asks privacy@supabase.com himself.
   (`src/features/auth/sign-ups.ts`).
 - Existing accounts keep signing in, and their MCP clients (Claude Code and Codex) keep
   authorizing: consent and grants need no new account.
+- **The privacy notice's transfers line** (the dispatch's call on the owner's behalf, who is the only
+  user for now): transfers to Vercel rely on the standard contractual clauses in its DPA; for
+  Supabase, the data is in Paris and whether its DPA covers this free project is being confirmed
+  with Supabase, with new accounts closed meanwhile. It replaces "the standard contractual clauses
+  in each provider's DPA", which may not hold for Supabase's free tier. To revisit before sign-ups
+  open.
