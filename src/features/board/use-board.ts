@@ -9,7 +9,10 @@ import {
   type Column,
   type Workspace,
 } from '@/db/board.ts';
+import { dismissNotice, notifyError } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+
+const REFRESH_FAILED = 'board-refresh';
 
 export type BoardData = { workspace: Workspace; columns: Column[]; cards: BoardCard[]; open: CardDetail | null };
 
@@ -56,11 +59,24 @@ export function useBoard(workspaceId: string, cardId: string | null) {
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'activity', filter: `workspace_id=eq.${workspaceId}` },
-        () => void fetchBoard(workspaceId, cardId).then((next) => live && setData(next)),
+        () =>
+          void fetchBoard(workspaceId, cardId).then(
+            (next) => {
+              if (!live) return;
+              setData(next);
+              dismissNotice(REFRESH_FAILED);
+            },
+            // The board on screen stays; one toast says it may be out of date, however often it
+            // fails, until a refresh works or the board goes.
+            () =>
+              live &&
+              notifyError('The board could not refresh. Reload the page to see the latest.', { id: REFRESH_FAILED }),
+          ),
       )
       .subscribe();
     return () => {
       live = false;
+      dismissNotice(REFRESH_FAILED);
       void supabase.removeChannel(channel);
     };
   }, [workspaceId, cardId]);

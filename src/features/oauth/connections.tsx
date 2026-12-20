@@ -4,13 +4,13 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useTitle } from '@/app/title.ts';
 import { listGrants, revokeClient, type Grant } from '@/db/grants.ts';
+import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 
 /** The MCP clients this user authorized, per workspace, and the way to cut them off. */
 export function Connections() {
   const [grants, setGrants] = useState<Grant[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
   useTitle('Connections');
 
   const load = useCallback(() => listGrants(supabase).then(setGrants, (e: Error) => setError(e.message)), []);
@@ -23,7 +23,7 @@ export function Connections() {
     try {
       await revokeClient(supabase, clientId);
       setError(null);
-      setNotice(`${name} is revoked.`);
+      notifySuccess(`${name} is revoked.`);
     } catch (e) {
       setError((e as Error).message);
     }
@@ -40,9 +40,6 @@ export function Connections() {
           MCP clients you authorized. Each one sees only the workspaces and actions listed here.
         </p>
       </div>
-      <p role="status" className="sr-only">
-        {notice}
-      </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

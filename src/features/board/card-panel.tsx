@@ -19,6 +19,7 @@ import {
 } from '@/db/board.ts';
 import { handoffSummary, isHandoff } from '@/domain/handoff.ts';
 import { linkLabel } from '@/domain/github-link.ts';
+import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { CardLinks } from './card-links.tsx';
 
@@ -63,8 +64,7 @@ function blurActive() {
 export function CardPanel(props: {
   card: CardDetail | null;
   columns: Column[];
-  /** The board's move announcement and move failure, repeated in the sheet, which hides the board. */
-  announcement: string;
+  /** The board's move failure, repeated in the sheet, which hides the board. */
   failure: string | null;
   onMove: (columnId: string) => void;
   onChanged: () => Promise<void>;
@@ -75,6 +75,7 @@ export function CardPanel(props: {
   const [comment, setComment] = useState('');
   const [description, setDescription] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const commentBox = useRef<HTMLTextAreaElement>(null);
   const ids = { title: useId(), column: useId(), description: useId(), comment: useId(), error: useId() };
 
   // Focus goes to the title once the card has loaded, so a screen reader reads the card's name.
@@ -90,6 +91,9 @@ export function CardPanel(props: {
       await addComment(supabase, card.id, comment.trim());
       setComment('');
       setError(null);
+      notifySuccess('Comment posted.');
+      // The emptied box disables the button that had focus: focus stays in the form instead.
+      commentBox.current?.focus();
       await props.onChanged();
     } catch (e) {
       setError((e as Error).message);
@@ -102,6 +106,7 @@ export function CardPanel(props: {
       await editCard(supabase, card.id, { description });
       setDescription(null);
       setError(null);
+      notifySuccess('Description saved.');
       await props.onChanged();
     } catch (e) {
       setError((e as Error).message);
@@ -189,17 +194,10 @@ export function CardPanel(props: {
           <X />
         </Button>
       </div>
-      {!wide && (
-        <>
-          <p role="status" className="sr-only">
-            {props.announcement}
-          </p>
-          {props.failure && (
-            <p role="alert" className="px-5 pt-3 text-sm text-destructive">
-              {props.failure}
-            </p>
-          )}
-        </>
+      {!wide && props.failure && (
+        <p role="alert" className="px-5 pt-3 text-sm text-destructive">
+          {props.failure}
+        </p>
       )}
       {error && (
         <p id={ids.error} role="alert" className="px-5 pt-3 text-sm text-destructive">
@@ -259,6 +257,7 @@ export function CardPanel(props: {
             </ul>
             <form className="space-y-2" onSubmit={(e) => void submitComment(e)}>
               <Textarea
+                ref={commentBox}
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
                 data-draft="comment"

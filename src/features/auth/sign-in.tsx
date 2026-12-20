@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTitle } from '@/app/title.ts';
+import { notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase, supabaseKey, supabaseUrl } from '@/lib/supabase.ts';
 import { SIGN_UPS_CLOSED, signInErrorFromUrl, signInErrorText, signUpsClosed, withoutSignInError } from './sign-ups.ts';
 
@@ -47,6 +48,8 @@ export function SignIn({ reason }: { reason?: string }) {
     setState('sending');
     const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href } });
     setState(error ? { error: signInErrorText(error.code, error.message) } : 'sent');
+    // Seen in the toast, heard once through the form's own status line.
+    if (!error) notifySuccess(`Sign-in link sent to ${email}.`, { silent: true });
   }
 
   // The closed notice shows once: not beside an error that already says it.
@@ -68,7 +71,11 @@ export function SignIn({ reason }: { reason?: string }) {
         className="w-full"
         size="lg"
         onClick={() =>
-          void supabase.auth.signInWithOAuth({ provider: 'github', options: { redirectTo: location.href } })
+          void supabase.auth
+            .signInWithOAuth({ provider: 'github', options: { redirectTo: location.href } })
+            .then(({ error }) => {
+              if (error) notifyError(signInErrorText(error.code, error.message));
+            })
         }
       >
         <GitHubMark /> Continue with GitHub

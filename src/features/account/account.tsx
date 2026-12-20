@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { navigate } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
 import { deleteMyAccount, exportMyData } from '@/db/account.ts';
+import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 
 /** Saves `data` as a JSON file through the browser's own download. */
@@ -25,7 +26,6 @@ function download(data: unknown, name: string) {
 export function Account({ session }: { session: Session }) {
   const email = session.user.email ?? '';
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const ids = { confirm: useId(), hint: useId(), error: useId() };
@@ -36,7 +36,7 @@ export function Account({ session }: { session: Session }) {
     try {
       download(await exportMyData(supabase), `punaise-data-${new Date().toISOString().slice(0, 10)}.json`);
       setError(null);
-      setNotice('Your data is downloaded.');
+      notifySuccess('Your data is downloaded.');
     } catch (e) {
       setError((e as Error).message);
     }
@@ -52,6 +52,7 @@ export function Account({ session }: { session: Session }) {
       // the browser's copy of the session all the same.
       await supabase.auth.signOut({ scope: 'local' });
       navigate('/');
+      notifySuccess('Your account is deleted.');
     } catch (e) {
       setBusy(false);
       setError((e as Error).message);
@@ -64,9 +65,6 @@ export function Account({ session }: { session: Session }) {
         <h1 className="text-lg font-semibold">Account</h1>
         <p className="text-sm text-muted-foreground">Signed in as {email}.</p>
       </div>
-      <p role="status" className="sr-only">
-        {notice}
-      </p>
       {error && (
         <p id={ids.error} role="alert" className="text-sm text-destructive">
           {error}

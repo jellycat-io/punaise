@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { createCard, moveCard, type BoardCard, type Column } from '@/db/board.ts';
 import { navigate } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
+import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { TileLinks } from './card-links.tsx';
 import { CardPanel } from './card-panel.tsx';
@@ -20,8 +21,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const { data, error, reload, setData } = useBoard(workspaceId, cardId);
   // A failed move, with the card it was for: the card's sheet shows only its own.
   const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
-  // Read by screen readers: a move by drag or by the card's column field is said aloud.
-  const [announcement, setAnnouncement] = useState('');
   // Until the open card's own data arrives, `data.open` may still be the card shown before.
   const open = cardId && data?.open?.id === cardId ? data.open : null;
   useTitle(open?.title, data?.workspace.name);
@@ -37,18 +36,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     });
     try {
       await moveCard(supabase, card.id, column.id);
-      setAnnouncement(`Moved “${card.title}” to ${column.name}.`);
+      notifySuccess(`Moved “${card.title}” to ${column.name}.`);
     } catch (e) {
       setFailure({ cardId: card.id, message: (e as Error).message });
       void reload();
     }
   }
 
-  const live = (
-    <p role="status" className="sr-only">
-      {announcement}
-    </p>
-  );
   if (error)
     return (
       <p role="alert" className="p-8 text-sm text-destructive">
@@ -67,7 +61,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
 
   return (
     <div className="flex min-h-0 flex-1">
-      {live}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex items-center gap-3 px-6 pt-5 pb-3">
           <h1 className="text-lg font-semibold">{data.workspace.name}</h1>
@@ -92,6 +85,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
               }}
               onCreate={async (title) => {
                 const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
+                notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
                 await reload();
                 navigate(`/w/${workspaceId}/c/${card.id}`);
               }}
@@ -104,7 +98,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           key={cardId}
           card={open}
           columns={data.columns}
-          announcement={announcement}
           failure={failure?.cardId === cardId ? failure.message : null}
           onMove={(columnId) => {
             const card = cardById(cardId);

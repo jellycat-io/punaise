@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { addLink, removeLink, type BoardCard, type CardLink } from '@/db/board.ts';
 import { linkLabel, parseGithubLink } from '@/domain/github-link.ts';
+import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 
 const described = (link: CardLink) => `${linkLabel(link)} · PR`;
@@ -13,7 +14,6 @@ const described = (link: CardLink) => `${linkLabel(link)} · PR`;
 export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged: () => Promise<void> }) {
   const [url, setUrl] = useState('');
   const [error, setError] = useState<{ message: string; field: boolean } | null>(null);
-  const [status, setStatus] = useState('');
   const field = useRef<HTMLInputElement>(null);
   const ids = { heading: useId(), field: useId(), error: useId() };
 
@@ -26,7 +26,7 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
       await addLink(supabase, props.cardId, parsed.link);
       setUrl('');
       setError(null);
-      setStatus(`Added ${linkLabel(parsed.link)} · PR.`);
+      notifySuccess(`Added ${linkLabel(parsed.link)} · PR.`);
       await props.onChanged();
     } catch (e) {
       setError({ message: (e as Error).message, field: true });
@@ -37,7 +37,7 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
     try {
       await removeLink(supabase, link.id);
       setError(null);
-      setStatus(`Removed ${described(link)}.`);
+      notifySuccess(`Removed ${described(link)}.`);
       // The button goes with its link, so focus moves to the field rather than to the page.
       field.current?.focus();
       await props.onChanged();
@@ -51,9 +51,6 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
       <h3 id={ids.heading} className="text-xs font-semibold text-muted-foreground uppercase">
         Links
       </h3>
-      <p role="status" className="sr-only">
-        {status}
-      </p>
       {props.links.length > 0 && (
         <ul className="space-y-1.5">
           {props.links.map((link) => {

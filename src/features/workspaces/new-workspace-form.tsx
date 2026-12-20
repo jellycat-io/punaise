@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { navigate } from '@/app/navigation.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
 import { createWorkspace } from '@/db/board.ts';
+import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 
 export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean; onCreated?: () => void }) {
@@ -24,6 +25,7 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
       const workspace = await createWorkspace(supabase, name.trim());
       setName('');
       setError(null);
+      notifySuccess(`Created ${workspace.name}.`);
       await reload();
       onCreated?.();
       navigate(`/w/${workspace.id}`);

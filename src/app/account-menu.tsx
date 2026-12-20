@@ -19,6 +19,7 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/c
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Profile } from '@/db/board.ts';
 import { githubAvatar, initials } from '@/domain/avatar.ts';
+import { notifyError } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { AppLink } from './link.tsx';
 
@@ -81,7 +82,13 @@ export function AccountMenu({ session, profile }: { session: Session; profile: P
               </DropdownMenuLinkItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => void supabase.auth.signOut()}>
+            <DropdownMenuItem
+              onClick={() =>
+                void supabase.auth.signOut().then(({ error }) => {
+                  if (error) notifyError('You are still signed in: signing out failed. Try again.');
+                })
+              }
+            >
               <LogOut aria-hidden="true" /> Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
