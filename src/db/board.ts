@@ -37,6 +37,10 @@ const REFUSED: Record<string, string> = {
   workspaces_name_check: 'a workspace name is 1 to 80 characters',
   workspaces_repository_valid: 'not a GitHub repository',
   columns_name_not_blank: 'a column needs a name',
+  columns_name_check: 'a column name is 1 to 40 characters',
+  columns_one_done: 'a workspace has one done column',
+  cards_column_id_fkey: 'that column no longer exists',
+  cards_column_or_archived: 'choose a column to restore this card to',
   card_links_owner_valid: 'not a GitHub account name',
   card_links_repo_valid: 'not a GitHub repository name',
   card_links_kind_supported: 'only pull request links for now',
@@ -133,7 +137,71 @@ export async function deleteWorkspace(db: Db, workspaceId: string): Promise<Work
 }
 
 export async function listColumns(db: Db, workspaceId: string): Promise<Column[]> {
-  return must(await db.from('columns').select('*').eq('workspace_id', workspaceId).order('position'), 'list columns');
+  return must(
+    await db.from('columns').select('*').eq('workspace_id', workspaceId).order('position').order('id'),
+    'list columns',
+  );
+}
+
+/** The longest column name the database accepts (`columns_name_check`). */
+export const COLUMN_NAME_MAX = 40;
+
+/** A new column, after `afterId` or else last. A client needs `manage_board`. */
+export async function createColumn(
+  db: Db,
+  workspaceId: string,
+  name: string,
+  afterId?: string | null,
+): Promise<Column> {
+  return must(
+    await db.rpc('create_column', { ws: workspaceId, name, ...(afterId ? { after: afterId } : {}) }).maybeSingle(),
+    'create column',
+  );
+}
+
+export async function renameColumn(db: Db, columnId: string, name: string): Promise<Column> {
+  return must(await db.from('columns').update({ name }).eq('id', columnId).select().maybeSingle(), 'rename column');
+}
+
+/**
+ * Moves a column between two others, named by id, either null at an end. As for cards, the
+ * database takes the midpoint of their current positions and renumbers when no room is left.
+ */
+export async function moveColumnBetween(
+  db: Db,
+  columnId: string,
+  slot: { above: string | null; below: string | null },
+): Promise<Column> {
+  return must(
+    await db
+      .rpc('move_column_between', {
+        moved: columnId,
+        ...(slot.above ? { above: slot.above } : {}),
+        ...(slot.below ? { below: slot.below } : {}),
+      })
+      .maybeSingle(),
+    'move column',
+  );
+}
+
+/**
+ * Marks a column as the workspace's done column, or none with null; the one marked before is
+ * cleared. Returns the done column, or null when there is none.
+ */
+export async function setDoneColumn(db: Db, workspaceId: string, columnId: string | null): Promise<Column | null> {
+  const result = await db.rpc('set_done_column', { ws: workspaceId, ...(columnId ? { target: columnId } : {}) });
+  if (result.error) throw new BoardError(`mark the done column: ${words(result.error.message)}`);
+  const done = result.data[0] ?? null;
+  if (columnId && done?.id !== columnId) throw new NotFoundError('mark the done column: not found, or not granted');
+  return done;
+}
+
+/**
+ * Deletes an empty column: the database refuses one with live cards, and a workspace's last
+ * column. Its archived cards lose their column and are restored to one the person picks.
+ */
+export async function deleteColumn(db: Db, columnId: string): Promise<Column> {
+  return must(await db.from('columns').delete().eq('id', columnId).select().maybeSingle(), 'delete column');
 }
 
 export async function listCards(db: Db, workspaceId: string): Promise<BoardCard[]> {
@@ -351,10 +419,18 @@ export async function archiveCard(db: Db, cardId: string): Promise<Card> {
   );
 }
 
-/** Puts an archived card back on the board, in the column it left; the web's own. */
-export async function restoreCard(db: Db, cardId: string): Promise<Card> {
+/**
+ * Puts an archived card back on the board: in the column it left, or in `columnId`, which a card
+ * whose column was deleted needs. The web's own.
+ */
+export async function restoreCard(db: Db, cardId: string, columnId?: string): Promise<Card> {
   return must(
-    await db.from('cards').update({ archived_at: null }).eq('id', cardId).select().maybeSingle(),
+    await db
+      .from('cards')
+      .update({ archived_at: null, ...(columnId ? { column_id: columnId } : {}) })
+      .eq('id', cardId)
+      .select()
+      .maybeSingle(),
     'restore card',
   );
 }

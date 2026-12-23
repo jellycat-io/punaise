@@ -1,0 +1,82 @@
+// "Add a column" at the end of the board: a ghost button that opens an inline field, as "Add a
+// card" does in a column.
+import { Plus } from 'lucide-react';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { COLUMN_NAME_MAX } from '@/db/board.ts';
+
+export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: string) => Promise<void> }) {
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
+  const button = useRef<HTMLButtonElement>(null);
+
+  function cancel() {
+    setAdding(false);
+    setError(null);
+    requestAnimationFrame(() => button.current?.focus());
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!name.trim()) return setError('A column needs a name.');
+    try {
+      await onCreate(name.trim());
+      setName('');
+      setError(null);
+      setAdding(false);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <div className="w-70 shrink-0">
+      {adding ? (
+        <form className="space-y-2 rounded-xl bg-column p-2" onSubmit={(e) => void submit(e)}>
+          <Input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            aria-label="New column name"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            placeholder="Column name"
+            maxLength={COLUMN_NAME_MAX}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.preventDefault();
+              cancel();
+            }}
+          />
+          {error && (
+            <p id={errorId} role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button type="submit" size="sm">
+              Add column
+            </Button>
+            <Button type="button" size="sm" variant="ghost" onClick={cancel}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <Button
+          id={id}
+          ref={button}
+          variant="ghost"
+          size="sm"
+          className="w-full justify-start text-muted-foreground"
+          onClick={() => setAdding(true)}
+        >
+          <Plus aria-hidden="true" /> Add a column
+        </Button>
+      )}
+    </div>
+  );
+}

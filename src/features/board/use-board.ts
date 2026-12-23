@@ -57,6 +57,13 @@ async function fetchBoard(workspaceId: string, cardId: string | null): Promise<B
   };
 }
 
+/** Marks fetch `mine` as applied unless a newer one already was; true when it may be applied. */
+function take(applied: { current: number }, mine: number): boolean {
+  if (mine <= applied.current) return false;
+  applied.current = mine;
+  return true;
+}
+
 /**
  * The board and its open card, kept current: every change from any path writes an activity
  * row, and the board reloads when one arrives over Realtime (RLS applies to Realtime too).
@@ -73,51 +80,86 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   useEffect(() => {
     current.current = { workspaceId, cardId };
   }, [workspaceId, cardId]);
+  // Each fetch takes the next number, and its answer is applied unless a newer one already was: an
+  // older answer never overwrites a newer board, and an awaited reload always ends with a board at
+  // least as new as its own fetch, so a focus move after it finds what it looks for.
+  const latest = useRef(0);
+  const applied = useRef(0);
 
-  const reload = useCallback(
-    () =>
-      fetchBoard(current.current.workspaceId, current.current.cardId).then(
-        (next) => {
-          setData(next);
-          setError(null);
-        },
-        (e: Error) => (e instanceof WorkspaceGoneError ? setGone(true) : setError(e.message)),
-      ),
-    [],
-  );
-
-  useEffect(() => {
-    let live = true;
-    fetchBoard(workspaceId, cardId).then(
+  const reload = useCallback(() => {
+    const mine = ++latest.current;
+    const asked = current.current.workspaceId;
+    return fetchBoard(asked, current.current.cardId).then(
       (next) => {
-        if (!live) return;
+        // A board of the workspace just left never shows on the next one.
+        if (asked !== current.current.workspaceId || !take(applied, mine)) return;
         setData(next);
         setError(null);
       },
-      (e: Error) => live && (e instanceof WorkspaceGoneError ? setGone(true) : setError(e.message)),
+      (e: Error) => {
+        if (asked !== current.current.workspaceId || mine <= applied.current) return;
+        if (e instanceof WorkspaceGoneError) setGone(true);
+        else setError(e.message);
+      },
     );
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    const first = ++latest.current;
+    fetchBoard(workspaceId, cardId).then(
+      (next) => {
+        if (!live || !take(applied, first)) return;
+        setData(next);
+        setError(null);
+      },
+      (e: Error) =>
+        live && first > applied.current && (e instanceof WorkspaceGoneError ? setGone(true) : setError(e.message)),
+    );
+    // One write can log a hundred rows at once: at most one fetch runs and one waits, so a burst
+    // costs two fetches, and the waiting one sees everything the burst wrote.
+    let running = false;
+    let waiting = false;
+    const refresh = () => {
+      if (running) {
+        waiting = true;
+        return;
+      }
+      running = true;
+      const mine = ++latest.current;
+      void fetchBoard(workspaceId, cardId)
+        .then(
+          (next) => {
+            if (!live || !take(applied, mine)) return;
+            setData(next);
+            dismissNotice(REFRESH_FAILED);
+          },
+          // The board on screen stays; one toast says it may be out of date, however often it
+          // fails, until a refresh works or the board goes.
+          // A failure older than the board on screen says nothing about it.
+          (e: Error) =>
+            live &&
+            mine > applied.current &&
+            (e instanceof WorkspaceGoneError
+              ? setGone(true)
+              : notifyError('The board could not refresh. Reload the page to see the latest.', {
+                  id: REFRESH_FAILED,
+                })),
+        )
+        .finally(() => {
+          running = false;
+          if (waiting && live) {
+            waiting = false;
+            refresh();
+          }
+        });
+    };
     const channel = supabase
       .channel(`activity:${workspaceId}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'activity', filter: `workspace_id=eq.${workspaceId}` },
-        () =>
-          void fetchBoard(workspaceId, cardId).then(
-            (next) => {
-              if (!live) return;
-              setData(next);
-              dismissNotice(REFRESH_FAILED);
-            },
-            // The board on screen stays; one toast says it may be out of date, however often it
-            // fails, until a refresh works or the board goes.
-            (e: Error) =>
-              live &&
-              (e instanceof WorkspaceGoneError
-                ? setGone(true)
-                : notifyError('The board could not refresh. Reload the page to see the latest.', {
-                    id: REFRESH_FAILED,
-                  })),
-          ),
+        refresh,
       )
       .subscribe();
     return () => {

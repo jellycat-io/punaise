@@ -235,6 +235,43 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(across.error?.message).toContain('not in this card');
   });
 
+  test('board management works the columns over MCP; card management alone is refused', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const cardsOnly = await connect(
+      (await grantedClient(max, 'Codex', marrow.id, ['read', 'manage_cards', 'create'])).token,
+    );
+    const refused = await call(cardsOnly, 'create_column', { workspace_id: marrow.id, name: 'Nope' });
+    expect(refused.isError).toBe(true);
+
+    const mcp = await connect((await grantedClient(max, 'Claude Code', marrow.id, ['read', 'manage_board'])).token);
+    const ws = { workspace_id: marrow.id };
+    expect(json(await call(mcp, 'create_column', { ...ws, name: 'Blocked', after: 'backlog' }))).toMatchObject({
+      name: 'Blocked',
+      done: false,
+    });
+    expect(json(await call(mcp, 'update_column', { ...ws, column: 'Done', done: true }))).toMatchObject({
+      name: 'Done',
+      done: true,
+    });
+    await call(mcp, 'move_column', { ...ws, column: 'Done', after: null });
+    const [listed] = json(await call(mcp, 'list_workspaces')) as { columns: { name: string; done: boolean }[] }[];
+    expect(listed?.columns.map((c) => [c.name, c.done])).toEqual([
+      ['Done', true],
+      ['Backlog', false],
+      ['Blocked', false],
+      ['In progress', false],
+      ['Review', false],
+    ]);
+
+    const backlog = (await board.listColumns(max.db, marrow.id)).find((c) => c.name === 'Backlog')!;
+    await board.createCard(max.db, { workspaceId: marrow.id, title: 'Holds it', columnId: backlog.id });
+    const blocked = await call(mcp, 'delete_column', { ...ws, column: 'Backlog' });
+    expect(blocked.isError).toBe(true);
+    expect(blocked.content[0]?.text).toContain("can't be deleted");
+    expect((await call(mcp, 'delete_column', { ...ws, column: 'Blocked' })).isError).toBeFalsy();
+  });
+
   test('revoking the grant cuts the client off at its next call', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');

@@ -169,15 +169,22 @@ export async function join(workspaceId: string, userId: string): Promise<void> {
   if (error) throw error;
 }
 
-/** An MCP client of the user's, named Claude Code and granted every action on one workspace. */
-export async function grantedClient(user: { db: SupabaseClient }, workspaceId: string): Promise<SupabaseClient> {
+/**
+ * An MCP client of the user's, named Claude Code, granted `actions` on one workspace: by default
+ * every action the consent page ticked before board management existed.
+ */
+export async function grantedClient(
+  user: { db: SupabaseClient },
+  workspaceId: string,
+  actions: string[] = ['read', 'comment', 'manage_cards', 'create'],
+): Promise<SupabaseClient> {
   const clientId = await registerClient('Claude Code');
   const token = await authorize(clientId, user.db, async () => {
     const { error } = await user.db.rpc('set_client_grants', {
       client: clientId,
       client_name: 'Claude Code',
       workspaces: [workspaceId],
-      actions: ['read', 'comment', 'manage_cards', 'create'],
+      actions,
     });
     if (error) throw error;
   });

@@ -988,3 +988,55 @@ Slice 1 of `docs/plans/kanban-v2.md` (`20261223005000_management_grants.sql`).
   action by its label rather than its enum value.
 - Deploy order: the migration, then the deploy, back to back. In between, a consent page still on
   the old bundle sends `move` and is refused with an error.
+
+## 2026-12-23 · Columns, built
+
+Slice 2 of `docs/plans/kanban-v2.md` (`20261223010000_columns.sql`).
+
+- **Positions** are doubles, as cards' are: `create_column` and `move_column_between` take the
+  midpoint of the neighbours (refusing a neighbour from another workspace) and renumber the workspace's columns quietly when no room is left
+  (`private.renumber_columns`, refused without `manage_board`, no activity). The old unique
+  `(workspace_id, position)` is gone; `listColumns` orders by position, then id.
+- **Who:** the insert, update and delete policies ask `private.can(workspace, 'manage_board')`, so
+  any member on the web and a client with board management. Columns carry no author column: the
+  log says who did what.
+- **The log:** `column.created`, `column.renamed`, `column.moved`, `column.done_set`,
+  `column.done_cleared`, `column.deleted` (with how many archived cards lost their column), all with
+  `card_id` null. A new workspace's four default columns log nothing: they are part of its creation,
+  and a column inserted in the transaction that stamped its workspace's `created_at` is skipped.
+- **The done column** is `columns.done`, at most one per workspace (a partial unique index).
+  `set_done_column(ws, column)` takes the workspace's column locks, refuses a column outside the
+  workspace before changing anything, then clears the old one and marks the new one, or none; two
+  calls at once run one after the other; a caller without board management is refused, even to
+  clear. A new column is never born done.
+- **Deleting** goes through a `before delete` trigger: it lets a workspace's own cascade through, then
+  locks the workspace row, refuses a column holding a live card and the workspace's last column,
+  and nulls the column of its archived cards under `punaise.deleting_column`, leaving their
+  `updated_at`, as a renumber does. The trigger is security definer, so board management alone
+  deletes a column that holds archived cards. The card guard allows
+  a null column only under that flag, for that column, so no caller can null one itself; a restore
+  of a card with no column must name one. Checked: two concurrent deletes of the last two columns
+  leave one; four moves racing a delete leave every live card in a column that exists.
+  A column write racing its workspace's own delete can end in a deadlock that Postgres detects,
+  aborting one side with nothing half done, as card writes against a workspace delete already do.
+- **The board:** each heading has a menu button ("Column actions, Backlog") with Rename, Mark as
+  done column, Move left, Move right and Delete column. Alt+Left and Alt+Right on that button move
+  the column, said aloud ("Backlog moved to 2 of 4.") with focus kept on it. The heading itself
+  drags, with the cards' overlay and a dashed slot (`use-drag.ts` serves both kinds). Rename turns
+  the heading into a field (the heading stays, visually hidden, so the column's region keeps its
+  name): Enter saves and Escape cancels, each returning focus to the menu button; leaving the
+  field cancels and leaves focus where it went. Delete always opens a dialog: with live cards it says how many and offers only Close;
+  empty, it explains the archived cards and offers Cancel first. "Add a column" closes the lane.
+- **MCP `update_column`** with both a name and `done` sets the mark first: a refused mark changes
+  nothing, and the rename after it has no race to lose.
+- **Restoring** a card whose column is gone: the Archived sheet shows "Its column was deleted"
+  and a column picker; the card sheet's Column field picks it too. An Undo toast left from the
+  archive says the database's refusal if the column went meanwhile.
+- **Reloads** coalesce: the board runs at most one live fetch and queues one, so a burst of activity
+  rows costs two fetches. Each fetch's answer is applied unless a newer fetch's already was, so an
+  awaited reload always ends with a board at least as new as its own fetch, and the focus move
+  after it finds the new column.
+- Checked in the browser pane on a throwaway workspace, by keyboard, in dark and light and at
+  375 px: move by Alt+Right, mark done, rename, the two delete dialogs and focus after each, restore
+  to a picked column, add a column. Not verified: a real mouse drag of a column (the probe: drag a
+  heading in Chrome, Firefox and Safari, as the owner did for cards).

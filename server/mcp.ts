@@ -70,13 +70,20 @@ const linkOut = (l: board.CardLink) => ({
   via: l.client_name ?? 'web',
 });
 
-async function columnByName(db: board.Db, workspaceId: string, column: string): Promise<string> {
-  const columns = await board.listColumns(db, workspaceId);
+/** A column named by id or by name, case ignored, among the workspace's columns in order. */
+function findColumn(columns: board.Column[], column: string): board.Column {
   const found = columns.find((c) => c.id === column || c.name.toLowerCase() === column.trim().toLowerCase());
   if (!found)
     throw new board.BoardError(`no column ${quote(column)}; the columns are ${columns.map((c) => c.name).join(', ')}`);
-  return found.id;
+  return found;
 }
+
+async function columnByName(db: board.Db, workspaceId: string, column: string): Promise<string> {
+  return findColumn(await board.listColumns(db, workspaceId), column).id;
+}
+
+/** A column as the tools return it. */
+const columnOut = (c: board.Column) => ({ id: c.id, name: c.name, done: c.done });
 
 function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   const { db } = caller;
@@ -101,7 +108,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'list_workspaces',
     {
       description:
-        'The workspaces this client was granted, with their columns and their GitHub repository (owner/name, or null).',
+        'The workspaces this client was granted, with their columns in order (`done` marks the column whose cards ' +
+        'count as finished, at most one) and their GitHub repository (owner/name, or null).',
       annotations: { readOnlyHint: true },
     },
     run('list_workspaces', async () =>
@@ -110,7 +118,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           id: w.id,
           name: w.name,
           repository: w.repository,
-          columns: (await board.listColumns(db, w.id)).map((c) => c.name),
+          columns: (await board.listColumns(db, w.id)).map(columnOut),
         })),
       ),
     ),
@@ -128,7 +136,11 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         board.listColumns(db, workspace_id),
         board.listCards(db, workspace_id),
       ]);
-      return columns.map((c) => ({ column: c.name, cards: cards.filter((k) => k.column_id === c.id).map(summary) }));
+      return columns.map((c) => ({
+        column: c.name,
+        done: c.done,
+        cards: cards.filter((k) => k.column_id === c.id).map(summary),
+      }));
     }),
   );
 
@@ -159,7 +171,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         id: c.id,
         link: link(c),
         title: c.title,
-        column: c.column?.name,
+        // Null for an archived card whose column was deleted.
+        column: c.column?.name ?? null,
         archived_at: c.archived_at,
         description: c.description,
         links: c.links.map(linkOut),
@@ -291,6 +304,83 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       const current = await board.readCard(db, cardRef(card));
       const moved = await board.moveCard(db, current.id, await columnByName(db, current.workspace_id, column));
       return summary(moved);
+    }),
+  );
+
+  const workspaceColumn = { workspace_id: z.string().uuid(), column: columnInput };
+
+  server.registerTool(
+    'create_column',
+    {
+      description: 'Adds a column to a workspace, last unless `after` names one. Needs the manage_board grant.',
+      inputSchema: {
+        workspace_id: z.string().uuid(),
+        name: z.string().trim().min(1).max(board.COLUMN_NAME_MAX),
+        after: columnInput.optional(),
+      },
+    },
+    run('create_column', async (a: { workspace_id: string; name: string; after?: string | undefined }) => {
+      const after = a.after ? await columnByName(db, a.workspace_id, a.after) : null;
+      return columnOut(await board.createColumn(db, a.workspace_id, a.name, after));
+    }),
+  );
+
+  server.registerTool(
+    'update_column',
+    {
+      description:
+        'Renames a column, or marks it as the done column (`done: true`, which unmarks any other) or unmarks it ' +
+        '(`done: false`). Cards in the done column are never overdue. Needs the manage_board grant.',
+      inputSchema: {
+        ...workspaceColumn,
+        name: z.string().trim().min(1).max(board.COLUMN_NAME_MAX).optional(),
+        done: z.boolean().optional(),
+      },
+    },
+    run(
+      'update_column',
+      async (a: { workspace_id: string; column: string; name?: string | undefined; done?: boolean | undefined }) => {
+        if (a.name === undefined && a.done === undefined)
+          throw new board.BoardError('update column: nothing to change');
+        const column = findColumn(await board.listColumns(db, a.workspace_id), a.column);
+        // The mark first: it is the one a race can refuse, and a refused mark changes nothing.
+        if (a.done === true) await board.setDoneColumn(db, a.workspace_id, column.id);
+        if (a.done === false && column.done) await board.setDoneColumn(db, a.workspace_id, null);
+        if (a.name !== undefined) await board.renameColumn(db, column.id, a.name);
+        return columnOut(findColumn(await board.listColumns(db, a.workspace_id), column.id));
+      },
+    ),
+  );
+
+  server.registerTool(
+    'move_column',
+    {
+      description: 'Moves a column to just after `after`, or first when `after` is null. Needs the manage_board grant.',
+      inputSchema: { ...workspaceColumn, after: columnInput.nullable() },
+    },
+    run('move_column', async (a: { workspace_id: string; column: string; after: string | null }) => {
+      const columns = await board.listColumns(db, a.workspace_id);
+      const moved = findColumn(columns, a.column);
+      const others = columns.filter((c) => c.id !== moved.id);
+      const at = a.after === null ? 0 : others.indexOf(findColumn(others, a.after)) + 1;
+      await board.moveColumnBetween(db, moved.id, { above: others[at - 1]?.id ?? null, below: others[at]?.id ?? null });
+      return (await board.listColumns(db, a.workspace_id)).map(columnOut);
+    }),
+  );
+
+  server.registerTool(
+    'delete_column',
+    {
+      description:
+        'Deletes an empty column: refused while it holds live cards (move or archive them first) and for the ' +
+        "workspace's last column. Archived cards in it keep their place in the archive, without a column. Needs " +
+        'the manage_board grant.',
+      inputSchema: workspaceColumn,
+      annotations: { destructiveHint: true },
+    },
+    run('delete_column', async (a: { workspace_id: string; column: string }) => {
+      const column = findColumn(await board.listColumns(db, a.workspace_id), a.column);
+      return { deleted: columnOut(await board.deleteColumn(db, column.id)) };
     }),
   );
 

@@ -89,14 +89,14 @@ isOneToOne: false
                   ]
                 },"cards": {
                   Row: {
-                    "archived_at": string | null,"column_id": string,"created_at": string,"created_by": string | null,"description": string,"id": string,"position": number,"title": string,"updated_at": string,"workspace_id": string
+                    "archived_at": string | null,"column_id": string | null,"created_at": string,"created_by": string | null,"description": string,"id": string,"position": number,"title": string,"updated_at": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"column_id": string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title": string,"updated_at"?: string,"workspace_id": string
+                    "archived_at"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title": string,"updated_at"?: string,"workspace_id": string
                   }
                   Update: {
-                    "archived_at"?: string | null,"column_id"?: string,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title"?: string,"updated_at"?: string,"workspace_id"?: string
+                    "archived_at"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title"?: string,"updated_at"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -121,14 +121,14 @@ isOneToOne: false
                   ]
                 },"columns": {
                   Row: {
-                    "id": string,"name": string,"position": number,"workspace_id": string
+                    "done": boolean,"id": string,"name": string,"position": number,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "id"?: string,"name": string,"position": number,"workspace_id": string
+                    "done"?: boolean,"id"?: string,"name": string,"position": number,"workspace_id": string
                   }
                   Update: {
-                    "id"?: string,"name"?: string,"position"?: number,"workspace_id"?: string
+                    "done"?: boolean,"id"?: string,"name"?: string,"position"?: number,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -303,6 +303,20 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"create_column":
+{ Args: { "after"?: string,"name": string,"ws": string }; Returns: {
+              "done": boolean,
+"id": string,
+"name": string,
+"position": number,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "columns"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
@@ -312,7 +326,7 @@ isOneToOne: false
 "move_card_between":
 { Args: { "above"?: string,"below"?: string,"moved": string,"target": string }; Returns: {
               "archived_at": string | null,
-"column_id": string,
+"column_id": string | null,
 "created_at": string,
 "created_by": string | null,
 "description": string,
@@ -328,9 +342,37 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"move_column_between":
+{ Args: { "above"?: string,"below"?: string,"moved": string }; Returns: {
+              "done": boolean,
+"id": string,
+"name": string,
+"position": number,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "columns"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "set_client_grants":
 { Args: { "actions": (Database["public"]['Enums']["grant_action"])[],"client": string,"client_name": string,"workspaces": (string)[] }; Returns: undefined
-                           }
+                           },
+"set_done_column":
+{ Args: { "target"?: string,"ws": string }; Returns: {
+              "done": boolean,
+"id": string,
+"name": string,
+"position": number,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "columns"
+        isOneToOne: false
+        isSetofReturn: true
+      } }
           }
           Enums: {
             "grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"

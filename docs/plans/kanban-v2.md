@@ -95,8 +95,8 @@ Rules every new trigger follows:
 
 - `columns.position` becomes `double precision`, as cards are; `unique (workspace_id, position)`
   goes, `columns_position_bounded` keeps it finite. Existing 0 to 3 stay as they are.
-- `columns.created_by`, `created_at` (stamped), and a guard trigger: a column keeps its
-  workspace.
+- A guard trigger: a column keeps its workspace. Columns carry no author: the activity rows say
+  who created, renamed, moved or deleted each one.
 - Insert, update and delete policies: `private.can(workspace_id, 'manage_board')`.
 - **The done column:** `columns.done boolean not null default false`, at most one per workspace
   (`columns_one_done`, a partial unique index on `workspace_id where done`).

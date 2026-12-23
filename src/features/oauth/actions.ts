@@ -19,6 +19,11 @@ export const ACTIONS: { value: GrantAction; label: string; hint: string }[] = [
     hint: 'move and archive cards, edit their title and description',
   },
   { value: 'create', label: ACTION_LABELS.create, hint: 'pin new cards' },
+  {
+    value: 'manage_board',
+    label: ACTION_LABELS.manage_board,
+    hint: 'add, rename, reorder and delete empty columns, and mark the done column',
+  },
 ];
 
 /** What the consent page ticks before the person changes anything. */

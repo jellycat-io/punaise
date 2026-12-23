@@ -17,9 +17,15 @@ is in `docs/decisions.md`, "Versioning".
 - MCP tools `link_card` and `unlink_card`; `read_card` returns the links, and a handoff's pull
   request URLs are pinned to the card as well. Linking is covered by the `comment` grant.
 - MCP tool `update_card`: a client edits a card's title and description, attributed to it.
+- Columns per workspace: add, rename, reorder (drag the heading, Alt+Left and Alt+Right on its
+  menu button, or the menu's Move items) and delete an empty one. Archived cards of a deleted
+  column are restored to a column the person picks. A workspace may mark one done column. MCP
+  tools `create_column`, `update_column`, `move_column` and `delete_column` under the new
+  `manage_board` grant, which the consent page offers unticked.
 
 ### Changed
 
+- `list_workspaces` returns each column as `{id, name, done}` instead of its name alone.
 - The `move` grant is now `manage_cards` ("Manage cards"), and it covers editing a card's title
   and description. Grants already given keep working under the new name. `manage_board` is
   added for the board's own structure, unused for now; no existing grant holds it.

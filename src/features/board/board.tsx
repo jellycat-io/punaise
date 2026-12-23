@@ -5,7 +5,12 @@ import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   createCard,
+  createColumn,
+  deleteColumn,
   dropSlot,
+  moveColumnBetween,
+  renameColumn,
+  setDoneColumn,
   moveCard,
   moveCardBetween,
   positionBetween,
@@ -24,10 +29,12 @@ import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
 import { TileLinks } from './card-links.tsx';
-import { BlankDragImage, DragOverlay } from './card-drag.tsx';
+import { AddColumn } from './add-column.tsx';
+import { ColumnHeader } from './column-header.tsx';
+import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
 import { CardPanel } from './card-panel.tsx';
 import { useBoard } from './use-board.ts';
-import { useCardDrag, type DropTarget } from './use-card-drag.ts';
+import { cardTargetAt, columnTargetAt, useDrag, type ColumnTarget, type DropTarget } from './use-drag.ts';
 
 /** Alt with these keys moves a focused tile a step. */
 const SHIFT_KEYS: Partial<Record<string, 'up' | 'down' | 'left' | 'right'>> = {
@@ -54,6 +61,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const [archivedOpen, setArchivedOpen] = useState(false);
   const archivedButtonId = useId();
   const headingId = useId();
+  const addColumnId = useId();
   // Until the open card's own data arrives, `data.open` may still be the card shown before.
   const open = cardId && data?.open?.id === cardId ? data.open : null;
   useTitle(open?.title, data?.workspace.name);
@@ -164,8 +172,52 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     }
     if (onTile) tileFocus.current = focusCard(card.id, headingId);
   }
-  const cardDrag = useCardDrag(drop);
-  const dragged = cardDrag.drag && data?.cards.find((c) => c.id === cardDrag.drag?.cardId);
+  const cardDrag = useDrag('card', cardTargetAt, drop);
+  const dragged = cardDrag.drag && data?.cards.find((c) => c.id === cardDrag.drag?.id);
+
+  /**
+   * Moves a column to `index` among the others, at once on screen; the database takes the midpoint
+   * of its new neighbours. Said aloud when `say`, as a move by key or menu is.
+   */
+  function placeColumn(columnId: string, index: number, say: boolean) {
+    if (!data) return;
+    const column = data.columns.find((c) => c.id === columnId);
+    const others = data.columns.filter((c) => c.id !== columnId);
+    if (!column || data.columns.indexOf(column) === index) return;
+    const above = others[index - 1];
+    const below = others[index];
+    const position = positionBetween(above?.position, below?.position, (above?.position ?? 0) + 1);
+    setData({
+      ...data,
+      columns: [...others.slice(0, index), { ...column, position }, ...others.slice(index)],
+    });
+    if (say) announceSuccess(`${column.name} moved to ${index + 1} of ${data.columns.length}.`);
+    const write = () => moveColumnBetween(supabase, columnId, { above: above?.id ?? null, below: below?.id ?? null });
+    const done = moves.current.then(write, write);
+    moves.current = done.catch(() => undefined);
+    done.catch((e: Error) => {
+      notifyError(e.message);
+      void reload();
+    });
+  }
+
+  /** Alt+Left or Alt+Right on a column's menu button, or its Move items: a step aside. */
+  function shiftColumn(columnId: string, by: 'left' | 'right') {
+    if (!data) return;
+    const at = data.columns.findIndex((c) => c.id === columnId);
+    const column = data.columns[at];
+    if (!column) return;
+    const to = by === 'left' ? at - 1 : at + 1;
+    if (to < 0 || to >= data.columns.length)
+      return announceSuccess(`${column.name} is already the ${by === 'left' ? 'first' : 'last'} column.`);
+    placeColumn(columnId, to, true);
+    requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-column-menu="${columnId}"]`)?.focus());
+  }
+
+  const columnDrag = useDrag('column', columnTargetAt, (id: string, { index }: ColumnTarget) =>
+    placeColumn(id, index, false),
+  );
+  const draggedColumn = columnDrag.drag && data?.columns.find((c) => c.id === columnDrag.drag?.id);
 
   if (error)
     return (
@@ -247,29 +299,95 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           onChanged={reload}
         />
         {/* Relative, so the columns' sr-only text is clipped here instead of widening the page. */}
-        <div className="relative flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pb-[calc(1.5rem+var(--toast-clearance,0px))]">
-          {data.columns.map((column) => (
-            <BoardColumn
-              key={column.id}
-              column={column}
-              cards={data.cards.filter((c) => c.column_id === column.id)}
-              openCardId={cardId}
-              onOpen={(card) => openCard(`/w/${workspaceId}`, `/w/${workspaceId}/c/${card.id}`)}
-              draggedId={cardDrag.drag?.cardId ?? null}
-              dropIndex={cardDrag.target?.columnId === column.id ? cardDrag.target.index : null}
-              dropHeight={cardDrag.drag?.height ?? 0}
-              onDragStart={cardDrag.start}
-              onShift={shift}
-              onCreate={async (title) => {
-                const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
-                notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
-                await reload();
-                openCard(`/w/${workspaceId}`, `/w/${workspaceId}/c/${card.id}`);
-              }}
-            />
-          ))}
+        <div
+          data-board-lane
+          className="relative flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pb-[calc(1.5rem+var(--toast-clearance,0px))]"
+        >
+          {laneSlots(data.columns, columnDrag.drag?.id ?? null, columnDrag.target?.index ?? null).map((column, at) =>
+            column === null ? (
+              <div
+                key="column-drop"
+                aria-hidden="true"
+                className="w-70 shrink-0 rounded-xl border-2 border-dashed border-primary bg-primary/10"
+              />
+            ) : (
+              <BoardColumn
+                key={column.id}
+                hidden={columnDrag.drag?.id === column.id}
+                first={at === 0}
+                last={column.id === data.columns.at(-1)?.id}
+                onColumnDragStart={(event) => columnDrag.start(event, column.id)}
+                onRename={async (name) => {
+                  await renameColumn(supabase, column.id, name);
+                  announceSuccess(`${column.name} renamed to ${name}.`);
+                  await reload();
+                }}
+                onToggleDone={() =>
+                  void setDoneColumn(supabase, workspaceId, column.done ? null : column.id).then(
+                    () => {
+                      announceSuccess(
+                        column.done
+                          ? `${column.name} is no longer the done column.`
+                          : `${column.name} is now the done column.`,
+                      );
+                      return reload();
+                    },
+                    (e: Error) => notifyError(e.message),
+                  )
+                }
+                onShiftColumn={(by) => shiftColumn(column.id, by)}
+                onDeleteColumn={async () => {
+                  const index = data.columns.indexOf(column);
+                  await deleteColumn(supabase, column.id);
+                  notifySuccess(`Deleted the column “${column.name}”.`);
+                  await reload();
+                  const next = data.columns[index + 1] ?? data.columns[index - 1];
+                  requestAnimationFrame(() =>
+                    (
+                      document.querySelector<HTMLElement>(`[data-column-menu="${next?.id ?? ''}"]`) ??
+                      document.getElementById(addColumnId)
+                    )?.focus(),
+                  );
+                }}
+                column={column}
+                cards={data.cards.filter((c) => c.column_id === column.id)}
+                openCardId={cardId}
+                onOpen={(card) => openCard(`/w/${workspaceId}`, `/w/${workspaceId}/c/${card.id}`)}
+                draggedId={cardDrag.drag?.id ?? null}
+                dropIndex={cardDrag.target?.columnId === column.id ? cardDrag.target.index : null}
+                dropHeight={cardDrag.drag?.height ?? 0}
+                onDragStart={cardDrag.start}
+                onShift={shift}
+                onCreate={async (title) => {
+                  const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
+                  notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
+                  await reload();
+                  openCard(`/w/${workspaceId}`, `/w/${workspaceId}/c/${card.id}`);
+                }}
+              />
+            ),
+          )}
+          <AddColumn
+            id={addColumnId}
+            onCreate={async (name) => {
+              const column = await createColumn(supabase, workspaceId, name);
+              notifySuccess(`Added the column “${column.name}”.`);
+              await reload();
+              requestAnimationFrame(() =>
+                document.querySelector<HTMLElement>(`[data-column-menu="${column.id}"]`)?.focus(),
+              );
+            }}
+          />
         </div>
         <BlankDragImage ref={cardDrag.blank} />
+        <BlankDragImage ref={columnDrag.blank} />
+        {columnDrag.drag && draggedColumn && (
+          <DragOverlay drag={columnDrag.drag}>
+            <div className="h-24 rotate-1 rounded-xl border border-primary bg-column p-3 text-sm font-semibold shadow-lg">
+              {draggedColumn.name}
+            </div>
+          </DragOverlay>
+        )}
         {cardDrag.drag && dragged && (
           <DragOverlay drag={cardDrag.drag}>
             {/* Lifted: a shadow and a slight tilt, which reduced motion keeps since nothing animates. */}
@@ -319,8 +437,25 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   );
 }
 
+/** The columns in order, with null where the dragged column would land (the dragged one stays, hidden). */
+function laneSlots(columns: Column[], draggedId: string | null, index: number | null): (Column | null)[] {
+  const slots: (Column | null)[] = [...columns];
+  if (index === null) return slots;
+  const next = columns.filter((c) => c.id !== draggedId)[index];
+  slots.splice(next ? slots.indexOf(next) : slots.length, 0, null);
+  return slots;
+}
+
 function BoardColumn(props: {
   column: Column;
+  hidden: boolean;
+  first: boolean;
+  last: boolean;
+  onColumnDragStart: (event: DragEvent<HTMLElement>) => void;
+  onRename: (name: string) => Promise<void>;
+  onToggleDone: () => void;
+  onShiftColumn: (by: 'left' | 'right') => void;
+  onDeleteColumn: () => Promise<void>;
   cards: BoardCard[];
   openCardId: string | null;
   onOpen: (card: BoardCard) => void;
@@ -372,6 +507,7 @@ function BoardColumn(props: {
   return (
     <section
       aria-labelledby={headingId}
+      hidden={props.hidden}
       data-column-id={props.column.id}
       // Any other drag, a file say, is refused here instead of opening in place of the board.
       onDragOver={(event) => event.preventDefault()}
@@ -379,13 +515,18 @@ function BoardColumn(props: {
       // The drop target is tinted: --primary at 5% mixed into the column's own colour.
       className={`flex w-70 shrink-0 flex-col rounded-xl p-2 transition-colors ${props.dropIndex === null ? 'bg-column' : 'bg-[color-mix(in_srgb,var(--primary)_5%,var(--column))]'}`}
     >
-      <h2 id={headingId} className="flex items-center justify-between px-2 py-1.5 text-sm font-semibold">
-        {props.column.name}
-        <span className="text-xs font-normal text-muted-foreground">
-          {props.cards.length}
-          <span className="sr-only"> {props.cards.length === 1 ? 'card' : 'cards'}</span>
-        </span>
-      </h2>
+      <ColumnHeader
+        column={props.column}
+        headingId={headingId}
+        count={props.cards.length}
+        first={props.first}
+        last={props.last}
+        onDragStart={props.onColumnDragStart}
+        onRename={props.onRename}
+        onToggleDone={props.onToggleDone}
+        onShift={props.onShiftColumn}
+        onDelete={props.onDeleteColumn}
+      />
       <ul className="flex flex-col gap-2 overflow-y-auto p-0.5">
         {slots.map((card) =>
           card ? (

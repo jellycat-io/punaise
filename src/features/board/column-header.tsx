@@ -1,0 +1,243 @@
+// A column's heading: its name and count, dragged to reorder, and its menu (rename, done column,
+// move left or right, delete). Alt+Left and Alt+Right on the menu button move the column too.
+import { ArrowLeft, ArrowRight, CircleCheck, Ellipsis, Pencil, Trash2 } from 'lucide-react';
+import { useRef, useState, type DragEvent, type FormEvent } from 'react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { COLUMN_NAME_MAX, type Column } from '@/db/board.ts';
+
+export function ColumnHeader(props: {
+  column: Column;
+  headingId: string;
+  /** Live cards in the column. */
+  count: number;
+  first: boolean;
+  last: boolean;
+  onDragStart: (event: DragEvent<HTMLElement>) => void;
+  onRename: (name: string) => Promise<void>;
+  onToggleDone: () => void;
+  onShift: (by: 'left' | 'right') => void;
+  /** Deletes the column; throws the database's words when it refuses. */
+  onDelete: () => Promise<void>;
+}) {
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(props.column.name);
+  const [error, setError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  // The menu gives focus back to its button on close, except when the item chosen moves it on:
+  // into the rename field, or into the delete dialog.
+  const focusMoves = useRef(false);
+  const deleted = useRef(false);
+  // A save on its way keeps the field open through a blur, so its outcome lands where it is seen.
+  const saving = useRef(false);
+  const errorId = `${props.headingId}-error`;
+  const { column } = props;
+
+  /** Closes the rename field; Escape and a save give focus back to the menu button, a blur leaves it where it went. */
+  function stopRenaming(returnFocus: boolean) {
+    setRenaming(false);
+    setError(null);
+    if (returnFocus) requestAnimationFrame(() => menuButton.current?.focus());
+  }
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    const next = name.trim();
+    if (!next) return setError('A column needs a name.');
+    if (next === column.name) return stopRenaming(true);
+    saving.current = true;
+    try {
+      await props.onRename(next);
+      stopRenaming(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      saving.current = false;
+    }
+  }
+
+  async function confirmDelete() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await props.onDelete();
+      deleted.current = true;
+      setDeleting(false);
+    } catch (e) {
+      setDeleteError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-1 px-1 py-1">
+      {renaming ? (
+        <form className="min-w-0 flex-1 space-y-1" onSubmit={(e) => void rename(e)}>
+          {/* The column's region keeps its name while the heading is a field. */}
+          <h2 id={props.headingId} className="sr-only">
+            {column.name}
+          </h2>
+          <Input
+            autoFocus
+            value={name}
+            maxLength={COLUMN_NAME_MAX}
+            aria-label={`Rename ${column.name}`}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? errorId : undefined}
+            onChange={(e) => setName(e.target.value)}
+            onBlur={() => {
+              if (!saving.current) stopRenaming(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Escape') return;
+              e.preventDefault();
+              stopRenaming(true);
+            }}
+          />
+          {error && (
+            <p id={errorId} role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+        </form>
+      ) : (
+        <h2
+          id={props.headingId}
+          draggable
+          onDragStart={props.onDragStart}
+          className="flex min-w-0 flex-1 cursor-grab items-center gap-1.5 px-1 py-0.5 text-sm font-semibold"
+        >
+          <span className="truncate">{column.name}</span>
+          {column.done && (
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+              <CircleCheck aria-hidden="true" className="size-3.5" />
+              Done column
+            </span>
+          )}
+          <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">
+            {props.count}
+            <span className="sr-only"> {props.count === 1 ? 'card' : 'cards'}</span>
+          </span>
+        </h2>
+      )}
+      <DropdownMenu
+        onOpenChange={(open) => {
+          if (open) focusMoves.current = false;
+        }}
+      >
+        <DropdownMenuTrigger
+          render={
+            <Button
+              ref={menuButton}
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 text-muted-foreground"
+              aria-label={`Column actions, ${column.name}`}
+              aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
+              data-column-menu={column.id}
+              onKeyDown={(event) => {
+                if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+                // Also keeps Alt+Left and Alt+Right from going Back and Forward in the browser.
+                event.preventDefault();
+                props.onShift(event.key === 'ArrowLeft' ? 'left' : 'right');
+              }}
+            />
+          }
+        >
+          <Ellipsis aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-56" finalFocus={() => !focusMoves.current}>
+          <DropdownMenuItem
+            onClick={() => {
+              focusMoves.current = true;
+              setName(column.name);
+              setRenaming(true);
+            }}
+          >
+            <Pencil aria-hidden="true" /> Rename
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={props.onToggleDone}>
+            <CircleCheck aria-hidden="true" /> {column.done ? 'Unmark as done column' : 'Mark as done column'}
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={props.first} onClick={() => props.onShift('left')}>
+            <ArrowLeft aria-hidden="true" /> Move left
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={props.last} onClick={() => props.onShift('right')}>
+            <ArrowRight aria-hidden="true" /> Move right
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() => {
+              focusMoves.current = true;
+              setDeleteError(null);
+              setDeleting(true);
+            }}
+          >
+            <Trash2 aria-hidden="true" /> Delete column…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AlertDialog open={deleting} onOpenChange={setDeleting}>
+        <AlertDialogContent finalFocus={() => (deleted.current ? false : menuButton.current)}>
+          {props.count > 0 ? (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="break-words">“{column.name}” still holds cards</AlertDialogTitle>
+                <AlertDialogDescription>
+                  {column.name} holds {props.count} {props.count === 1 ? 'card' : 'cards'}. Move, archive or delete{' '}
+                  {props.count === 1 ? 'it' : 'them'} first, then delete the column.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Close</AlertDialogCancel>
+              </AlertDialogFooter>
+            </>
+          ) : (
+            <>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="break-words">Delete “{column.name}”?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  The column is empty. Archived cards that were in it stay archived, and you choose a column for each
+                  when you restore it.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              {deleteError && (
+                <p role="alert" className="text-sm text-destructive">
+                  {deleteError}
+                </p>
+              )}
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <Button variant="destructive" onClick={() => void confirmDelete()}>
+                  Delete column
+                </Button>
+              </AlertDialogFooter>
+            </>
+          )}
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

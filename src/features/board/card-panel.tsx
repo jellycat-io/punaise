@@ -112,6 +112,8 @@ export function CardPanel(props: {
   const [comment, setCommentState] = useState(() => drafts.get(props.cardId) ?? '');
   const [description, setDescription] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // An archived card whose column was deleted: the column the Column field picks for its restore.
+  const [restoreTo, setRestoreTo] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const commentBox = useRef<HTMLTextAreaElement>(null);
   const ids = { title: useId(), column: useId(), description: useId(), comment: useId(), error: useId() };
@@ -180,9 +182,14 @@ export function CardPanel(props: {
     if (!card || busy) return;
     setBusy(true);
     try {
-      await restoreCard(supabase, card.id);
+      if (!card.column_id && !restoreTo) {
+        setError('Choose a column to restore this card to, in the Column field.');
+        return;
+      }
+      await restoreCard(supabase, card.id, card.column_id ? undefined : (restoreTo ?? undefined));
       setError(null);
-      notifySuccess(card.column ? `Restored “${card.title}” to ${card.column.name}.` : `Restored “${card.title}”.`);
+      const column = card.column ?? props.columns.find((c) => c.id === restoreTo);
+      notifySuccess(column ? `Restored “${card.title}” to ${column.name}.` : `Restored “${card.title}”.`);
       await props.onChanged();
     } catch (e) {
       setError((e as Error).message);
@@ -254,12 +261,17 @@ export function CardPanel(props: {
               Column
             </label>
             <Select
-              value={card.column_id}
+              value={card.column_id ?? restoreTo}
               items={props.columns.map((c) => ({ value: c.id, label: c.name }))}
-              onValueChange={(columnId) => columnId && props.onMove(columnId)}
+              onValueChange={(columnId) => {
+                if (!columnId) return;
+                // A card with no column only remembers where its restore will put it.
+                if (card.column_id) props.onMove(columnId);
+                else setRestoreTo(columnId);
+              }}
             >
               <SelectTrigger id={ids.column} className="w-full">
-                <SelectValue />
+                <SelectValue placeholder="Column deleted: choose one to restore to" />
               </SelectTrigger>
               <SelectContent>
                 {props.columns.map((c) => (

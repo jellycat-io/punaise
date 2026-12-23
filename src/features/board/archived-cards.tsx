@@ -1,8 +1,10 @@
 // A workspace's archived cards, in a sheet the board header opens: each can be restored to the
-// column it left, or deleted for good by its author or a workspace owner.
+// column it left (or to one the person picks, when that column was deleted), or deleted for good
+// by its author or a workspace owner.
 import { ArchiveRestore, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { onToast } from '@/components/ui/sonner';
 import { listArchivedCards, restoreCard, type Card, type Column } from '@/db/board.ts';
@@ -25,6 +27,8 @@ export function ArchivedCards(props: {
   const [deleting, setDeleting] = useState<Card | null>(null);
   // One restore at a time: a double click would restore twice and say so twice.
   const [restoring, setRestoring] = useState(false);
+  // Per card whose column was deleted, the column its restore goes to.
+  const [targets, setTargets] = useState<Record<string, string>>({});
   const headingId = useId();
 
   const load = () =>
@@ -52,8 +56,13 @@ export function ArchivedCards(props: {
     if (restoring) return;
     setRestoring(true);
     try {
-      await restoreCard(supabase, card.id);
-      const column = props.columns.find((c) => c.id === card.column_id)?.name;
+      const target = card.column_id ?? targets[card.id];
+      if (!target) {
+        setError(`Choose a column to restore “${card.title}” to.`);
+        return;
+      }
+      await restoreCard(supabase, card.id, card.column_id ? undefined : target);
+      const column = props.columns.find((c) => c.id === target)?.name;
       notifySuccess(column ? `Restored “${card.title}” to ${column}.` : `Restored “${card.title}”.`);
       // The button goes with its row: focus stays in the sheet, on its heading.
       document.getElementById(headingId)?.focus();
@@ -103,6 +112,34 @@ export function ArchivedCards(props: {
                     </time>
                   )}
                 </div>
+                {!card.column_id && (
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground" id={`${card.id}-column-hint`}>
+                      Its column was deleted. Choose one to restore it to.
+                    </p>
+                    <Select
+                      value={targets[card.id] ?? null}
+                      items={props.columns.map((c) => ({ value: c.id, label: c.name }))}
+                      onValueChange={(columnId) => columnId && setTargets({ ...targets, [card.id]: columnId })}
+                    >
+                      <SelectTrigger
+                        size="sm"
+                        className="w-full"
+                        aria-label={`Column to restore “${card.title}” to`}
+                        aria-describedby={`${card.id}-column-hint`}
+                      >
+                        <SelectValue placeholder="Choose a column" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {props.columns.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" size="sm" onClick={() => void restore(card)}>
                     <ArchiveRestore /> Restore<span className="sr-only"> “{card.title}”</span>
