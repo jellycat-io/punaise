@@ -25,19 +25,31 @@ export type Database = {
           Tables: {
             "activity": {
                   Row: {
-                    "actor_id": string | null,"card_id": string | null,"client_id": string | null,"client_name": string | null,"created_at": string,"data": NonNullable<Json>,"id": number,"kind": string,"workspace_id": string
+                    "actor_id": string | null,"card_assignee": string | null,"card_creator": string | null,"card_id": string | null,"client_id": string | null,"client_name": string | null,"created_at": string,"data": NonNullable<Json>,"id": number,"kind": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"card_id"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: never,"kind": string,"workspace_id": string
+                    "actor_id"?: string | null,"card_assignee"?: string | null,"card_creator"?: string | null,"card_id"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: never,"kind": string,"workspace_id": string
                   }
                   Update: {
-                    "actor_id"?: string | null,"card_id"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: never,"kind"?: string,"workspace_id"?: string
+                    "actor_id"?: string | null,"card_assignee"?: string | null,"card_creator"?: string | null,"card_id"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: never,"kind"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
       foreignKeyName: "activity_actor_id_fkey"
       columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "activity_card_assignee_fkey"
+      columns: ["card_assignee"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "activity_card_creator_fkey"
+      columns: ["card_creator"]
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
@@ -325,6 +337,52 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"notification_marks": {
+                  Row: {
+                    "read_up_to": number,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "read_up_to"?: number,"updated_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "read_up_to"?: number,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_marks_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: true
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notification_reads": {
+                  Row: {
+                    "activity_id": number,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "activity_id": number,"created_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "activity_id"?: number,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_reads_activity_id_fkey"
+      columns: ["activity_id"]
+isOneToOne: false
+      referencedRelation: "activity"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notification_reads_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"profiles": {
                   Row: {
                     "avatar_url": string | null,"created_at": string,"display_name": string,"id": string
@@ -489,6 +547,11 @@ isOneToOne: false
 "export_my_data":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"list_notifications":
+{ Args: { "before"?: number,"lim"?: number }; Returns: {
+              "actor_avatar": string,"actor_id": string,"actor_name": string,"card_id": string,"card_title": string,"client_id": string,"client_name": string,"column_name": string,"created_at": string,"data": Json,"id": number,"kind": string,"unread": boolean,"workspace_id": string,"workspace_name": string
+            }[]
+                           },
 "move_card_between":
 { Args: { "above"?: string,"below"?: string,"moved": string,"target": string }; Returns: {
               "archived_at": string | null,
@@ -547,6 +610,15 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"read_all_notifications":
+{ Args: { "up_to": number }; Returns: undefined
+                           },
+"read_card_notifications":
+{ Args: { "card": string }; Returns: undefined
+                           },
+"read_notifications":
+{ Args: { "items": (number)[] }; Returns: undefined
+                           },
 "set_card_labels":
 { Args: { "add"?: (string)[],"card": string,"remove"?: (string)[] }; Returns: {
               "card_id": string,
@@ -580,6 +652,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"unread_notification_count":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "update_card":
 { Args: { "add_labels"?: (string)[],"card": string,"fields"?: Json,"remove_labels"?: (string)[] }; Returns: {
               "archived_at": string | null,

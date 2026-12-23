@@ -58,6 +58,7 @@ const MOVES_FOCUS = new Set<CommandAction['type']>([
   'archive-card',
   'open-settings',
   'show-shortcuts',
+  'open-notifications',
 ]);
 
 type Found = { query: string; cards: (BoardCard & { workspace: string })[] };
@@ -185,6 +186,7 @@ export function CommandPalette({ userId }: { userId: string }) {
   async function run(action: CommandAction) {
     returnFocus.current = !MOVES_FOCUS.has(action.type);
     if (action.type === 'show-shortcuts') return openOverlay('shortcuts');
+    if (action.type === 'open-notifications') return openOverlay('notifications');
     setOpen(false);
     try {
       await perform(action);
@@ -234,6 +236,7 @@ export function CommandPalette({ userId }: { userId: string }) {
         setTheme(action.theme);
         return announceSuccess(`Theme set to ${THEME_LABELS[action.theme]}.`);
       case 'show-shortcuts':
+      case 'open-notifications':
         return;
     }
   }

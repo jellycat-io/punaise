@@ -1,0 +1,157 @@
+// The bell in the top bar and its panel: what others, the person's own MCP clients included, did
+// to the cards they created or are assigned (docs/decisions.md, "Notifications").
+import { Bell } from 'lucide-react';
+import { useEffect, useRef } from 'react';
+import { AppLink } from '@/app/link.tsx';
+import { boardPath, cardPath } from '@/app/routes.ts';
+import { closeOverlay, openOverlay, overlay, overlayReturn } from '@/app/shortcuts.ts';
+import { ClientBadge } from '@/components/client-badge.tsx';
+import { MemberAvatar } from '@/components/member-avatar.tsx';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/components/ui/popover';
+import type { Notification } from '@/db/notifications.ts';
+import { when } from '@/features/board/activity-words.ts';
+import { useToday } from '@/features/board/use-today.ts';
+import { notifyError } from '@/lib/notify.ts';
+import { cn } from '@/lib/utils.ts';
+import { bellName, notificationPhrase, shownCount } from './notification-words.ts';
+import { useNotifications } from './use-notifications.ts';
+
+function Item({ item, today, onOpen }: { item: Notification; today: string; onOpen: (item: Notification) => void }) {
+  const { before, after } = notificationPhrase(item, today);
+  const actor = item.actor_name ?? 'A deleted user';
+  const to = item.card_id ? cardPath(item.workspace_id, item.card_id) : boardPath(item.workspace_id);
+  return (
+    <li>
+      <AppLink
+        to={to}
+        onClick={(event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
+          onOpen(item);
+        }}
+        className="flex gap-3 rounded-md px-3 py-2.5 text-sm outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <MemberAvatar name={actor} avatarUrl={item.actor_avatar} size="sm" className="mt-0.5" />
+        <span className="flex min-w-0 flex-1 flex-col gap-1">
+          <span className={cn('wrap-anywhere', item.unread ? 'font-medium' : 'text-muted-foreground')}>
+            {item.unread && <span className="sr-only">Unread: </span>}
+            <span className="text-foreground">{actor}</span> {before}{' '}
+            <span className="text-foreground">“{item.card_title ?? 'a card'}”</span>
+            {after ? ` ${after}` : ''}
+          </span>
+          {item.client_name && <ClientBadge name={item.client_name} />}
+          <span className="text-xs text-muted-foreground">
+            {item.workspace_name} · <time dateTime={item.created_at}>{when(item.created_at)}</time>
+          </span>
+        </span>
+        {item.unread && <span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-primary" />}
+      </AppLink>
+    </li>
+  );
+}
+
+export function Notifications({ userId }: { userId: string }) {
+  const open = overlay.use() === 'notifications';
+  const today = useToday();
+  const { state, error, reload, loadOlder, markOpened, markAllRead } = useNotifications(userId);
+  // Focus goes back to the bell (or wherever the panel was opened from) unless an item opened a
+  // card, whose sheet takes it.
+  const returnFocus = useRef(true);
+  const list = useRef<HTMLDivElement>(null);
+  const unread = state?.unread ?? null;
+
+  // Fresh on every opening, from the bell or the palette: another tab may have read some.
+  useEffect(() => {
+    if (open) reload();
+  }, [open, reload]);
+
+  function setOpen(next: boolean, event?: Event) {
+    if (next) {
+      returnFocus.current = true;
+      openOverlay('notifications');
+    } else closeOverlay('notifications', event);
+  }
+
+  function opened(item: Notification) {
+    // A card that opens takes focus in its sheet; a deleted card's board, or the card already on
+    // screen, opens nothing new, so focus goes back where the panel was opened from.
+    returnFocus.current = !item.card_id || location.pathname === cardPath(item.workspace_id, item.card_id);
+    closeOverlay('notifications');
+    markOpened(item).catch((e: Error) => notifyError(e.message));
+  }
+
+  return (
+    <Popover open={open} onOpenChange={(next, details) => setOpen(next, details.event)}>
+      <PopoverTrigger
+        render={
+          <Button variant="ghost" size="icon" className="relative text-muted-foreground" aria-label={bellName(unread)}>
+            <Bell />
+            {unread ? (
+              <span
+                aria-hidden="true"
+                className="absolute -top-0.5 -right-0.5 min-w-4.5 rounded-full bg-primary px-1 text-center text-[11px] leading-4.5 font-semibold text-primary-foreground"
+              >
+                {shownCount(unread)}
+              </span>
+            ) : null}
+          </Button>
+        }
+      />
+      <PopoverContent
+        align="end"
+        className="w-[min(24rem,calc(100vw-1rem))] gap-0 p-0"
+        // The newest item first, not "Mark all read", where a stray Enter would read everything.
+        initialFocus={() => list.current?.querySelector('a') ?? true}
+        finalFocus={() => (returnFocus.current ? overlayReturn() : false)}
+      >
+        <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
+          <PopoverTitle className="text-sm font-semibold">Notifications</PopoverTitle>
+          {/* Not disabled: focus stays on it once everything is read. */}
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-disabled={!unread}
+            className="aria-disabled:opacity-50"
+            onClick={() => unread && markAllRead().catch((e: Error) => notifyError(e.message))}
+          >
+            Mark all read
+          </Button>
+        </div>
+        <div ref={list} className="max-h-[min(28rem,70dvh)] overflow-y-auto p-1">
+          {error && !state ? (
+            <div role="alert" className="flex flex-col items-start gap-2 p-3 text-sm">
+              <p>Notifications could not load.</p>
+              <Button variant="outline" size="sm" onClick={reload}>
+                Try again
+              </Button>
+            </div>
+          ) : !state ? (
+            <p className="p-3 text-sm text-muted-foreground">Loading…</p>
+          ) : state.items.length === 0 ? (
+            <p className="p-3 text-sm text-muted-foreground">
+              Nothing yet. Comments, handoffs and changes to the cards you created or are assigned show here.
+            </p>
+          ) : (
+            <ul aria-label="Notifications, newest first" className="flex flex-col">
+              {state.items.map((item) => (
+                <Item key={item.id} item={item} today={today} onOpen={opened} />
+              ))}
+            </ul>
+          )}
+          {state?.more && (
+            <div className="p-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="w-full"
+                onClick={() => loadOlder().catch((e: Error) => notifyError(e.message))}
+              >
+                Show older
+              </Button>
+            </div>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}

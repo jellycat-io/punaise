@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { onToast } from '@/components/ui/sonner';
-import { overlayOwns } from '@/app/shortcuts.ts';
+import { closeOverlay, overlay, overlayOwns } from '@/app/shortcuts.ts';
 import { Textarea } from '@/components/ui/textarea';
 import {
   addComment,
@@ -203,8 +203,14 @@ export function CardPanel(props: {
         if (open) return;
         if (details.reason === 'escape-key' && (details.event as KeyboardEvent).isComposing) return details.cancel();
         if (details.reason === 'outside-press' && onToast(details.event)) return details.cancel();
-        // The palette or the shortcuts sheet, open above the card, owns its own clicks and Escape.
-        if (overlayOwns(details.event)) return details.cancel();
+        // The palette, the shortcuts sheet or the notifications panel, open above the card, owns its
+        // own clicks and Escape. Base UI gives the modal sheet an Escape meant for the panel, a
+        // popover, so the sheet closes the panel itself.
+        if (overlayOwns(details.event)) {
+          if (details.reason === 'escape-key' && overlay.get() === 'notifications')
+            closeOverlay('notifications', details.event);
+          return details.cancel();
+        }
         blurActive();
         props.onClose();
       }}

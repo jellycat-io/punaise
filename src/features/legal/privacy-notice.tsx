@@ -26,6 +26,10 @@ export function PrivacyNotice() {
             assigned to, labels, checklists), comments, handoffs and GitHub links, and the activity log of who changed
             what and through which client. That is the service itself. Same basis.
           </li>
+          <li>
+            Your notifications: worked out from the activity log, plus which ones you have read. To show what others,
+            and your own MCP clients, did to the cards you created or are assigned. Same basis.
+          </li>
           <li>The MCP clients you authorize and what you allowed each to do. To enforce those limits. Same basis.</li>
           <li>
             Technical logs: sign-in events and IP addresses at the authentication service, and one line per request to

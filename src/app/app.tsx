@@ -7,6 +7,7 @@ import { SignIn } from '@/features/auth/sign-in.tsx';
 import { Board } from '@/features/board/board.tsx';
 import { Connections } from '@/features/oauth/connections.tsx';
 import { Consent } from '@/features/oauth/consent.tsx';
+import { Notifications } from '@/features/notifications/notifications.tsx';
 import { LegalNotice } from '@/features/legal/legal-notice.tsx';
 import { PrivacyNotice } from '@/features/legal/privacy-notice.tsx';
 import { CommandPalette } from '@/features/palette/command-palette.tsx';
@@ -94,6 +95,7 @@ export function App() {
           <span className="sr-only forced-colors:not-sr-only">Punaise</span>
         </AppLink>
         <div className="ml-auto flex items-center gap-3">
+          {shell && <Notifications userId={shell.user.id} />}
           <ThemeControl />
         </div>
       </header>

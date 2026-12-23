@@ -27,7 +27,8 @@ export type CommandAction =
   | { type: 'set-view'; view: CardView }
   | { type: 'set-theme'; theme: ThemeChoice }
   | { type: 'open-settings'; workspaceId: string }
-  | { type: 'show-shortcuts' };
+  | { type: 'show-shortcuts' }
+  | { type: 'open-notifications' };
 
 export type CommandGroup = 'Card' | 'Board' | 'Go to' | 'Filter' | 'App' | 'Cards' | 'Create';
 
@@ -196,6 +197,7 @@ export function buildCommands(context: CommandContext): Command[] {
         'appearance',
         'mode',
       ]);
+  add('App', 'notifications', 'Open notifications', { type: 'open-notifications' }, ['bell', 'unread', 'inbox']);
   add('App', 'shortcuts', 'Keyboard shortcuts', { type: 'show-shortcuts' }, ['keys', 'help', 'hotkeys']);
   return commands.toSorted((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
 }

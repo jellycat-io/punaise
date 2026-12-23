@@ -46,8 +46,15 @@ const ids = (c: CommandContext) => buildCommands(c).map((x) => x.id);
 const byId = (c: CommandContext, id: string) => buildCommands(c).find((x) => x.id === id);
 
 describe('buildCommands', () => {
-  test('off a board: workspaces, themes and the shortcuts, nothing for a board or card', () => {
-    expect(ids(context())).toEqual(['workspace:ws1', 'workspace:ws2', 'theme:light', 'theme:dark', 'shortcuts']);
+  test('off a board: workspaces, themes, notifications and the shortcuts, nothing for a board or card', () => {
+    expect(ids(context())).toEqual([
+      'workspace:ws1',
+      'workspace:ws2',
+      'theme:light',
+      'theme:dark',
+      'notifications',
+      'shortcuts',
+    ]);
   });
 
   test('groups come in order: the card, the board, workspaces, filters, the app', () => {

@@ -170,6 +170,17 @@ for (const [theme, selector] of [
     ['trace line on card', c('muted-foreground'), c('card'), 4.5],
     ['trace step count and hovered line on card', c('foreground'), c('card'), 4.5],
     ['trace disclosure focus ring on card', c('ring'), c('card'), 3],
+    // The bell in the top bar, its unread count, and the panel's items on --popover, hovered on
+    // --accent: read items in muted text, the unread dot and the focus ring inside an item.
+    ['bell icon on the page', c('muted-foreground'), c('background'), 3],
+    ['unread count on its badge', c('primary-foreground'), c('primary'), 4.5],
+    ['unread count badge on the page', c('primary'), c('background'), 3],
+    ['read notification text', c('muted-foreground'), c('popover'), 4.5],
+    ['read notification text, hovered', c('muted-foreground'), c('accent'), 4.5],
+    ['unread notification text, hovered', c('foreground'), c('accent'), 4.5],
+    ['unread dot on the panel', c('primary'), c('popover'), 3],
+    ['unread dot on a hovered item', c('primary'), c('accent'), 3],
+    ['notification focus ring on a hovered item', c('ring'), c('accent'), 3],
     // Dark fields are filled with --input at 30%, 50% on hover (the ui parts' dark:bg-input/30).
     ...(theme === 'dark'
       ? ([
