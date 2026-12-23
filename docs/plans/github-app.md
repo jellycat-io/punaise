@@ -73,9 +73,11 @@ with one check, and gives nothing (b) does not: both trust whatever holds Vercel
 environment, which already holds the private key. The database keeps only the secret's hash, so a
 database dump does not reveal it.
 
-What would change this: Supabase logging a failed RPC's parameters, which would put the secret in
-Postgres's logs. Probe 4 settles it; if it does, the secret moves to a request header the
-functions read through `request.headers`.
+Supabase does not log a failed RPC's parameters on the local stack: PostgREST sends them as
+statement parameters, and the error log shows `$1` (`log_parameter_max_length_on_error` is 0).
+Production's setting is not verified; the probe is `show log_parameter_max_length_on_error;` in
+its SQL editor, the owner's. If it is not 0, the secret moves to a request header the functions
+read through `request.headers`.
 
 ### The ingest functions
 
@@ -92,12 +94,21 @@ client cannot call them even with the secret. Each one:
    its repositories, before any write;
 4. bounds every input (lengths, enums, counts), as the MCP tools do.
 
+Pull request numbers are `bigint` throughout: a link's `ref` admits ten digits, past 32 bits.
+
+One function runs as the caller instead: `github_links_to_refresh(card, ws)`, `security invoker`,
+granted to `authenticated`, lists the covered pull requests a card or workspace links, never read
+or read over a minute ago first, 50 at most. RLS on `card_links` decides what the caller's token
+reaches; it writes nothing.
+
 | Function | Called from | Writes |
 | --- | --- | --- |
 | `github_seen(secret, delivery uuid)` | the webhook, before processing | nothing; true when the delivery is already recorded, and the route answers 200 and stops |
 | `github_installation(secret, installation bigint, action text, account text, account_type text, repos jsonb)` | `installation`, `installation_repositories` | `github_installations`, `github_installation_repos`; on `deleted`, `suspend` or repositories removed, purges (below) |
-| `github_pr_status(secret, installation bigint, repo_id bigint, owner text, repo text, number int, state text, draft bool, merged_at timestamptz, head_sha text, pr_updated_at timestamptz, action text)` | `pull_request`, refresh (with no action) | `github_pr_status` (older ignored, equal applied), then the card moves its change calls for, in the same transaction (below) |
-| `github_checks(secret, installation bigint, repo_id bigint, head_sha text, observed_at timestamptz, summary jsonb)` | `check_suite`, `check_run`, refresh | the checks columns of every status row of that repository with that head sha, unless a later snapshot is already stored |
+| `github_pr_status(secret, installation bigint, repo_id bigint, owner text, repo text, number bigint, state pr_state, head_sha text, pr_updated_at timestamptz)` | `pull_request`, refresh | `github_pr_status` (older ignored; equal or newer applied and always moving the stored time); returns whether the state or head changed. The server folds `draft` and `merged` into `state`. Slice 5 drops it and creates it again with the delivery's `action` and the moves |
+| `github_wants_checks(secret, installation bigint, repo_id bigint, head_sha text)` | `check_suite`, `check_run` | nothing; whether a stored pull request has that head, so commits nobody links cost no GitHub call |
+| `github_checks(secret, installation bigint, repo_id bigint, head_sha text, observed_at timestamptz, passed int, failed int, running int)` | after a head change, `check_*`, refresh | the checks columns of every status row of that repository with that head sha, unless a later snapshot is already stored |
+| `github_pr_gone(secret, installation bigint, repo_id bigint, number bigint)` | a refresh that reads a 404 | deletes that status row |
 | `github_done(secret, delivery uuid, event text)` | the webhook, after processing succeeded | `github_deliveries`, and prunes rows past 7 days, 100 at a time |
 | `github_verified(secret, nonce uuid, installations jsonb)` | the linking callback | upserts each installation and its repositories from GitHub's answer (the callback can arrive before the `installation` webhook), and records on the request the repository ids the person can reach in each |
 
@@ -151,8 +162,8 @@ them. At most 1,000 rows per installation. No read policy: the board reads cover
 `card_link_status`.
 
 An installation set to "All repositories" may send no `installation_repositories` event when a
-repository is created (not verified); a refresh that misses a repository reads the installation's
-repositories from the API before giving up.
+repository is created (not verified). Coverage does not depend on it: a workspace covers only the
+repositories an owner linked, and "Update repositories" reads them again.
 
 ### `workspace_github_installations`
 
@@ -581,7 +592,7 @@ Nothing below is done by a session; each step is the owner's.
 2. **Keys:** generate a private key (a `.pem` download) and a client secret. Keep the `.pem` out of
    the repository folder; delete the download once it is in Vercel.
 3. **Vercel**, production only (preview gets none, so previews show "not set up"):
-   `GITHUB_APP_ID`, `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`
+   `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`
    (the PEM, converted to PKCS#8: `openssl pkcs8 -topk8 -nocrypt -in key.pem`),
    `GITHUB_WEBHOOK_SECRET`, `GITHUB_INGEST_SECRET` (`openssl rand -hex 32`), and
    `VITE_GITHUB_APP_SLUG` (not secret: the App's URL name).
@@ -607,10 +618,11 @@ Each slice: its tests, its migration where it has one, the README, `docs/auth.md
    allows a session to drive the browser for it): (1) `state` comes back on the callback after
    `installations/new` with OAuth during install; (2) the App receives `check_suite` and
    `check_run` `completed` for a GitHub Actions run; (3) `/user/installations/{id}/repositories`
-   lists only what an organization member can reach; (4) a local RPC called with a wrong secret
-   leaves no parameter in the Postgres logs. Each answer goes into this plan, and the plan changes
+   lists only what an organization member can reach; (4) a failed RPC leaves no parameter in the
+   Postgres logs (local: none; production: the owner's `show` above). Each answer goes into this plan, and the plan changes
    where an answer says no.
-1. **The cache and the ingest** (`20261224000000_github_cache.sql`). The tables, enums,
+1. **The cache and the ingest** (`20261224000000_github_cache.sql`). The tables (coverage's
+   included, written by slice 3's linking), enums,
    `activity.source` and its check, `private.log_with`, the ingest functions with the secret's
    hash, the read policy and view, the signals, the purges, pruning, `export_my_data`, the
    `card_links_target` index. `bun run db:types`, `board.ts` (`CardLink` with its status).
