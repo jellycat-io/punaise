@@ -1,5 +1,6 @@
 // Notifications against local Supabase (`bun run test:db`): which actions notify whom, read and
 // unread, the read state's privacy, MCP refused, export and deletion. Skipped unless PUNAISE_DB=1.
+import { SQL } from 'bun';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { deleteMyAccount, exportMyData } from '../../src/db/account.ts';
 import * as board from '../../src/db/board.ts';
@@ -10,7 +11,7 @@ import {
   readNotifications,
   unreadNotificationCount,
 } from '../../src/db/notifications.ts';
-import { adminClient, cleanUp, grantedClient, join, testUser } from './oauth-fixture.ts';
+import { DB_URL, adminClient, cleanUp, grantedClient, join, testUser } from './oauth-fixture.ts';
 
 type User = Awaited<ReturnType<typeof testUser>>;
 
@@ -140,6 +141,17 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('notifications', () => {
     await board.releaseClaim(other.db, card.id);
     const agent = await grantedClient(other, ws.id, ['read', 'claim']);
     await board.nextCard(agent, ws.id, card.column_id ? { columnId: card.column_id } : {});
+    // Removing the holder from the workspace releases the claim, quietly too.
+    await board.claimCard(other.db, card.id);
+    const db = new SQL(DB_URL);
+    try {
+      await db`delete from public.memberships where workspace_id = ${ws.id} and user_id = ${other.id}`;
+      const released = await db`select 1 from public.activity
+        where card_id = ${card.id} and kind = 'card.claim_released' and data->>'reason' = 'left'`;
+      expect(released.length).toBe(1);
+    } finally {
+      await db.close();
+    }
     expect(await kinds(me)).toEqual([]);
   });
 

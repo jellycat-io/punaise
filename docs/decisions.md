@@ -1564,3 +1564,17 @@ each slice's own entry says what it built.
 - Tests: `tests/integration/claims.test.ts` (another holder's claim, 50 parallel `next_card`
   calls, expiry, renewal, done and archive, deletion and export), the claim part of
   `tests/integration/mcp.test.ts`, `tests/claim-words.test.ts`.
+
+### A removed member's claims
+
+- When a membership goes, that person's live claims in that workspace are released at once, with
+  the reason `left` ("released the claim: its holder left the workspace"), logged as any release
+  and notifying no one; an expired one is logged as expired, as at any sweep; their claims in other
+  workspaces stay. Why (the owner's call): a claim of
+  someone no longer in the workspace would keep `next_card` off the card for up to its lease, and
+  the board could no longer even name its holder.
+- A trigger on memberships does it (`20261223130000_claims_on_leave.sql`), so any removal is
+  covered: no product path removes a member yet, only a workspace's or an account's deletion,
+  where the release logs nothing, as before.
+- Tests: the removal case in `tests/integration/claims.test.ts`, the claim case in
+  `tests/integration/notifications.test.ts`.

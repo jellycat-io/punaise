@@ -75,6 +75,7 @@ function fieldChange(activity: Activity, members: Profile[], today: string): str
       const d = activity.data as { reason?: string; holder?: { user_id?: string | null; client_name?: string | null } };
       if (d.reason === 'done') return 'released the claim: the card is done';
       if (d.reason === 'archived') return 'released the claim: the card is archived';
+      if (d.reason === 'left') return 'released the claim: its holder left the workspace';
       const holder = d.holder?.user_id;
       if (holder === activity.actor_id && (d.holder?.client_name ?? null) === activity.client_name)
         return 'released the claim';

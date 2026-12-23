@@ -1,6 +1,6 @@
 // Claims and `next_card` against local Supabase (`bun run test:db`): the claim grant, a holder
 // refused in words, renewal, release and takeover, expiry, the ready column's rules, the order and
-// what is skipped, parallel callers, and what deletes take. Skipped unless PUNAISE_DB=1.
+// what is skipped, parallel callers, a member's removal, and what deletes take. Skipped unless PUNAISE_DB=1.
 import { SQL } from 'bun';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { deleteMyAccount, exportMyData } from '../../src/db/account.ts';
@@ -359,6 +359,72 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('claims', () => {
     const all = direct?.status === 'fulfilled' ? [...ids, direct.value.card_id] : ids;
     expect(new Set(all).size).toBe(all.length);
     expect((await board.listClaims(max.db, ws.id)).length).toBe(all.length);
+  });
+
+  test('a member removed loses their claims there at once, logged as left; their claims elsewhere stay', async () => {
+    const max = await testUser('max');
+    const ana = await testUser('ana');
+    const marrow = await board4(max);
+    const other = await board4(max, 'Other');
+    await join(marrow.ws.id, ana.id);
+    await join(other.ws.id, ana.id);
+    const card = await board.createCard(max.db, {
+      workspaceId: marrow.ws.id,
+      title: 'Hers',
+      columnId: marrow.ready.id,
+    });
+    const kept = await board.createCard(max.db, { workspaceId: other.ws.id, title: 'Kept', columnId: other.ready.id });
+    const mine = await board.createCard(max.db, {
+      workspaceId: marrow.ws.id,
+      title: 'Mine',
+      columnId: marrow.ready.id,
+    });
+    const agent = await grantedClient(ana, marrow.ws.id, ['read', 'claim']);
+    const viaAgent = await board.claimCard(agent, card.id);
+    const elsewhere = await board.claimCard(ana.db, kept.id);
+    const maxs = await board.claimCard(max.db, mine.id);
+    const stale = await board.createCard(max.db, {
+      workspaceId: marrow.ws.id,
+      title: 'Stale',
+      columnId: marrow.ready.id,
+    });
+    const ran = await board.claimCard(ana.db, stale.id);
+    await expire(stale.id);
+
+    const db = new SQL(DB_URL);
+    try {
+      await db`delete from public.memberships where workspace_id = ${marrow.ws.id} and user_id = ${ana.id}`;
+    } finally {
+      await db.close();
+    }
+    expect((await board.listClaims(max.db, marrow.ws.id)).map((k) => k.id)).toEqual([maxs.id]);
+    expect((await board.listClaims(max.db, other.ws.id)).map((k) => k.id)).toEqual([elsewhere.id]);
+    const left = (await log(max, marrow.ws.id))
+      .filter((a) => a.card_id === card.id || a.card_id === stale.id)
+      .slice(-2);
+    expect(left).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'card.claim_released',
+          card_id: card.id,
+          data: expect.objectContaining({
+            claim_id: viaAgent.id,
+            reason: 'left',
+            holder: { user_id: ana.id, client_name: 'Claude Code' },
+          }),
+        }),
+        // An expired claim of hers is logged as its expiry, written as hers, not as left.
+        expect.objectContaining({
+          kind: 'card.claim_expired',
+          card_id: stale.id,
+          actor_id: ana.id,
+          data: expect.objectContaining({ claim_id: ran.id }),
+        }),
+      ]),
+    );
+    // The account still deletes cleanly afterwards, its remaining claim with it.
+    await deleteMyAccount(ana.db);
+    expect(await board.listClaims(max.db, other.ws.id)).toEqual([]);
   });
 
   test('a workspace and an account delete take their claims, logging nothing; the export lists them', async () => {

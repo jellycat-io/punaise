@@ -56,6 +56,7 @@ describe('describeActivity', () => {
     ).toBe('released the claim held by a deleted user');
     expect(say('card.claim_released', { reason: 'done' })).toBe('released the claim: the card is done');
     expect(say('card.claim_released', { reason: 'archived' })).toBe('released the claim: the card is archived');
+    expect(say('card.claim_released', { reason: 'left' })).toBe('released the claim: its holder left the workspace');
     expect(say('card.claim_taken_over', { from: { user_id: 'ana', client_name: 'Claude Code' } })).toBe(
       'took over the claim from Ana via Claude Code',
     );
