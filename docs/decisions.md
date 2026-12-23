@@ -1772,3 +1772,30 @@ The owner's call: "The footer wraps on mobile and the footer style is ugly to sa
   version and its sha show from `sm` (640 px) up. The legal notice and the privacy notice stay one
   click from every page; the publisher's identity lives on the legal notice itself.
 - Links stay 24 px tall, 12 px apart.
+
+## 2026-12-24 · The GitHub App
+
+The owner approved `docs/plans/github-app.md` as written, with these rulings; the build follows it.
+
+- **A read-only App under `jellycat-io`, installable on any account** (the owner's call:
+  "jellycat-io, installable anywhere"), so it installs on `salty-max` too, where Marrow lives. It
+  asks for Pull requests, Checks and Metadata, all read, and Punaise never writes to GitHub. Why
+  any account is safe: a workspace links only the repositories the linker's own GitHub token can
+  reach in the installation.
+- **The webhook writes through `security definer` functions and an ingest secret**, not a login
+  role or a signature check in SQL. Only `anon` can run them; the database keeps the secret's
+  SHA-256; each one sets `punaise.source = 'github'`, which stamps activity as GitHub. Why: one way
+  into the database for both webhook and refresh writes, with no service-role key; every option
+  trusts Vercel's production environment, which already holds the private key.
+- **The webhook secret lives only in Vercel** (the owner's call, as recommended): the signature is
+  checked in the function, over the raw body, in constant time, before any parse or database call.
+- **The per-repository proof covers organization installations from the start** (as recommended):
+  the callback reads `GET /user/installations/{id}/repositories` with the person's token, revoked
+  at once, and only those repository ids are linked.
+- **Checks only** (as recommended): no commit statuses permission or `status` event, since GitHub
+  Actions reports checks.
+- **Card moves** (ship 2), all as recommended: a draft opening moves nothing until it is ready for
+  review; a card with several pull requests moves to Done once the last one is closed and at least
+  one merged; a merge with unmet criteria notifies and shows a marker derived at read time, and
+  the card stays.
+- **Two ships:** status first (no card ever moves), card moves after it has run a while.
