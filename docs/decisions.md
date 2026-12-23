@@ -1423,3 +1423,38 @@ to pick up and hand off cards.
   skills loaded as slash commands, the server listed as needing authentication. Not verified: the
   sign-in from the plugin against production, which is the owner's to do; Claude.ai and Claude
   Desktop as a custom connector.
+
+## 2026-12-23 · When each client was connected and last used
+
+The owner asked to tell apart the several "Claude" rows on Connections: Claude.ai and Claude
+Desktop register a new OAuth client for each connection. Migration
+`20261223080000_client_use.sql`.
+
+- **The stamp:** one row of `client_use` per person and client, written only by `touch_client`,
+  which the MCP server calls with the client's own token. It takes no argument and uses the
+  database's clock, so a client stamps only itself and never picks the time; it writes only while
+  the client holds a grant of the person's, and at most once per five minutes. The server also
+  skips the call for five minutes per warm instance, so a busy agent costs one call per five
+  minutes, not one per tool call. A failed stamp only logs; the request goes on. The stamp locks the client's grants, so a
+  revoke in flight finishes first and no stamp outlives the last grant. If the dates fail to
+  load, Connections still lists the clients and Revoke.
+- **Private, like the grant audit:** only its person reads it, on the web. It is not workspace
+  activity, so co-members and MCP clients never see it. It is in the data export, goes with the
+  account, and goes when the client's last grant does, revoking included (checked at commit, so
+  an edit that swaps every workspace keeps it).
+- **Connected on** is the earlier of the client's first grant still held and Supabase's live
+  consent (`auth.oauth_consents.granted_at`): both are written when the person approves, neither
+  ever moves earlier. Re-authorizing after a revoke sets a new consent time, and the revoke
+  removed the grants, so a reconnected client shows its new date.
+- **The source hint** is shown only when the registration settles it: "Claude.ai or Desktop"
+  when every redirect URI is Anthropic's documented callback
+  (`https://claude.ai/api/mcp/auth_callback` or its `claude.com` twin), since a code sent there
+  reaches only Claude.ai. Claude Code and Codex get none: their callback is on the person's
+  machine, where any program can register under their name, and their name is already on the
+  card. Not verified: production's Claude.ai clients' redirect URIs, probe
+  `select client_name, redirect_uris from auth.oauth_clients` on production.
+- **The card:** "Last used 3 hours ago · Connected 23 Dec 2026", or "Never used", each time in a
+  `<time datetime>` with the exact time as its title.
+- **Order:** last used first, never used last, then the latest connected: the client in use is
+  on top, and stale duplicates sink to where they can be revoked.
+- Tests: `tests/integration/client-use.test.ts`, `tests/clients.test.ts`, `tests/when.test.ts`.

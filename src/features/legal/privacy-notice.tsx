@@ -30,7 +30,11 @@ export function PrivacyNotice() {
             Your notifications: worked out from the activity log, plus which ones you have read. To show what others,
             and your own MCP clients, did to the cards you created or are assigned. Same basis.
           </li>
-          <li>The MCP clients you authorize and what you allowed each to do. To enforce those limits. Same basis.</li>
+          <li>
+            The MCP clients you authorize, what you allowed each to do, and when each was last used (to within five
+            minutes). To enforce those limits and tell your clients apart. Only you see when they were used, and it goes
+            when you revoke the client. Same basis.
+          </li>
           <li>
             Your grant history: each time you gave, changed or removed a client&apos;s access to a workspace. Only you
             see it, and it goes with your account. To keep a record of what you allowed. Same basis.

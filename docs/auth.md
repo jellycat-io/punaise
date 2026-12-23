@@ -44,8 +44,15 @@ grants, only workspaces they belong to; a grant row never changes its person, cl
 and its client name is Supabase's record of the client, never the request's. An action or a
 workspace taken away stops working at the client's next query, as revoking does.
 
+Connections lists each client with when it was connected (the earlier of its first grant still
+held and Supabase's live consent) and last used. The MCP server stamps the last use through
+`touch_client`, with the client's own token: the database takes its own clock, writes at most once
+per five minutes, only for the calling client and only while it holds a grant, and only the person
+reads the stamp, on the web. A client whose every redirect URI is Claude.ai's callback is also
+marked "Claude.ai or Desktop": a code sent there reaches only Claude.ai.
+
 Revoking (Connections page) deletes the grant rows, which cuts the client off at its very next
-query whatever tokens it still holds, then revokes Supabase's consent so its refresh token dies
+query whatever tokens it still holds and clears its last-use stamp, then revokes Supabase's consent so its refresh token dies
 too. Every grant given (consent), changed or removed (Connections, revoking) leaves a row in the
 person's private `grant_audit`, which only they read, on the web, and which goes with the account. The MCP server refuses a web-session token outright, so every MCP change is attributable to a
 client.
