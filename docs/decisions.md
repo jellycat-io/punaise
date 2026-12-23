@@ -172,9 +172,10 @@ palette and supersedes the values in "Colours measured, tokens changed to pass".
   (15.80:1); dark background #17121f, cards ink, text cream (17.19:1).
 - Light primary is violet with cream text (6.34:1; white would give 6.78, cream keeps the brand).
   Dark primary is lavender with ink text (9.59:1): cream on lavender would fail.
-- Focus rings stay at full colour, 2 px: violet on cream 6.34:1, lavender on the dark background
-  10.43:1. Current shadcn parts ship `ring-ring/50`, which the audit measured below 3:1, so the
-  parts keep `ring-2 ring-ring`.
+- The ui parts' focus rings are shadcn's stock `ring-3 ring-ring/50` ("Stock shadcn parts").
+  The page's `:focus-visible` outline on links and plain buttons, the toasts' outlines, the
+  sidebar's ring and Punaise's own components (the card tile, link rows, notification items)
+  stay at full colour, 2 px, and hold 3:1.
 - `--agent`, the colour of an MCP client's work, is teal (#0f766e light, #5eead4 dark), about 80°
   of hue from the violet, so a client's activity never reads as the person's own. A test holds it
   at least 60° away. Light teal on a column is the tightest plain token text pair, 4.69:1.
@@ -184,22 +185,22 @@ palette and supersedes the values in "Colours measured, tokens changed to pass".
   a card. The light value was #b42318, then #ab1f16, until the hovered tint measured 4.42:1 on
   the page and 4.39:1 on a column. `--destructive-foreground` (near-white in light, 7.57:1; ink in dark, 8.90:1) stays in the token set for text on a solid
   destructive fill.
-- Field borders (`--input`) are 3.45:1 on a light column and 3.72:1 on a dark card. Dark fields
-  are filled with `--input` at 30%, so the placeholder there is measured on the blend (5.29:1).
+- Field borders (`--input`) are shadcn's stock values ("Stock shadcn parts"). Dark fields are
+  filled with `--input` at 30%, so the placeholder there is measured on the blend.
 - Chart colours reach 3:1 on a card in both themes; nothing draws a chart yet.
 
-`tests/contrast.test.ts` pins 49 pairs in light and 52 in dark (21 each before; dark adds the
-field blends), and the agent hue rule for both.
+`tests/contrast.test.ts` pins 106 pairs in light and 111 in dark (dark adds the field blends),
+and the agent hue rule for both.
 
 ## 2026-12-20 · shadcn parts on Base UI, from the CLI, with local adaptations
 
 The parts are shadcn's Base UI parts, not Radix (the owner's call): Base UI has been shadcn's
 default since July 2026, and `components.json` was a copy of Jellycat Gestion's, whose `new-york`
-style pulled Radix. The config comes from `shadcn init --base base --preset vega`, run from
+style pulled Radix. The config comes from `shadcn init --base base`, run from
 `node_modules/.bin` (`shadcn` 4.24.1, a pinned dev dependency that pulls about 200 packages into
-the lockfile; none ship to the browser). Vega rather than the default Nova because it keeps
-new-york's shapes (`rounded-md`), so the switch does not restyle the app. `radix-ui` is no longer
-a dependency; `@base-ui/react` is.
+the lockfile; none ship to the browser). The style is `base-nova`, shadcn's default, with its
+denser sizes (`h-8` fields and buttons, `rounded-lg`) ("Stock shadcn parts"). `radix-ui` is no
+longer a dependency; `@base-ui/react` is.
 
 `init` also rewrites the theme, `src/lib/utils.ts` and the font; those are kept as they were: the
 brand tokens, Punaise's own `cn` on clsx and tailwind-merge (the registry imports shadcn's new 0.x
@@ -207,10 +208,8 @@ brand tokens, Punaise's own `cn` on clsx and tailwind-merge (the registry import
 `@import 'shadcn/tailwind.css'` to `src/styles.css`, which stays: the Base UI parts use its
 `data-open`, `data-checked` and similar variants.
 
-Each part keeps the full-colour 2 px focus ring (the registry's is `ring-ring/50`, below 3:1), and
-the destructive button's focus ring is full `ring-destructive` instead of a 20% tint. A hovered
-primary button stays at `bg-primary/90`: the registry's `/80` puts light text at 4.15:1 on a card. Pulled:
-button, badge, input, label, textarea, checkbox, select, sheet. Removed earlier: `native-select`.
+The parts' classes are the registry's own ("Stock shadcn parts"). Pulled: button, badge, input,
+label, textarea, checkbox, select, sheet. Removed earlier: `native-select`.
 
 The card's Column field is a shadcn Select and the consent page's boxes are shadcn Checkboxes.
 Checked in the browser on Base UI, by keyboard, at desktop width and at 375 px: the select is a
@@ -218,9 +217,9 @@ Checked in the browser on Base UI, by keyboard, at desktop width and at 375 px: 
 arrows, selects with Enter, returns focus to itself and closes alone on Escape (the panel or sheet
 stays open); the move is announced in both layouts. Each checkbox (a `<span role="checkbox">`) is
 named by its label (a click on the label toggles) and described by its hint; Space toggles, Enter
-does not, and focus shows the full ring. A focused field marked invalid shows the full focus ring
-and border (measured on the production build); the registry's invalid ring and border would win
-over focus, so each part adds `aria-invalid:focus-visible:` ring and border classes. Not verified with VoiceOver or NVDA themselves: the probe is a pass with each.
+does not, and focus shows the ring. A focused field marked invalid shows the registry's invalid
+ring and border, which win over the focus ring. Not verified with VoiceOver or NVDA themselves:
+the probe is a pass with each.
 
 ## 2026-12-20 · The card panel below md is a sheet
 
@@ -346,22 +345,21 @@ except light `--destructive-foreground`, now white (7.68:1). `neutral` rather th
 neither the violet nor Vercel's greys want.
 
 - Light: page and cards white, text #0a0a0a (19.80:1), muted and columns #f5f5f5, muted text
-  #666666 (5.27:1 on a column, the tightest), borders #e5e5e5, field borders #8a8a8a (3.17:1 on a
-  column). Primary text is now white on violet (6.78:1; cream only made sense on a cream page).
+  #666666 (5.27:1 on a column, the tightest), borders and field borders #e5e5e5. Primary text is now white on violet (6.78:1; cream only made sense on a cream page).
 - Dark: page #0a0a0a, cards and popovers #171717, columns #121212, muted and secondary #262626,
   text #fafafa (18.97:1), muted text #b3b3b3 (4.57:1 in a hovered select, the tightest, where
-  shadcn's #a1a1a1 would give 3.7:1), borders #2e2e2e, field borders #737373 (3.78:1 on a card). Primary stays lavender with ink text (9.59:1).
-- shadcn's own `muted-foreground` (#737373 light) gives 4.35:1 on #f5f5f5 and its `input`
-  (#e5e5e5) is a 1.16:1 field border on a column, so both are darker here: the contrast floor wins over the
-  stock values.
+  shadcn's #a1a1a1 would give 3.7:1), borders white at 10% and field borders white at 15%,
+  shadcn's own (`#ffffff1a`, `#ffffff26`). Primary stays lavender with ink text (9.59:1).
+- shadcn's own `muted-foreground` (#737373 light) gives 4.35:1 on #f5f5f5, so it is darker here:
+  for text the contrast floor wins over the stock value.
 - The wordmarks were checked in the browser in both themes and measured: the light file's ink text
   on white is 16.9:1 and its violet mark 6.78:1; the dark file's cream text on #0a0a0a 18.5:1 and
   its lavender mark 11.24:1.
 - In light the ghost "Add a card" button's hover (`bg-muted`) is the column's own grey, so the
   hover barely shows; its focus ring and pointer still do. Not a WCAG failure.
 
-`tests/contrast.test.ts` adds a field border on a secondary surface and, in dark, the placeholder
-in a field on a column and in a hovered select.
+`tests/contrast.test.ts` adds, in dark, the placeholder in a field on a column and in a hovered
+select.
 
 ## 2026-12-20 · Client colours after consent, no marks
 
@@ -445,8 +443,8 @@ holds the name and email, Account, Connections and Sign out; the nav keeps Works
   trigger with its ring; a link item closes the menu and focus goes to the new page. At 375 px
   the menu fits with no horizontal scroll.
 - shadcn's menu and select items show the highlighted item only as `bg-accent`, 1.09:1 on the
-  popover with the neutral accent, so both parts add a full-colour 2 px inset ring on
-  keyboard focus. Base UI's link item has no shadcn wrapper; `DropdownMenuLinkItem` is added to
+  popover with the neutral accent, as the registry ships them ("Stock shadcn parts"). Base UI's
+  link item has no shadcn wrapper; `DropdownMenuLinkItem` is added to
   the part with an item's styles. The registry's `cn` import is rewritten to Punaise's own.
 - Not verified: a real GitHub sign-in in the browser pane, which needs the owner's GitHub
   password; the avatar was checked by setting a GitHub avatar URL on the local test user's
@@ -1218,8 +1216,7 @@ Slice 6 of `docs/plans/kanban-v2.md`, with no migration.
 - **The parts:** shadcn's Command, on `cmdk` 1.1.1, which brings `@radix-ui/react-dialog`,
   `primitive`, `id` and `compose-refs` with it; only cmdk's list and input render, inside Base UI's
   Dialog. Local changes to the registry's file: the sr-only title and description sit inside the
-  popup, so the dialog is named and described; the field's focus ring is the app's `ring-2
-  ring-ring`; the input's `aria-activedescendant` follows the highlighted item, which cmdk 1.1
+  popup, so the dialog is named and described; the input's `aria-activedescendant` follows the highlighted item, which cmdk 1.1
   leaves unset for the first one; the input takes focus as it mounts, so keys typed straight after
   ⌘K land in it. Keys show in shadcn's Kbd, with a spoken name for each glyph. Every registry part
   imports `cn` from `@/lib/utils` (clsx with tailwind-merge); the npm `cn` package the registry
@@ -1266,11 +1263,10 @@ A card's activity renders with shadcn's Trace, in `created_at` then `id` order. 
   when the day differs.
 - **Comments and handoffs** keep their own Comments section, where the text is read in full; the
   trace shows each as one line ("commented", "handed off"), so the order of events stays whole.
-- **Local changes** to the registry's file: the focus ring is `ring-2 ring-ring` and the time uses
-  `text-muted-foreground` at full strength, both for contrast.
-- **Contrast** is pinned in `tests/contrast.test.ts` for the trace line, the step count and the
-  focus ring, and for the palette's heading, chosen item, field border, placeholder and keys, in
-  both themes.
+- **Local change** to the registry's file: the time uses `text-muted-foreground` at full
+  strength, for text contrast.
+- **Contrast** is pinned in `tests/contrast.test.ts` for the trace line and the step count, and
+  for the palette's heading, chosen item, placeholder and keys, in both themes.
 
 ## 2026-12-23 · Notifications
 
@@ -1691,3 +1687,45 @@ The owner's rulings, all as `docs/plans/acceptance-criteria.md` recommended; the
   check, a direct PostgREST update, `security_invoker`, races, renumbering per kind, the export),
   the criteria parts of `mcp.test.ts`, `notifications.test.ts` and `checklists.test.ts`,
   `tests/criteria.test.ts`, `tests/activity-words.test.ts`, `tests/notification-words.test.ts`.
+
+## 2026-12-23 · Stock shadcn parts
+
+The parts in `src/components/ui/` are shadcn's `base-nova` registry parts with the registry's own
+classes, and `--border`, `--input` and the radius are shadcn's neutral values for it (the owner's
+calls: "vercel does not seem to bother with contrasts so for now let's use stocks", then "go
+nova"). Why: the app should look like stock shadcn, as Vercel's own products do, rather than
+carry the contrast-driven changes that made it differ.
+
+This is a **known WCAG 2.2 AA exception** (1.4.11 and 1.4.3), the owner's informed call:
+
+- Field edges are under 3:1: `--input` #e5e5e5 in light (1.16:1 on a column, 1.26:1 on white),
+  white at 15% in dark (1.58:1 on a card).
+- The ui parts' focus rings are `ring-3 ring-ring/50`, under 3:1 in light (2.35:1 on white with
+  the violet). The full-colour outlines and rings outside the parts keep their 3:1 pins.
+  A destructive button's ring is the registry's 20% tint (40% in dark). Menu and select items
+  show keyboard focus only as `bg-accent`.
+- A hovered primary button is `bg-primary/80`; its text is held at 3:1 in light, not 4.5:1
+  (4.43:1 on a card with the violet).
+
+What stays: every behaviour, label, aria and focus change the parts carried, the local `cn`
+import, Geist, the brand tokens, the text contrast of the theme's tokens, and Punaise's own
+components outside `src/components/ui/`. `tests/contrast.test.ts` drops the field-border and
+parts' focus-ring pins, holds the light hovered primary at 3:1, and keeps every other pin.
+Each part's remaining difference from the registry:
+
+- alert-dialog, avatar, badge, checkbox, collapsible, input, input-group, kbd, label, select,
+  sheet, skeleton, textarea, tooltip: none.
+- button: `aria-disabled:opacity-50`, so a control that stays focusable while disabled looks it.
+- command: `aria-activedescendant` follows the highlighted item; `finalFocus` passes through
+  to the dialog; the sr-only title and description sit inside the popup.
+- dialog: only the parts the app uses are kept and exported.
+- dropdown-menu: `DropdownMenuLinkItem`, Base UI's link item with an item's classes.
+- popover: an `anchor` prop passes through to the positioner.
+- progress: a comment on the fill's contrast.
+- sidebar: the shortcut is Cmd+B on a Mac and Ctrl+B elsewhere, ignored while another modal is
+  open; the trigger is named "Sidebar", with `aria-expanded`, `aria-keyshortcuts` and its icon
+  `aria-hidden`; the mobile sheet is named "Navigation", has no description and keeps its close
+  button; tooltips are disabled while the labels show; no
+  cookie; unused parts removed.
+- sonner: Punaise's own toaster (live regions, keyboard focus in the stack, error clearance).
+- trace: the time at full `text-muted-foreground`, for text contrast.

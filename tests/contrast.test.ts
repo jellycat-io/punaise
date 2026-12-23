@@ -1,6 +1,8 @@
 // WCAG 2.2 contrast of the theme tokens in src/styles.css, both themes: text pairs need
 // 4.5:1 (1.4.3), boundaries and focus indicators 3:1 (1.4.11). A token change that drops a
-// pair below its floor fails here.
+// pair below its floor fails here. Known exception (docs/decisions.md, "Stock shadcn parts"): field
+// edges, the ui parts' `ring-ring/50` focus rings and the hovered primary button are shadcn's
+// stock values, so the pins that held them at their floors are gone or relaxed.
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { LABEL_COLORS } from '../src/domain/label-palette.ts';
@@ -9,10 +11,14 @@ type Rgb = [number, number, number];
 
 function tokens(css: string, selector: string): Record<string, string> {
   const block = new RegExp(`${selector.replace('.', '\\.')}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? '';
-  return Object.fromEntries([...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6})/gi)].map((m) => [m[1], m[2]]));
+  return Object.fromEntries(
+    [...block.matchAll(/--([\w-]+):\s*(#[0-9a-f]{6}(?:[0-9a-f]{2})?)\b/gi)].map((m) => [m[1], m[2]]),
+  );
 }
 
 const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as Rgb;
+/** A `#rrggbbaa` token's alpha, 1 for `#rrggbb`. */
+const alphaOf = (hex: string): number => (hex.length === 9 ? parseInt(hex.slice(7), 16) / 255 : 1);
 
 const linear = (c: number) => (c / 255 <= 0.04045 ? c / 255 / 12.92 : ((c / 255 + 0.055) / 1.055) ** 2.4);
 
@@ -46,11 +52,19 @@ for (const [theme, selector] of [
   ['dark', '.dark'],
 ] as const) {
   const t = tokens(css, selector);
-  const c = (name: string): Rgb => {
+  const hex = (name: string): string => {
     const value = t[name] ?? tokens(css, ':root')[name];
     if (!value) throw new Error(`no --${name} in ${selector}`);
-    return rgb(value);
+    return value;
   };
+  /** An opaque token. A translucent one is measured on its surface, through `fill`. */
+  const c = (name: string): Rgb => {
+    if (alphaOf(hex(name)) !== 1) throw new Error(`--${name} is translucent: measure it with fill()`);
+    return rgb(hex(name));
+  };
+  /** `name` at `alpha` (`bg-input/30`) over `bottom`, its own alpha included. */
+  const fill = (name: string, alpha: number, bottom: Rgb): Rgb =>
+    over(rgb(hex(name)), alphaOf(hex(name)) * alpha, bottom);
   const surfaces = ['background', 'card', 'column', 'muted'] as const;
 
   // [what, foreground, background, floor]
@@ -77,26 +91,26 @@ for (const [theme, selector] of [
     ['primary as text on card', c('primary'), c('card'), 4.5],
     ['checked checkbox on card', c('primary'), c('card'), 3],
     ['progress fill on card', c('primary'), c('card'), 3],
-    ['focus ring on background', c('ring'), c('background'), 3],
-    ['focus ring on card', c('ring'), c('card'), 3],
-    ['focus ring on a column', c('ring'), c('column'), 3],
-    ['field border on card', c('input'), c('card'), 3],
-    ['field border on background', c('input'), c('background'), 3],
-    ['field border on a column', c('input'), c('column'), 3],
-    ['field border on a popover', c('input'), c('popover'), 3],
-    ['field border on a secondary surface', c('input'), c('secondary'), 3],
+    // Full-colour focus outlines and rings outside the ui parts' `ring-ring/50`: the page's
+    // `:focus-visible` outline on links and plain buttons, the toasts', the card tile's, the
+    // notification item's on --accent, and the sidebar part's own `ring-sidebar-ring`.
+    ...(['background', 'card', 'column', 'popover', 'accent'] as const).map((s): [string, Rgb, Rgb, number] => [
+      `full focus ring on ${s}`,
+      c('ring'),
+      c(s),
+      3,
+    ]),
+    ['sidebar focus ring', c('sidebar-ring'), c('sidebar'), 3],
+    ['sidebar focus ring on a hovered row', c('sidebar-ring'), c('sidebar-accent'), 3],
     ...[1, 2, 3, 4, 5].map((n): [string, Rgb, Rgb, number] => [`chart ${n} on card`, c(`chart-${n}`), c('card'), 3]),
     ['sidebar text', c('sidebar-foreground'), c('sidebar'), 4.5],
     ['sidebar primary text', c('sidebar-primary-foreground'), c('sidebar-primary'), 4.5],
     ['sidebar highlighted text', c('sidebar-accent-foreground'), c('sidebar-accent'), 4.5],
-    ['sidebar focus ring', c('sidebar-ring'), c('sidebar'), 3],
     // The app sidebar: the group label at 70%, the email in muted text (also on a hovered row), the
-    // focus ring on a hovered or current row, the current workspace's filled tile and the rail's
-    // mark against the sidebar.
+    // current workspace's filled tile and the rail's mark against the sidebar.
     ['sidebar group label', over(c('sidebar-foreground'), 0.7, c('sidebar')), c('sidebar'), 4.5],
     ['sidebar muted text', c('muted-foreground'), c('sidebar'), 4.5],
     ['sidebar muted text on a hovered row', c('muted-foreground'), c('sidebar-accent'), 4.5],
-    ['sidebar focus ring on a hovered row', c('sidebar-ring'), c('sidebar-accent'), 3],
     ['current workspace tile on the sidebar', c('sidebar-primary'), c('sidebar'), 3],
     ['current workspace tile on a hovered row', c('sidebar-primary'), c('sidebar-accent'), 3],
     ['sidebar mark', c('sidebar-primary'), c('sidebar'), 3],
@@ -108,7 +122,7 @@ for (const [theme, selector] of [
     ['footer hovered or current link on background', c('foreground'), c('background'), 4.5],
     ['footer blank to fill', c('foreground'), c('muted'), 4.5],
     // Toasts sit on --popover over any page: the text, the success and error icons, the error
-    // toast's border against the page and a column, the close button's ring and hover, and focus.
+    // toast's border against the page and a column, the close button and its hover.
     ['toast text', c('popover-foreground'), c('popover'), 4.5],
     ['success toast icon', c('primary'), c('popover'), 3],
     ['error toast icon', c('destructive'), c('popover'), 3],
@@ -118,8 +132,6 @@ for (const [theme, selector] of [
     // Undo is the toast's text colour as a fill, with the toast's fill as its text.
     ['toast Undo text on its fill', c('popover'), c('popover-foreground'), 4.5],
     ['hovered toast close button text', c('accent-foreground'), c('accent'), 4.5],
-    ['toast focus ring on a toast', c('ring'), c('popover'), 3],
-    ['toast focus ring on a column', c('ring'), c('column'), 3],
     // A card's drop slot: a --primary dashed border between the target column, tinted with
     // --primary at 5%, and the slot's own fill, a further 10%.
     ['drop slot border on the target column', c('primary'), over(c('primary'), 0.05, c('column')), 3],
@@ -131,12 +143,13 @@ for (const [theme, selector] of [
       c(s),
       3,
     ]),
-    // A hovered primary button is --primary at 90% over the page, a card or a column.
+    // A hovered primary button is --primary at 80% over the page, a card or a column, as shadcn
+    // ships it. In light it is part of the known exception: held at 3:1, not 4.5:1.
     ...(['background', 'card', 'column'] as const).map((s): [string, Rgb, Rgb, number] => [
       `hovered primary button text on ${s}`,
       c('primary-foreground'),
-      over(c('primary'), 0.9, c(s)),
-      4.5,
+      over(c('primary'), 0.8, c(s)),
+      theme === 'light' ? 3 : 4.5,
     ]),
     // The destructive button is its own colour on a tint of itself: 10% (20% hovered) in light,
     // 20% (30% hovered) in dark, over a card, the page or a column.
@@ -158,21 +171,21 @@ for (const [theme, selector] of [
     // The chip's dot marks it apart from the tile it sits on (1.4.11).
     ...LABEL_COLORS.map((l): [string, Rgb, Rgb, number] => [`${l} label dot on a card`, c(`label-${l}`), c('card'), 3]),
     // The command palette sits on --popover: its group headings and a card's workspace in muted
-    // text, the chosen command on --muted with its workspace, the search field's border and ring.
+    // text, the chosen command on --muted with its workspace, and the search field, filled with --input
+    // at 30% in both themes.
     ['palette group heading', c('muted-foreground'), c('popover'), 4.5],
     ['palette chosen command', c('foreground'), c('muted'), 4.5],
     ['palette workspace on the chosen command', c('muted-foreground'), c('muted'), 4.5],
-    ['palette search field border', c('input'), c('popover'), 3],
-    ['palette search field focus ring', c('ring'), c('popover'), 3],
+    ['placeholder in the palette search field', c('muted-foreground'), fill('input', 0.3, c('popover')), 4.5],
+    ['text in the palette search field', c('foreground'), fill('input', 0.3, c('popover')), 4.5],
     // The Kbd part: its text on --muted.
     ['shortcut key text', c('muted-foreground'), c('muted'), 4.5],
     // The card's activity trace, on the card sheet: lines and times in muted text, a run's step
-    // count and a hovered line in full text, its disclosure's focus ring.
+    // count and a hovered line in full text.
     ['trace line on card', c('muted-foreground'), c('card'), 4.5],
     ['trace step count and hovered line on card', c('foreground'), c('card'), 4.5],
-    ['trace disclosure focus ring on card', c('ring'), c('card'), 3],
     // The bell in the top bar, its unread count, and the panel's items on --popover, hovered on
-    // --accent: read items in muted text, the unread dot and the focus ring inside an item.
+    // --accent: read items in muted text, the unread dot.
     ['bell icon on the page', c('muted-foreground'), c('background'), 3],
     ['unread count on its badge', c('primary-foreground'), c('primary'), 4.5],
     ['unread count badge on the page', c('primary'), c('background'), 3],
@@ -181,17 +194,14 @@ for (const [theme, selector] of [
     ['unread notification text, hovered', c('foreground'), c('accent'), 4.5],
     ['unread dot on the panel', c('primary'), c('popover'), 3],
     ['unread dot on a hovered item', c('primary'), c('accent'), 3],
-    ['notification focus ring on a hovered item', c('ring'), c('accent'), 3],
     // Dark fields are filled with --input at 30%, 50% on hover (the ui parts' dark:bg-input/30).
     ...(theme === 'dark'
       ? ([
-          ['placeholder in a field on card', c('muted-foreground'), over(c('input'), 0.3, c('card')), 4.5],
-          ['placeholder in a field on background', c('muted-foreground'), over(c('input'), 0.3, c('background')), 4.5],
-          ['placeholder in a field on a column', c('muted-foreground'), over(c('input'), 0.3, c('column')), 4.5],
-          ['placeholder in a hovered select on card', c('muted-foreground'), over(c('input'), 0.5, c('card')), 4.5],
-          ['text in a hovered field on card', c('foreground'), over(c('input'), 0.5, c('card')), 4.5],
-          ['placeholder in the palette search field', c('muted-foreground'), over(c('input'), 0.3, c('popover')), 4.5],
-          ['text in the palette search field', c('foreground'), over(c('input'), 0.3, c('popover')), 4.5],
+          ['placeholder in a field on card', c('muted-foreground'), fill('input', 0.3, c('card')), 4.5],
+          ['placeholder in a field on background', c('muted-foreground'), fill('input', 0.3, c('background')), 4.5],
+          ['placeholder in a field on a column', c('muted-foreground'), fill('input', 0.3, c('column')), 4.5],
+          ['placeholder in a hovered select on card', c('muted-foreground'), fill('input', 0.5, c('card')), 4.5],
+          ['text in a hovered field on card', c('foreground'), fill('input', 0.5, c('card')), 4.5],
         ] as [string, Rgb, Rgb, number][])
       : []),
   ];
