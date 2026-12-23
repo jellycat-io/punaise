@@ -5,6 +5,8 @@ import {
   FULL_URL,
   ONLY_PULL_REQUESTS,
   parseGithubLink,
+  parseGithubRepository,
+  repositoryUrl,
   type GithubLink,
 } from '../src/domain/github-link.ts';
 
@@ -113,5 +115,71 @@ describe('githubUrl and linkLabel', () => {
     expect(githubUrl(ok('https://www.github.com/o/r/pull/3'))).toBe('https://github.com/o/r/pull/3');
     expect(linkLabel(ok('https://github.com/o/r/pull/12'))).toBe('o/r#12');
     expect(githubUrl({ owner: 'o', repo: 'r', kind: 'issue', ref: '1' })).toBe('');
+  });
+});
+
+const repo = (input: string): string => {
+  const parsed = parseGithubRepository(input);
+  if (!parsed.ok) throw new Error(`refused ${input}: ${parsed.error}`);
+  return parsed.repository;
+};
+const refusal = (input: string): string => {
+  const parsed = parseGithubRepository(input);
+  if (parsed.ok) throw new Error(`accepted ${input}`);
+  return parsed.error;
+};
+
+describe('parseGithubRepository', () => {
+  test('reads owner/name as typed, trimmed', () => {
+    expect(repo('salty-max/marrow')).toBe('salty-max/marrow');
+    expect(repo('  jellycat-io/punaise \n')).toBe('jellycat-io/punaise');
+    expect(repo('a/.github')).toBe('a/.github');
+  });
+
+  test('normalises a pasted GitHub URL', () => {
+    for (const input of [
+      'https://github.com/jellycat-io/punaise',
+      'https://github.com/jellycat-io/punaise/',
+      'https://github.com/jellycat-io/punaise.git',
+      'http://www.github.com/jellycat-io/punaise.git/',
+      'github.com/jellycat-io/punaise',
+      'https://github.com/jellycat-io/punaise?tab=readme#top',
+    ])
+      expect(repo(input)).toBe('jellycat-io/punaise');
+  });
+
+  test('keeps the case it was given', () => {
+    expect(repo('https://github.com/Jellycat-IO/Punaise')).toBe('Jellycat-IO/Punaise');
+  });
+
+  test('refuses deeper pages, other hosts and schemes', () => {
+    for (const input of [
+      'https://github.com/jellycat-io/punaise/pull/12',
+      'https://github.com/jellycat-io/punaise/tree/main',
+      'https://github.com/jellycat-io',
+      'https://gitlab.com/jellycat-io/punaise',
+      'https://github.com:8443/jellycat-io/punaise',
+      'https://me:pw@github.com/jellycat-io/punaise',
+      'javascript:alert(1)',
+      'jellycat-io',
+      'a/b/c',
+      '',
+      '   ',
+    ])
+      expect(refusal(input)).toContain('not a GitHub');
+  });
+
+  test('refuses names GitHub would refuse', () => {
+    expect(refusal('-bad/repo')).toBe('"-bad" is not a GitHub account name');
+    expect(refusal('a--b/repo')).toBe('"a--b" is not a GitHub account name');
+    expect(refusal(`${'a'.repeat(40)}/repo`)).toContain('account name');
+    expect(refusal('owner/..')).toBe('".." is not a GitHub repository name');
+    expect(refusal('owner/has space')).toContain('not a GitHub');
+    expect(refusal(`owner/${'r'.repeat(101)}`)).toContain('repository name');
+    expect(refusal('owner/.git')).toBe('not a GitHub repository: use owner/name or its GitHub URL');
+  });
+
+  test('builds the repository page', () => {
+    expect(repositoryUrl('jellycat-io/punaise')).toBe('https://github.com/jellycat-io/punaise');
   });
 });

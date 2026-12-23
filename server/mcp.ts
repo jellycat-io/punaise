@@ -100,7 +100,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   server.registerTool(
     'list_workspaces',
     {
-      description: 'The workspaces this client was granted, with their columns.',
+      description:
+        'The workspaces this client was granted, with their columns and their GitHub repository (owner/name, or null).',
       annotations: { readOnlyHint: true },
     },
     run('list_workspaces', async () =>
@@ -108,6 +109,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         (await board.listWorkspaces(db)).map(async (w) => ({
           id: w.id,
           name: w.name,
+          repository: w.repository,
           columns: (await board.listColumns(db, w.id)).map((c) => c.name),
         })),
       ),

@@ -1,10 +1,11 @@
-// Renaming and deleting workspaces against local Supabase (`bun run test:db`): only an owner on
-// the web may do either, and a delete leaves nothing of the workspace behind. Skipped unless
-// PUNAISE_DB=1.
+// Renaming, deleting and naming the repository of workspaces against local Supabase (`bun run
+// test:db`): only an owner on the web may do any of it, and a delete leaves nothing behind.
+// Skipped unless PUNAISE_DB=1.
+import { SQL } from 'bun';
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as board from '../../src/db/board.ts';
 import { deleteMyAccount, exportMyData } from '../../src/db/account.ts';
-import { adminClient, cleanUp, grantedClient, join, testUser } from './oauth-fixture.ts';
+import { adminClient, cleanUp, DB_URL, grantedClient, join, testUser } from './oauth-fixture.ts';
 
 /** Every table that holds a workspace's rows, by `workspace_id`. */
 const TABLES = ['columns', 'cards', 'comments', 'card_links', 'activity', 'memberships', 'mcp_grants'] as const;
@@ -32,6 +33,18 @@ async function filled(user: Awaited<ReturnType<typeof testUser>>, name: string) 
   await board.addLink(user.db, card.id, { kind: 'pr', owner: 'o', repo: 'r', ref: '1' });
   const agent = await grantedClient(user, workspace.id);
   return { workspace, card, agent };
+}
+
+/** The workspace's repository changes, as the log holds them, oldest first. */
+async function repositoryLog(db: board.Db, workspaceId: string) {
+  const { data, error } = await db
+    .from('activity')
+    .select('actor_id, client_id, data')
+    .eq('workspace_id', workspaceId)
+    .eq('kind', 'workspace.repository_changed')
+    .order('created_at');
+  if (error) throw error;
+  return data;
 }
 
 describe.skipIf(process.env.PUNAISE_DB !== '1')('workspaces', () => {
@@ -170,5 +183,105 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('workspaces', () => {
       .single();
     if (error) throw error;
     expect(data).toEqual({ name: 'Shared', created_by: null });
+  });
+
+  describe('the repository', () => {
+    test('an owner sets it at creation from a URL, changes it and clears it, each change logged', async () => {
+      const max = await testUser('max');
+      const marrow = await board.createWorkspace(max.db, 'Marrow', 'https://github.com/salty-max/marrow.git/');
+      expect(marrow.repository).toBe('salty-max/marrow');
+
+      const moved = await board.setWorkspaceRepository(max.db, marrow.id, 'github.com/jellycat-io/marrow');
+      expect(moved.repository).toBe('jellycat-io/marrow');
+      const cleared = await board.setWorkspaceRepository(max.db, marrow.id, '  ');
+      expect(cleared.repository).toBeNull();
+      expect(cleared.name).toBe('Marrow');
+
+      const entry = (from: string | null, to: string | null) => ({
+        actor_id: max.id,
+        client_id: null,
+        data: { from, to },
+      });
+      expect(await repositoryLog(max.db, marrow.id)).toEqual([
+        entry(null, 'salty-max/marrow'),
+        entry('salty-max/marrow', 'jellycat-io/marrow'),
+        entry('jellycat-io/marrow', null),
+      ]);
+    });
+
+    test('a workspace made without one has none and logs nothing; a rename logs no repository change', async () => {
+      const max = await testUser('max');
+      const marrow = await board.createWorkspace(max.db, 'Marrow');
+      expect(marrow.repository).toBeNull();
+      await board.renameWorkspace(max.db, marrow.id, 'Marrow 2');
+      expect(await repositoryLog(max.db, marrow.id)).toEqual([]);
+    });
+
+    test('a member who is not an owner cannot set it', async () => {
+      const owner = await testUser('owner');
+      const member = await testUser('member');
+      const shared = await board.createWorkspace(owner.db, 'Shared', 'jellycat-io/punaise');
+      await join(shared.id, member.id);
+
+      await expect(board.setWorkspaceRepository(member.db, shared.id, 'member/theirs')).rejects.toThrow(
+        'set the repository: not found, or not granted',
+      );
+      await expect(board.setWorkspaceRepository(member.db, shared.id, null)).rejects.toThrow('not granted');
+      expect((await board.listWorkspaces(owner.db))[0]?.repository).toBe('jellycat-io/punaise');
+    });
+
+    test('an MCP client cannot set it, but reads it', async () => {
+      const max = await testUser('max');
+      const { workspace, agent } = await filled(max, 'Marrow');
+      await board.setWorkspaceRepository(max.db, workspace.id, 'jellycat-io/punaise');
+
+      await expect(board.setWorkspaceRepository(agent, workspace.id, 'agent/elsewhere')).rejects.toThrow(
+        'set the repository: not found, or not granted',
+      );
+      await expect(board.setWorkspaceRepository(agent, workspace.id, null)).rejects.toThrow('not granted');
+      expect((await board.listWorkspaces(agent)).map((w) => w.repository)).toEqual(['jellycat-io/punaise']);
+    });
+
+    test('the app refuses what is not a repository before the database sees it', async () => {
+      const max = await testUser('max');
+      await expect(board.createWorkspace(max.db, 'Marrow', 'https://gitlab.com/a/b')).rejects.toThrow(
+        'create workspace: not a GitHub repository',
+      );
+      const marrow = await board.createWorkspace(max.db, 'Marrow');
+      await expect(board.setWorkspaceRepository(max.db, marrow.id, 'a/b/pull/1')).rejects.toThrow(
+        'set the repository: not a GitHub repository',
+      );
+    });
+
+    test('the database refuses a value GitHub would not accept, whoever writes it', async () => {
+      const max = await testUser('max');
+      const marrow = await board.createWorkspace(max.db, 'Marrow');
+      const bad = [
+        'no-slash',
+        'a/b/c',
+        '-owner/repo',
+        'own--er/repo',
+        `${'a'.repeat(40)}/repo`,
+        'owner/..',
+        'owner/has space',
+        `owner/${'r'.repeat(101)}`,
+        'https://github.com/a/b',
+        '',
+      ];
+      for (const value of bad) {
+        const { error } = await max.db.from('workspaces').update({ repository: value }).eq('id', marrow.id);
+        expect(error?.message).toContain('workspaces_repository_valid');
+      }
+      // The owner role skips RLS and the app, and still meets the check.
+      const db = new SQL(DB_URL);
+      try {
+        await expect(
+          db`update public.workspaces set repository = 'javascript:alert(1)' where id = ${marrow.id}`,
+        ).rejects.toThrow('workspaces_repository_valid');
+      } finally {
+        await db.close();
+      }
+      expect((await board.listWorkspaces(max.db))[0]?.repository).toBeNull();
+    });
   });
 });

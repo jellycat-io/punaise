@@ -1,7 +1,6 @@
-// A GitHub link on a card, kept as its parts and rebuilt into one canonical URL. Only pull requests
-// for now (docs/decisions.md); the kind is kept so issues, branches and commits can follow. The
-// same rules hold in Postgres (`card_links`' checks), so a direct insert cannot store a link this
-// parser refuses.
+// GitHub links on cards (pull requests only for now, kept as parts and rebuilt into one URL) and a
+// workspace's repository (`owner/name`). Postgres holds the same rules in its checks, so a direct
+// insert cannot store what these parsers refuse (docs/decisions.md).
 
 /** The database's `link_kind`; only `pr` is accepted for now. */
 export type LinkKind = 'issue' | 'pr' | 'branch' | 'commit';
@@ -29,6 +28,36 @@ function pullRequest(owner: string, repo: string, ref: string): ParsedLink {
   return { ok: true, link: { owner, repo, kind: 'pr', ref } };
 }
 
+/**
+ * The decoded path segments of a github.com URL, without a trailing empty one, or null for any
+ * other host or scheme, a port or credentials. A missing scheme is read as https; the query string
+ * and fragment are dropped.
+ */
+function githubPath(text: string): string[] | null {
+  let url: URL;
+  try {
+    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.toLowerCase();
+  if (
+    (url.protocol !== 'https:' && url.protocol !== 'http:') ||
+    (host !== 'github.com' && host !== 'www.github.com') ||
+    url.port !== '' ||
+    url.username !== '' ||
+    url.password !== ''
+  )
+    return null;
+  try {
+    const segments = url.pathname.split('/').slice(1).map(decodeURIComponent);
+    if (segments.at(-1) === '') segments.pop();
+    return segments;
+  } catch {
+    return null;
+  }
+}
+
 const NOT_GITHUB = 'not a GitHub pull request link';
 export const ONLY_PULL_REQUESTS = 'only pull request links for now';
 export const FULL_URL = 'paste the pull request URL';
@@ -46,29 +75,8 @@ export function parseGithubLink(input: string): ParsedLink {
 
   if (SHORT.test(text)) return refused(FULL_URL);
 
-  let url: URL;
-  try {
-    url = new URL(/^[a-z][a-z0-9+.-]*:/i.test(text) ? text : `https://${text}`);
-  } catch {
-    return refused(NOT_GITHUB);
-  }
-  const host = url.hostname.toLowerCase();
-  if (
-    (url.protocol !== 'https:' && url.protocol !== 'http:') ||
-    (host !== 'github.com' && host !== 'www.github.com') ||
-    url.port !== '' ||
-    url.username !== '' ||
-    url.password !== ''
-  )
-    return refused(NOT_GITHUB);
-
-  let segments: string[];
-  try {
-    segments = url.pathname.split('/').slice(1).map(decodeURIComponent);
-  } catch {
-    return refused(NOT_GITHUB);
-  }
-  if (segments.at(-1) === '') segments.pop();
+  const segments = githubPath(text);
+  if (!segments) return refused(NOT_GITHUB);
   const [owner = '', repo = '', type, ...rest] = segments;
 
   if (type === 'pull' && rest.length >= 1) return pullRequest(owner, repo, rest[0] ?? '');
@@ -99,3 +107,32 @@ export function githubUrl(link: GithubLink): string {
 /** `owner/repo#12`, as GitHub writes a reference. */
 export const linkLabel = (link: Pick<GithubLink, 'owner' | 'repo' | 'ref'>): string =>
   `${link.owner}/${link.repo}#${link.ref}`;
+
+export type ParsedRepository = { ok: true; repository: string } | { ok: false; error: string };
+
+const NOT_A_REPOSITORY = 'not a GitHub repository: use owner/name or its GitHub URL';
+const BARE = /^[^/\s]+\/[^/\s]+$/;
+
+/**
+ * Reads a workspace's repository as `owner/name`: typed as such, or pasted as its GitHub URL
+ * (`https://github.com/owner/name`, with or without the scheme, `.git` or a trailing slash). A
+ * deeper page (`/tree/main`, `/pull/12`) is refused, so a pasted link never names the wrong thing.
+ * `workspaces_repository_valid` holds the same rules in Postgres.
+ */
+export function parseGithubRepository(input: string): ParsedRepository {
+  const text = input.trim();
+  if (text.length === 0 || text.length > 2000) return { ok: false, error: NOT_A_REPOSITORY };
+  const host = text.split('/')[0]?.toLowerCase();
+  const segments =
+    BARE.test(text) && host !== 'github.com' && host !== 'www.github.com' ? text.split('/') : githubPath(text);
+  if (!segments || segments.length !== 2) return { ok: false, error: NOT_A_REPOSITORY };
+  const owner = segments[0] ?? '';
+  const repo = (segments[1] ?? '').replace(/\.git$/i, '');
+  if (repo === '') return { ok: false, error: NOT_A_REPOSITORY };
+  if (!isOwner(owner)) return { ok: false, error: `"${owner}" is not a GitHub account name` };
+  if (!isRepo(repo)) return { ok: false, error: `"${repo}" is not a GitHub repository name` };
+  return { ok: true, repository: `${owner}/${repo}` };
+}
+
+/** The repository's page on GitHub, from a stored `owner/name`. */
+export const repositoryUrl = (repository: string): string => `https://github.com/${repository}`;

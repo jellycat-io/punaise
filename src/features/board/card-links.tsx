@@ -8,6 +8,7 @@ import { addLink, removeLink, type BoardCard, type CardLink } from '@/db/board.t
 import { linkLabel, parseGithubLink } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { sentence } from '@/lib/utils.ts';
 
 const described = (link: CardLink) => `${linkLabel(link)} · PR`;
 
@@ -20,8 +21,7 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
   async function add(event: FormEvent) {
     event.preventDefault();
     const parsed = parseGithubLink(url);
-    if (!parsed.ok)
-      return setError({ message: `${parsed.error.charAt(0).toUpperCase()}${parsed.error.slice(1)}.`, field: true });
+    if (!parsed.ok) return setError({ message: sentence(parsed.error), field: true });
     try {
       await addLink(supabase, props.cardId, parsed.link);
       setUrl('');

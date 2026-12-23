@@ -1,65 +1,107 @@
-// Creating a workspace: one form for the home page and the sidebar's dialog. A new workspace
-// joins the shell's list and its board opens.
-import { useId, useState, type FormEvent } from 'react';
+// Creating a workspace: one form for the home page and the sidebar's dialog, a name and an optional
+// GitHub repository. A new workspace joins the shell's list and its board opens.
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { navigate } from '@/app/navigation.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
-import { createWorkspace } from '@/db/board.ts';
+import { createWorkspace, WORKSPACE_NAME_MAX } from '@/db/board.ts';
+import { parseGithubRepository } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { sentence } from '@/lib/utils.ts';
+
+/** What was refused, said next to the field it is about. */
+type Refusal = { field: 'name' | 'repository'; message: string };
 
 export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean; onCreated?: () => void }) {
   const { reload } = useWorkspaces();
   const [name, setName] = useState('');
-  const [error, setError] = useState<string | null>(null);
+  const [repository, setRepository] = useState('');
+  const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [busy, setBusy] = useState(false);
-  const nameId = useId();
-  const errorId = useId();
+  const repositoryField = useRef<HTMLInputElement>(null);
+  const ids = { name: useId(), repository: useId(), hint: useId(), error: useId() };
 
   async function create(event: FormEvent) {
     event.preventDefault();
+    if (repository.trim() !== '') {
+      const parsed = parseGithubRepository(repository);
+      if (!parsed.ok) {
+        setRefusal({ field: 'repository', message: sentence(parsed.error) });
+        repositoryField.current?.focus();
+        return;
+      }
+    }
     setBusy(true);
     try {
-      const workspace = await createWorkspace(supabase, name.trim());
+      const workspace = await createWorkspace(supabase, name.trim(), repository);
       setName('');
-      setError(null);
+      setRepository('');
+      setRefusal(null);
       notifySuccess(`Created ${workspace.name}.`);
       await reload();
       onCreated?.();
       navigate(`/w/${workspace.id}`);
     } catch (e) {
-      setError((e as Error).message);
+      setRefusal({ field: 'name', message: (e as Error).message });
     } finally {
       setBusy(false);
     }
   }
 
+  const error = (field: Refusal['field']) =>
+    refusal?.field === field && (
+      <p id={ids.error} role="alert" className="text-sm text-destructive">
+        {refusal.message}
+      </p>
+    );
+  const invalid = (field: Refusal['field']) => (refusal?.field === field ? true : undefined);
+
   return (
-    <form className="space-y-2" onSubmit={(e) => void create(e)}>
-      <Label htmlFor={nameId}>Name</Label>
-      <div className="flex gap-2">
+    <form className="space-y-4" onSubmit={(e) => void create(e)}>
+      <div className="space-y-2">
+        <Label htmlFor={ids.name}>Name</Label>
         <Input
-          id={nameId}
+          id={ids.name}
           autoFocus={autoFocus}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Marrow"
           required
-          maxLength={80}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? errorId : undefined}
+          maxLength={WORKSPACE_NAME_MAX}
+          aria-invalid={invalid('name')}
+          aria-describedby={invalid('name') && ids.error}
         />
-        <Button type="submit" disabled={busy}>
-          Create
-        </Button>
+        {error('name')}
       </div>
-      {error && (
-        <p id={errorId} role="alert" className="text-sm text-destructive">
-          {error}
+      <div className="space-y-2">
+        <Label htmlFor={ids.repository}>
+          GitHub repository <span className="font-normal text-muted-foreground">(optional)</span>
+        </Label>
+        <Input
+          id={ids.repository}
+          ref={repositoryField}
+          value={repository}
+          onChange={(e) => {
+            setRepository(e.target.value);
+            if (refusal?.field === 'repository') setRefusal(null);
+          }}
+          autoComplete="off"
+          spellCheck={false}
+          maxLength={2000}
+          aria-invalid={invalid('repository')}
+          aria-describedby={invalid('repository') ? `${ids.hint} ${ids.error}` : ids.hint}
+        />
+        <p id={ids.hint} className="text-sm text-muted-foreground">
+          owner/name or a GitHub URL
         </p>
-      )}
+        {error('repository')}
+      </div>
+      <Button type="submit" disabled={busy}>
+        Create
+      </Button>
     </form>
   );
 }

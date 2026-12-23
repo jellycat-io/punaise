@@ -75,13 +75,13 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
   }
   test('a granted client reads the card by its link and hands off; the board shows who and through what', async () => {
     const max = await testUser('max');
-    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const marrow = await board.createWorkspace(max.db, 'Marrow', 'salty-max/marrow');
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Fix the save migration' });
     const claude = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'move']);
     const mcp = await connect(claude.token);
 
-    const listed = json(await call(mcp, 'list_workspaces')) as { name: string }[];
-    expect(listed.map((w) => w.name)).toEqual(['Marrow']);
+    const listed = json(await call(mcp, 'list_workspaces')) as { name: string; repository: string | null }[];
+    expect(listed.map((w) => [w.name, w.repository])).toEqual([['Marrow', 'salty-max/marrow']]);
 
     const read = json(await call(mcp, 'read_card', { card: cardLink(APP, marrow.id, card.id) })) as { title: string };
     expect(read.title).toBe('Fix the save migration');

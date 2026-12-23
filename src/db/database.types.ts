@@ -239,14 +239,14 @@ isOneToOne: false
                   ]
                 },"workspaces": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"id": string,"name": string
+                    "created_at": string,"created_by": string | null,"id": string,"name": string,"repository": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"repository"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"repository"?: string | null
                   }
                   Relationships: [
                     {

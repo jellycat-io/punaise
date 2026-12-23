@@ -2,7 +2,7 @@
 // with the caller's own token, so Postgres RLS decides what it may see and do.
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from './database.types.ts';
-import { linkLabel, parseGithubLink, type GithubLink } from '../domain/github-link.ts';
+import { linkLabel, parseGithubLink, parseGithubRepository, type GithubLink } from '../domain/github-link.ts';
 import { handoffBody, type Handoff } from '../domain/handoff.ts';
 
 export type Db = SupabaseClient<Database>;
@@ -35,6 +35,7 @@ const REFUSED: Record<string, string> = {
   cards_title_not_blank: 'a card needs a title',
   workspaces_name_not_blank: 'a workspace needs a name',
   workspaces_name_check: 'a workspace name is 1 to 80 characters',
+  workspaces_repository_valid: 'not a GitHub repository',
   columns_name_not_blank: 'a column needs a name',
   card_links_owner_valid: 'not a GitHub account name',
   card_links_repo_valid: 'not a GitHub repository name',
@@ -79,8 +80,21 @@ export async function myRole(
   return row.data?.role ?? null;
 }
 
-export async function createWorkspace(db: Db, name: string): Promise<Workspace> {
-  return must(await db.from('workspaces').insert({ name }).select().single(), 'create workspace');
+/**
+ * `owner/name` from what a person typed or pasted (`parseGithubRepository`), or null for a blank
+ * field, which leaves the workspace without one.
+ */
+function repositoryFrom(input: string | null | undefined, what: string): string | null {
+  if (input == null || input.trim() === '') return null;
+  const parsed = parseGithubRepository(input);
+  if (!parsed.ok) throw new BoardError(`${what}: ${parsed.error}`);
+  return parsed.repository;
+}
+
+/** A new workspace, with its GitHub repository when one is given (`owner/name` or its URL). */
+export async function createWorkspace(db: Db, name: string, repository?: string | null): Promise<Workspace> {
+  const row = { name, repository: repositoryFrom(repository, 'create workspace') };
+  return must(await db.from('workspaces').insert(row).select().single(), 'create workspace');
 }
 
 /** The longest workspace name the database accepts (`workspaces_name_check`). */
@@ -91,6 +105,22 @@ export async function renameWorkspace(db: Db, workspaceId: string, name: string)
   return must(
     await db.from('workspaces').update({ name }).eq('id', workspaceId).select().maybeSingle(),
     'rename workspace',
+  );
+}
+
+/**
+ * Sets a workspace's GitHub repository (`owner/name` or its URL), or clears it with null or a blank
+ * value: the web's own, by a workspace owner, as a rename. Each change leaves an activity row.
+ */
+export async function setWorkspaceRepository(
+  db: Db,
+  workspaceId: string,
+  repository: string | null,
+): Promise<Workspace> {
+  const value = repositoryFrom(repository, 'set the repository');
+  return must(
+    await db.from('workspaces').update({ repository: value }).eq('id', workspaceId).select().maybeSingle(),
+    'set the repository',
   );
 }
 

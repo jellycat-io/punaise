@@ -1,7 +1,8 @@
-import { Archive, Plus, Settings } from 'lucide-react';
+import { Archive, FolderGit2, Plus, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   createCard,
   dropSlot,
@@ -17,6 +18,7 @@ import {
 import { AppLink } from '@/app/link.tsx';
 import { leaveCard, navigate, openCard } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
+import { repositoryUrl } from '@/domain/github-link.ts';
 import { useLeaveGoneWorkspace } from '@/features/workspaces/gone.ts';
 import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
@@ -212,6 +214,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           <h1 id={headingId} tabIndex={-1} className="text-lg font-semibold outline-none">
             {data.workspace.name}
           </h1>
+          {data.workspace.repository && <RepositoryLink repository={data.workspace.repository} />}
           {failure && (
             <p role="alert" className="text-sm text-destructive">
               {failure.message}
@@ -462,5 +465,30 @@ function BoardColumn(props: {
         </Button>
       )}
     </section>
+  );
+}
+
+/**
+ * The workspace's repository on GitHub, opened in a new tab: a plain link, with no GitHub API call
+ * or permission behind it, and lucide's generic glyph rather than GitHub's mark.
+ */
+function RepositoryLink({ repository }: { repository: string }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <a
+            href={repositoryUrl(repository)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`Open ${repository} on GitHub, in a new tab`}
+            className={buttonVariants({ variant: 'ghost', size: 'icon-sm', className: 'text-muted-foreground' })}
+          />
+        }
+      >
+        <FolderGit2 aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{repository} on GitHub</TooltipContent>
+    </Tooltip>
   );
 }

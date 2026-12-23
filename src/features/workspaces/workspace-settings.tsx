@@ -1,6 +1,6 @@
-// A workspace's settings page (`/w/<id>/settings`): its name, renamed in place, and a danger zone
-// that deletes it behind a dialog asking for the name. Both are for a workspace owner on the web;
-// the database refuses anyone else (docs/decisions.md, "Renaming and deleting workspaces").
+// A workspace's settings page (`/w/<id>/settings`): its name and GitHub repository, changed in
+// place, and a danger zone that deletes it behind a dialog asking for the name. All are for a
+// workspace owner on the web; the database refuses anyone else (docs/decisions.md).
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
@@ -25,11 +25,14 @@ import {
   myRole,
   NotFoundError,
   renameWorkspace,
+  setWorkspaceRepository,
   WORKSPACE_NAME_MAX,
   type Workspace,
 } from '@/db/board.ts';
+import { parseGithubRepository } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { sentence } from '@/lib/utils.ts';
 import { useLeaveGoneWorkspace } from './gone.ts';
 
 type Loaded = { workspace: Workspace | null; owner: boolean };
@@ -64,7 +67,7 @@ function useWorkspace(workspaceId: string) {
   const current = state.id === workspaceId ? state : { loaded: null, error: null };
   return {
     ...current,
-    /** The name the rename form saved, without a second load. */
+    /** The name or repository a form saved, without a second load. */
     renamed: (workspace: Workspace) => setState((s) => (s.loaded ? { ...s, loaded: { ...s.loaded, workspace } } : s)),
     /** A write found the workspace gone, or no longer the person's to change: the page leaves. */
     vanished: () => setState((s) => (s.loaded ? { ...s, loaded: { ...s.loaded, workspace: null } } : s)),
@@ -102,10 +105,11 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
       ) : loaded.owner ? (
         <>
           <RenameForm workspace={workspace} onRenamed={renamed} onVanished={vanished} />
+          <RepositoryForm workspace={workspace} onSaved={renamed} onVanished={vanished} />
           <DangerZone workspace={workspace} onVanished={vanished} />
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">Only a workspace owner can rename or delete it.</p>
+        <p className="text-sm text-muted-foreground">Only a workspace owner can change or delete it.</p>
       )}
     </div>
   );
@@ -170,6 +174,108 @@ function RenameForm(props: {
           {/* Kept enabled while saving, so focus never drops to the page. */}
           <Button type="submit">Rename</Button>
         </div>
+        {error && (
+          <p id={ids.error} role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+      </form>
+    </section>
+  );
+}
+
+function RepositoryForm(props: {
+  workspace: Workspace;
+  onSaved: (workspace: Workspace) => void;
+  onVanished: () => void;
+}) {
+  const { workspace, onSaved } = props;
+  const [value, setValue] = useState(workspace.repository ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
+  const ids = { heading: useId(), field: useId(), hint: useId(), error: useId() };
+
+  async function save(next: string) {
+    if (busy) return;
+    const parsed = next.trim() === '' ? null : parseGithubRepository(next);
+    if (parsed && !parsed.ok) {
+      setError(sentence(parsed.error));
+      field.current?.focus();
+      return;
+    }
+    const repository = parsed ? parsed.repository : null;
+    if (repository === workspace.repository) {
+      setValue(repository ?? '');
+      return setError(null);
+    }
+    setBusy(true);
+    try {
+      const saved = await setWorkspaceRepository(supabase, workspace.id, repository);
+      setValue(saved.repository ?? '');
+      setError(null);
+      onSaved(saved);
+      notifySuccess(saved.repository ? `Repository set to ${saved.repository}.` : 'Repository cleared.');
+    } catch (e) {
+      if (e instanceof NotFoundError) props.onVanished();
+      else setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section aria-labelledby={ids.heading} className="space-y-3">
+      <h2 id={ids.heading} className="text-sm font-semibold">
+        GitHub repository
+      </h2>
+      <form
+        className="space-y-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(value);
+        }}
+      >
+        <Label htmlFor={ids.field} className="sr-only">
+          GitHub repository
+        </Label>
+        <div className="flex flex-wrap gap-2">
+          <Input
+            id={ids.field}
+            ref={field}
+            className="min-w-0 flex-1 basis-48"
+            value={value}
+            onChange={(e) => {
+              setValue(e.target.value);
+              setError(null);
+            }}
+            autoComplete="off"
+            spellCheck={false}
+            maxLength={2000}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? `${ids.hint} ${ids.error}` : ids.hint}
+          />
+          <div className="flex gap-2">
+            {/* Kept enabled while saving, so focus never drops to the page. */}
+            <Button type="submit">Save</Button>
+            {workspace.repository && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  // The button goes once the repository is cleared; focus waits in the field.
+                  field.current?.focus();
+                  void save('');
+                }}
+              >
+                Clear
+              </Button>
+            )}
+          </div>
+        </div>
+        <p id={ids.hint} className="text-sm text-muted-foreground">
+          owner/name or a GitHub URL
+        </p>
         {error && (
           <p id={ids.error} role="alert" className="text-sm text-destructive">
             {error}
