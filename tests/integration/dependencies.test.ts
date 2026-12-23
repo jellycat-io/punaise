@@ -32,6 +32,14 @@ async function dependencyLog(user: User, workspaceId: string) {
   return data;
 }
 
+/**
+ * Rows grouped by card, each card's in the order written. One statement that touches several
+ * links writes them in the order Postgres meets those rows, which is not fixed across cards; the
+ * Trace reads one card at a time, where the order is.
+ */
+const byCard = <T extends { card_id: string | null }>(rows: readonly T[]) =>
+  Object.fromEntries(Object.entries(Object.groupBy(rows, (r) => r.card_id ?? 'none')));
+
 const readyRows = async (user: User, workspaceId: string) =>
   (await dependencyLog(user, workspaceId)).filter((a) => a.kind === 'card.ready');
 
@@ -398,28 +406,39 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('dependencies', () => {
     } finally {
       await sql.close();
     }
-    expect(written.map((a) => [a.kind, a.card_id])).toEqual([
-      ['card.dependency_removed', w.id],
-      ['card.ready', w.id],
-      ['card.dependency_removed', other.id],
-      ['card.deleted', null],
-    ]);
+    // The card's own row comes last; the links' rows before it, in order within each card.
+    expect(written.at(-1)).toEqual({ kind: 'card.deleted', card_id: null });
+    expect(byCard(written.slice(0, -1).map((a) => ({ kind: a.kind, card_id: a.card_id })))).toEqual({
+      [w.id]: [
+        { kind: 'card.dependency_removed', card_id: w.id },
+        { kind: 'card.ready', card_id: w.id },
+      ],
+      [other.id]: [{ kind: 'card.dependency_removed', card_id: other.id }],
+    });
 
     // The deleted card's own rows went with it: of the four "added" rows, two stay.
     const log = (await dependencyLog(max, ws.id)).slice(2);
-    expect(log.map((a) => [a.kind, a.card_id, a.data])).toEqual([
-      [
-        'card.dependency_removed',
-        w.id,
-        { role: 'blocked_by', other_id: b.id, other_title: 'Blocker', reason: 'deleted' },
+    expect(byCard(log.map((a) => ({ kind: a.kind, card_id: a.card_id, data: a.data })))).toEqual({
+      [w.id]: [
+        {
+          kind: 'card.dependency_removed',
+          card_id: w.id,
+          data: { role: 'blocked_by', other_id: b.id, other_title: 'Blocker', reason: 'deleted' },
+        },
+        {
+          kind: 'card.ready',
+          card_id: w.id,
+          data: { blocker_id: b.id, blocker_title: 'Blocker', reason: 'deleted' },
+        },
       ],
-      ['card.ready', w.id, { blocker_id: b.id, blocker_title: 'Blocker', reason: 'deleted' }],
-      [
-        'card.dependency_removed',
-        other.id,
-        { role: 'blocks', other_id: b.id, other_title: 'Blocker', reason: 'deleted' },
+      [other.id]: [
+        {
+          kind: 'card.dependency_removed',
+          card_id: other.id,
+          data: { role: 'blocks', other_id: b.id, other_title: 'Blocker', reason: 'deleted' },
+        },
       ],
-    ]);
+    });
     expect(await board.listDependencies(max.db, ws.id)).toEqual([]);
   });
 
