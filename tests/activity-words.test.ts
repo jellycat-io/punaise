@@ -63,6 +63,23 @@ describe('describeActivity', () => {
     expect(say('card.claim_expired', {})).toBe('held the claim until it expired');
   });
 
+  test('a dependency names the other card from each side, and a ready card says what closed', () => {
+    const fix = { other_title: 'Fix login' };
+    expect(say('card.dependency_added', { ...fix, role: 'blocked_by' })).toBe('made the card wait on Fix login');
+    expect(say('card.dependency_added', { ...fix, role: 'blocks' })).toBe('made Fix login wait on this card');
+    expect(say('card.dependency_removed', { ...fix, role: 'blocked_by', reason: 'removed' })).toBe(
+      'stopped the card waiting on Fix login',
+    );
+    expect(say('card.dependency_removed', { ...fix, role: 'blocks', reason: 'deleted' })).toBe(
+      'deleted Fix login, which waited on this card',
+    );
+    const ready = (reason: string) => say('card.ready', { blocker_title: 'Fix login', reason });
+    expect(ready('done')).toBe('made the card ready: nothing blocks it anymore, Fix login is done');
+    expect(ready('archived')).toBe('made the card ready: nothing blocks it anymore, Fix login is archived');
+    expect(ready('removed')).toBe('made the card ready: nothing blocks it anymore, Fix login no longer blocks it');
+    expect(ready('deleted')).toBe('made the card ready: nothing blocks it anymore, Fix login was deleted');
+  });
+
   test('a priority names its label, or says it was cleared', () => {
     expect(say('card.priority_changed', { to: 'high' })).toBe('set the priority to High');
     expect(say('card.priority_changed', { to: 'none' })).toBe('cleared the priority');

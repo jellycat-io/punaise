@@ -14,6 +14,7 @@ import {
   COMMENT_MAX,
   DESCRIPTION_MAX,
   updateCard,
+  type BoardCard,
   type CardDetail,
   type Column,
   type Comment,
@@ -28,6 +29,7 @@ import { when } from './activity-words.ts';
 import { CardActivity, Who } from './card-activity.tsx';
 import { CardChecklist } from './card-checklist.tsx';
 import { CardClaim } from './card-claim.tsx';
+import { CardDependencies } from './card-dependencies.tsx';
 import { CardDetails } from './card-details.tsx';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
@@ -66,6 +68,11 @@ export function CardPanel(props: {
   milestones: Milestone[];
   /** Who is looking: a claim of their own reads "you". */
   me: string;
+  /** The board's live cards, for the dependency picker. */
+  cards: BoardCard[];
+  /** A card's board link, in the board's view; and opening it in this sheet. */
+  cardHref: (cardId: string) => string;
+  onOpenCard: (cardId: string) => void;
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   /** Whether this person may delete the card: its author or a workspace owner (the database decides). */
@@ -310,6 +317,16 @@ export function CardPanel(props: {
             </h3>
             <CardClaim card={card} me={props.me} onChanged={props.onChanged} onError={setError} />
           </section>
+
+          <CardDependencies
+            card={card}
+            cards={props.cards}
+            columns={props.columns}
+            cardHref={props.cardHref}
+            onOpen={props.onOpenCard}
+            onChanged={props.onChanged}
+            onError={setError}
+          />
 
           <section className="space-y-2">
             <label htmlFor={ids.description} className={SECTION_HEADING}>

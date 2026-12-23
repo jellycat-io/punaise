@@ -1,9 +1,11 @@
 // Whether a tile has anything to say under its title: the tile's button is described by it only then.
 import type { BoardCard } from '@/db/board.ts';
+import { openBlockers } from '@/domain/dependencies.ts';
 
 export const showsDetails = (card: BoardCard, claimed = false): boolean =>
   claimed ||
   card.blocked_at !== null ||
+  openBlockers(card) > 0 ||
   card.priority !== 'none' ||
   card.due_on !== null ||
   card.assignee_id !== null ||

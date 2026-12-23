@@ -95,6 +95,31 @@ function fieldChange(activity: Activity, members: Profile[], today: string): str
       const at = (activity.data as { expired_at?: string }).expired_at;
       return at ? `held the claim until it expired at ${when(at)}` : 'held the claim until it expired';
     }
+    case 'card.dependency_added':
+    case 'card.dependency_removed': {
+      // The other card's title when the link changed, kept in the row.
+      const d = activity.data as { role?: string; other_title?: string; reason?: string };
+      const other = d.other_title ?? 'a card';
+      const waits = d.role === 'blocks';
+      if (activity.kind === 'card.dependency_added')
+        return waits ? `made ${other} wait on this card` : `made the card wait on ${other}`;
+      if (d.reason === 'deleted')
+        return waits ? `deleted ${other}, which waited on this card` : `deleted ${other}, which the card waited on`;
+      return waits ? `stopped ${other} waiting on this card` : `stopped the card waiting on ${other}`;
+    }
+    case 'card.ready': {
+      const d = activity.data as { blocker_title?: string; reason?: string };
+      const blocker = d.blocker_title ?? 'its last blocker';
+      const why =
+        d.reason === 'archived'
+          ? `${blocker} is archived`
+          : d.reason === 'removed'
+            ? `${blocker} no longer blocks it`
+            : d.reason === 'deleted'
+              ? `${blocker} was deleted`
+              : `${blocker} is done`;
+      return `made the card ready: nothing blocks it anymore, ${why}`;
+    }
     case 'card.assigned': {
       // `to_deleted`: the new assignee's account is gone, and its id with it.
       if ((activity.data as { to_deleted?: boolean }).to_deleted) return 'assigned the card to a deleted user';

@@ -36,6 +36,9 @@ export function notificationPhrase(n: Pick<Notification, 'kind' | 'data' | 'colu
       return { before: 'archived', after: '' };
     case 'card.deleted':
       return { before: 'deleted', after: '' };
+    // The card's last open blocker closed.
+    case 'card.ready':
+      return { before: 'made', after: 'ready: nothing blocks it anymore' };
     // Only the tick or the removal that completes the list notifies.
     case 'checklist.item_checked':
     case 'checklist.item_removed':

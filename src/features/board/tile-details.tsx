@@ -1,10 +1,20 @@
 // What a board tile says under its title: labels, blocked, priority, milestone, due date, checklist
-// progress, assignee, claim and links, each visible text or an avatar named for a screen reader; the tile's button
+// progress, assignee, claim, open blockers and links, each visible text or an avatar named for a screen reader; the tile's button
 // reads them as its description, after the title.
-import { Bot, CalendarDays, Flag, Hand, Milestone as MilestoneIcon, OctagonX, SquareCheck } from 'lucide-react';
+import {
+  Bot,
+  CalendarDays,
+  Flag,
+  Hand,
+  Hourglass,
+  Milestone as MilestoneIcon,
+  OctagonX,
+  SquareCheck,
+} from 'lucide-react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import type { BoardCard, Claim, Label, Milestone, Profile } from '@/db/board.ts';
 import { claimHolder, claimText } from '@/domain/claim-words.ts';
+import { openBlockers, waitingWords } from '@/domain/dependencies.ts';
 import { formatDue, isOverdue } from '@/domain/due.ts';
 import { TileLinks } from './card-links.tsx';
 import { LabelChip } from './label-chip.tsx';
@@ -33,6 +43,7 @@ export function TileDetails(props: {
   const labels = labelsOf(card.labels, props.labels);
   const progress = card.checklist[0];
   const milestone = card.milestone_id ? props.milestones.find((m) => m.id === card.milestone_id) : undefined;
+  const waiting = openBlockers(card);
   return (
     <span id={props.id} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       {labels.length > 0 && (
@@ -104,6 +115,13 @@ export function TileDetails(props: {
             {claim.client_name ? `Claimed via ${claim.client_name}` : `Claimed by ${claimHolder(claim, props.me)}`}
           </span>
           <span className="sr-only">{claimText(claim, props.me)},</span>
+        </span>
+      )}
+      {waiting > 0 && (
+        <span className="inline-flex items-center gap-1">
+          <Hourglass aria-hidden="true" className="size-3.5" />
+          <span aria-hidden="true">{waitingWords(waiting)}</span>
+          <span className="sr-only">{waitingWords(waiting, true)},</span>
         </span>
       )}
       <TileLinks links={card.links} />

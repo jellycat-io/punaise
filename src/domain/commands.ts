@@ -142,6 +142,10 @@ export function buildCommands(context: CommandContext): Command[] {
         ['priority'],
       );
     filter('filter-blocked', 'Blocked', view.blocked, set({ blocked: !view.blocked }), []);
+    filter('filter-waiting', 'Waiting on others', view.waiting, set({ waiting: !view.waiting }), [
+      'blocker',
+      'dependency',
+    ]);
     for (const due of DUES)
       filter(`filter-due:${due}`, DUE_LABELS[due], view.due === due, set({ due: view.due === due ? null : due }), [
         'due',

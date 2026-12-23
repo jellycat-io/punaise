@@ -1,5 +1,5 @@
 // The board's filter row: a search field, the Filter menu (labels, milestone, priority, blocked,
-// assignee, due) and the Sort select, then a chip for each filter on, each removable, and Clear
+// waiting on others, assignee, due) and the Sort select, then a chip for each filter on, each removable, and Clear
 // filters; with a milestone filter on, that milestone's progress.
 // The view lives in the URL; this only reads it and asks for a new one.
 import { ListFilter, X } from 'lucide-react';
@@ -58,6 +58,7 @@ function chipsOf(view: CardView, labels: Label[], milestones: MilestoneWithProgr
       without: { ...view, priorities: view.priorities.filter((x) => x !== p) },
     });
   if (view.blocked) chips.push({ key: 'blocked', text: 'Blocked', without: { ...view, blocked: false } });
+  if (view.waiting) chips.push({ key: 'waiting', text: 'Waiting on others', without: { ...view, waiting: false } });
   if (view.assignee) {
     const who =
       view.assignee === 'me' || view.assignee === me
@@ -207,6 +208,12 @@ export function BoardFilter(props: {
                 onCheckedChange={(on) => onChange({ ...view, blocked: on })}
               >
                 Blocked only
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuCheckboxItem
+                checked={view.waiting}
+                onCheckedChange={(on) => onChange({ ...view, waiting: on })}
+              >
+                Waiting on others
               </DropdownMenuCheckboxItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />

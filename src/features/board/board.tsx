@@ -580,6 +580,9 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           labels={data.labels}
           milestones={data.milestones}
           me={data.me.id}
+          cards={data.cards}
+          cardHref={(id) => cardPath(workspaceId, id, query)}
+          onOpenCard={(id) => openCard(board, cardPath(workspaceId, id, query))}
           today={today}
           canDelete={canDelete}
           failure={failure?.cardId === shown ? failure.message : null}

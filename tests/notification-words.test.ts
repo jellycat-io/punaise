@@ -24,6 +24,13 @@ describe('notificationPhrase', () => {
     expect(say('card.due_changed', { to: '2027-01-05' }).after).toMatch(/^to /);
   });
 
+  test('a card made ready says nothing blocks it anymore', () => {
+    expect(say('card.ready', { reason: 'done' })).toEqual({
+      before: 'made',
+      after: 'ready: nothing blocks it anymore',
+    });
+  });
+
   test('a finished checklist gives its count', () => {
     const done = say('checklist.item_checked', { body: 'write tests', completes: true, done: 8, total: 8 });
     expect(done).toEqual({ before: 'finished the checklist on', after: '(8/8)' });
