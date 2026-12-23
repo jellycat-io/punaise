@@ -73,9 +73,12 @@ export function GrantEditor({
         <Loading label="Loading the workspaces" className="space-y-2">
           <Bone className="h-3 w-24" />
           {[0, 1, 2].map((i) => (
-            <div key={i} aria-hidden="true" className="flex items-center gap-2">
-              <Bone className="size-4" />
-              <Bone className="h-4 w-40" />
+            <div key={i} aria-hidden="true" className="flex items-start gap-2">
+              <Bone className="mt-0.5 size-4" />
+              <div className="space-y-1">
+                <Bone className="h-4 w-28" />
+                <Bone className="h-4 w-48" />
+              </div>
             </div>
           ))}
         </Loading>

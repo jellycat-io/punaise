@@ -26,24 +26,28 @@ export function ActionCheckboxes({
     <fieldset className={className ?? 'space-y-2'}>
       <legend className="mb-2 text-xs font-semibold text-muted-foreground uppercase">{legend}</legend>
       {ACTIONS.map((a) => (
-        <div key={a.value} className="flex items-center gap-2 text-sm">
+        // The hint goes under its label, so neither column squeezes the other.
+        <div key={a.value} className="flex items-start gap-2 text-sm">
           <Checkbox
+            className="mt-0.5"
             id={`${idPrefix}-action-${a.value}`}
             aria-labelledby={`${idPrefix}-action-${a.value}-label`}
             aria-describedby={`${idPrefix}-hint-${a.value}`}
             checked={selected.has(a.value)}
             onCheckedChange={() => onToggle(a.value)}
           />
-          <label
-            id={`${idPrefix}-action-${a.value}-label`}
-            htmlFor={`${idPrefix}-action-${a.value}`}
-            className="font-medium"
-          >
-            {a.label}
-          </label>
-          <span id={`${idPrefix}-hint-${a.value}`} className="text-muted-foreground">
-            {a.hint}
-          </span>
+          <div className="min-w-0">
+            <label
+              id={`${idPrefix}-action-${a.value}-label`}
+              htmlFor={`${idPrefix}-action-${a.value}`}
+              className="font-medium"
+            >
+              {a.label}
+            </label>
+            <p id={`${idPrefix}-hint-${a.value}`} className="text-muted-foreground first-letter:uppercase">
+              {a.hint}
+            </p>
+          </div>
         </div>
       ))}
     </fieldset>

@@ -86,9 +86,12 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
           <div key={i} aria-hidden="true" className="space-y-2">
             <Bone className="h-3 w-24" />
             {Array.from({ length: rows }, (_, r) => (
-              <div key={r} className="flex items-center gap-2">
-                <Bone className="size-4" />
-                <Bone className="h-4 w-40" />
+              <div key={r} className="flex items-start gap-2">
+                <Bone className="mt-0.5 size-4" />
+                <div className="space-y-1">
+                  <Bone className="h-4 w-28" />
+                  {i === 1 && <Bone className="h-4 w-48" />}
+                </div>
               </div>
             ))}
           </div>
