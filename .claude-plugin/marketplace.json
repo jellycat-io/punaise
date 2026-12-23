@@ -1,0 +1,12 @@
+{
+  "name": "punaise",
+  "description": "Punaise's plugins for Claude Code",
+  "owner": { "name": "jellycat-io", "url": "https://github.com/jellycat-io" },
+  "plugins": [
+    {
+      "name": "punaise",
+      "source": "./plugins/punaise",
+      "description": "Connect to Punaise and pick up or hand off its cards"
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+---
+name: handoff
+description: Hand a Punaise card off so a fresh session can pick it up with no chat. Use when the person asks to hand off, record progress or update the card at the end of a stretch of work. Posts a handoff comment (changed, decided, pull requests, next step) and updates the checklist and fields the client's grants allow.
+argument-hint: [card link or id]
+allowed-tools: mcp__plugin_punaise_punaise__read_card mcp__plugin_punaise_punaise__search_cards mcp__punaise__read_card mcp__punaise__search_cards
+---
+
+# Hand off a Punaise card
+
+The next session reads only the card. Write the handoff for someone who never saw this chat.
+
+The card: $ARGUMENTS (with none given, use the card this session picked up; if there is none, ask
+for its link).
+
+## Steps
+
+1. **Read the card** with `read_card`, to see its checklist, fields and latest handoff as they are
+   now, not as they were when the session started.
+2. **Gather what happened in this session**, from the work itself (the diff, the commits, the
+   branch, the pull requests, the checks that ran), not from memory alone. Say "not verified" for
+   anything you did not check.
+3. **Draft the handoff** and show it to the person before posting:
+   - **Summary** (the comment's `body`): one or two sentences on where the card stands.
+   - **Changed**: what is different now, one item per change, with file or area names.
+   - **Decided**: the decisions taken and their reasons, including what was ruled out.
+   - **Branch / PR**: the branch name and full GitHub pull request URLs. Pull request URLs are also
+     pinned to the card as links.
+   - **Next step**: the one concrete action the next session starts with.
+     Keep it short and factual, and the whole handoff under 20,000 characters. No item is padding:
+     leave a section empty rather than fill it.
+4. **Post it** once the person agrees, with `comment_on_card` and its `handoff` field
+   (`changed`, `decided`, `links`, `next`). The board shows it in that format. Post once: an error
+   that starts "handoff saved" means the comment is on the card and only a link failed, so pin that
+   link with `link_card` instead. After a timeout or any other doubt, `read_card` before posting
+   again.
+5. **Update the card where the grants allow**, and only what the session's work settles:
+   - tick or add checklist items (`update_checklist_item`, `add_checklist_item`);
+   - fields with `update_card`: a block and its reason, the priority, the assignee, labels;
+   - the column with `move_card`, when the work moves it on (for example to review).
+     Propose these with the draft and make them only once the person agrees to them too; never mark
+     work done that is not.
+6. Report what was posted and changed, and what was refused.
+
+## Grants
+
+Punaise gives this client only what the person ticked, per workspace:
+
+| What                                      | Grant            |
+| ----------------------------------------- | ---------------- |
+| post the handoff, add pull request links  | Comment          |
+| checklist, fields, moving the card        | Manage cards     |
+| columns and labels themselves             | Manage the board |
+
+Manage the board is off by default, and a handoff never needs it.
+
+- A refusal reads "not granted", "not found, or not granted", or "you may not …". Say which grant
+  was missing for which step, keep going with the rest, and name the fix: the person adds the
+  action for this client in Punaise, under Connections, Change access. It takes effect at the next
+  call, with no reconnecting.
+- Without Comment there is no handoff at all: give the person the drafted text to paste on the
+  card instead.
+- Never try to work around a refusal.
+
+## Connecting
+
+If the Punaise tools are missing, the server is not signed in yet: ask the person to run `/mcp`,
+pick `plugin:punaise:punaise` (or `punaise`, if they added the server themselves) and sign in.

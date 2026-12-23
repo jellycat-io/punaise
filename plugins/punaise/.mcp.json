@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "punaise": { "type": "http", "url": "https://punaise.jellycat.fr/mcp" }
+  }
+}
