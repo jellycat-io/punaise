@@ -656,7 +656,9 @@ function BoardColumn(props: {
         onShift={props.onShiftColumn}
         onDelete={props.onDeleteColumn}
       />
-      <ul className="flex flex-col gap-2 overflow-y-auto p-0.5">
+      {/* Relative, so the tiles' sr-only text is positioned and clipped inside this list: were the
+          lane its containing block, text far down a long list would stretch the lane's scroll height. */}
+      <ul className="relative flex flex-col gap-2 overflow-y-auto p-0.5">
         {slots.map((card) =>
           card ? (
             // The dragged tile stays in the page, hidden, so its drag goes on.
