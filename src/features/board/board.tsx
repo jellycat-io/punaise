@@ -28,6 +28,7 @@ import {
   type Profile,
 } from '@/db/board.ts';
 import { AppLink } from '@/app/link.tsx';
+import { useWorkspaces } from '@/app/workspaces.ts';
 import { leaveCard, navigate, openCard, useSearch } from '@/app/navigation.ts';
 import { boardPath, cardPath } from '@/app/routes.ts';
 import { filterCards, filtering, parseView, sortCards, viewSearch, type CardView } from '@/domain/card-filter.ts';
@@ -80,6 +81,8 @@ const focusCard = (cardId: string, fallback: string) =>
 export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: string | null }) {
   const { data, error, gone, reload, setData } = useBoard(workspaceId, cardId);
   const today = useToday();
+  // What the sidebar's list already knows, so the loading toolbar matches the one coming.
+  const known = useWorkspaces().workspaces?.find((w) => w.id === workspaceId);
   // The filter and sort live in the query string, kept as cards open and close; read back through
   // parseView, so a link with unknown values loses them on the first change.
   const view = parseView(useSearch());
@@ -363,8 +366,17 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   if (!data)
     return (
       <Loading label="Loading the board" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* The icons sit at the right, as in the real row: the repository's when the workspace has
+            one, then milestones, archived and settings (an owner's; most boards are their owner's). */}
         <div className="flex items-center gap-1 px-6 pt-5 pb-3">
-          <Bone className="mr-auto h-7 w-40" />
+          {known ? (
+            <p aria-hidden="true" className="mr-auto line-clamp-2 min-w-0 text-lg font-semibold break-words">
+              {known.name}
+            </p>
+          ) : (
+            <Bone className="mr-auto h-7 w-40" />
+          )}
+          {known?.repository && <Bone className="size-7" />}
           <Bone className="size-7" />
           <Bone className="size-7" />
           <Bone className="size-7" />
