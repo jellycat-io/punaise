@@ -84,3 +84,9 @@ one, by `claim_card` or `next_card`, needs Claim cards too.
 If the Punaise tools are missing, the server is not signed in yet: ask the person to run `/mcp`,
 pick `plugin:punaise:punaise` (or `punaise`, if they added the server themselves) and sign in.
 That opens Punaise's consent page, where they tick the workspaces and actions this client gets.
+
+If the other Punaise tools work but one this skill names is missing (`next_card`, say), or a call
+refuses a field it names (`criteria` on `update_card`, `evidence` on `update_checklist_item`), this
+session's tool list is probably older than the server: a client fetches the tools once per
+session. Say so plainly and suggest `/reload-plugins`, or doing the work in a fresh session. Do not
+look for other tool names or work around it.

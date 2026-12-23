@@ -67,6 +67,8 @@ is in `docs/decisions.md`, "Versioning".
   claim a card; `handoff` renews or releases the session's claim.
 - The Claude Code plugin (0.2.3) has the display name Punaise and carries the app's mark as its
   icon.
+- The Claude Code plugin's skills (0.2.4) say when a tool or field they name is missing that the
+  session's tool list is older than the server, and suggest `/reload-plugins` or a fresh session.
 
 ### Changed
 
