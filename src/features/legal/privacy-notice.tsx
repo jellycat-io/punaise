@@ -23,9 +23,9 @@ export function PrivacyNotice() {
           </li>
           <li>
             What you write: workspaces, cards and their details (priority, due date, why one is blocked, who it is
-            assigned to, labels, milestone, checklists, which cards it waits on), milestones, comments, handoffs and
-            GitHub links, and the activity log of who changed what and through which client. That is the service itself.
-            Same basis.
+            assigned to, labels, milestone, checklists, acceptance criteria and their evidence, which cards it waits
+            on), milestones, comments, handoffs and GitHub links, and the activity log of who changed what and through
+            which client. That is the service itself. Same basis.
           </li>
           <li>
             Your claims: which card you or one of your MCP clients is working on, since when and until when. To keep two

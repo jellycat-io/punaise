@@ -259,14 +259,14 @@ isOneToOne: false
                   ]
                 },"checklist_items": {
                   Row: {
-                    "body": string,"card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"done_at": string | null,"id": string,"position": number,"updated_at": string,"workspace_id": string
+                    "body": string,"card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"done_at": string | null,"evidence_note": string | null,"evidence_url": string | null,"id": string,"kind": Database["public"]['Enums']["checklist_kind"],"position": number,"updated_at": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "body": string,"card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"id"?: string,"position": number,"updated_at"?: string,"workspace_id": string
+                    "body": string,"card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"evidence_note"?: string | null,"evidence_url"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["checklist_kind"],"position": number,"updated_at"?: string,"workspace_id": string
                   }
                   Update: {
-                    "body"?: string,"card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"id"?: string,"position"?: number,"updated_at"?: string,"workspace_id"?: string
+                    "body"?: string,"card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"evidence_note"?: string | null,"evidence_url"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["checklist_kind"],"position"?: number,"updated_at"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -608,7 +608,7 @@ isOneToOne: false
                   ]
                 },"checklist_progress": {
                   Row: {
-                    "card_id": string,"done": number,"total": number,"workspace_id": string
+                    "card_id": string,"criteria_met": number,"criteria_total": number,"done": number,"total": number,"workspace_id": string
                   }
                   ComputedFields: never
                   Relationships: [
@@ -697,7 +697,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "add_checklist_item":
-{ Args: { "after"?: string,"body": string,"card": string }; Returns: {
+{ Args: { "after"?: string,"body": string,"card": string,"kind"?: Database["public"]['Enums']["checklist_kind"] }; Returns: {
               "body": string,
 "card_id": string,
 "client_id": string | null,
@@ -705,7 +705,10 @@ isOneToOne: false
 "created_at": string,
 "created_by": string | null,
 "done_at": string | null,
+"evidence_note": string | null,
+"evidence_url": string | null,
 "id": string,
+"kind": Database["public"]['Enums']["checklist_kind"],
 "position": number,
 "updated_at": string,
 "workspace_id": string
@@ -779,7 +782,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "create_card":
-{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"checklist"?: (string)[],"col"?: string,"description"?: string,"due_on"?: string,"labels"?: (string)[],"milestone"?: string,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
+{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"checklist"?: (string)[],"col"?: string,"criteria"?: (string)[],"description"?: string,"due_on"?: string,"labels"?: (string)[],"milestone"?: string,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
               "archived_at": string | null,
 "assignee_id": string | null,
 "blocked_at": string | null,
@@ -853,7 +856,7 @@ isOneToOne: false
             }[]
                            },
 "move_card_between":
-{ Args: { "above"?: string,"below"?: string,"moved": string,"target": string }; Returns: {
+{ Args: { "above"?: string,"below"?: string,"force"?: boolean,"moved": string,"target": string }; Returns: {
               "archived_at": string | null,
 "assignee_id": string | null,
 "blocked_at": string | null,
@@ -886,7 +889,10 @@ isOneToOne: false
 "created_at": string,
 "created_by": string | null,
 "done_at": string | null,
+"evidence_note": string | null,
+"evidence_url": string | null,
 "id": string,
+"kind": Database["public"]['Enums']["checklist_kind"],
 "position": number,
 "updated_at": string,
 "workspace_id": string
@@ -1056,7 +1062,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "update_card":
-{ Args: { "add_labels"?: (string)[],"card": string,"fields"?: Json,"remove_labels"?: (string)[] }; Returns: {
+{ Args: { "add_labels"?: (string)[],"card": string,"criteria"?: (string)[],"fields"?: Json,"remove_labels"?: (string)[] }; Returns: {
               "archived_at": string | null,
 "assignee_id": string | null,
 "blocked_at": string | null,
@@ -1082,7 +1088,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "card_priority": "none"|"low"|"medium"|"high"|"urgent","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board"|"claim","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
+            "card_priority": "none"|"low"|"medium"|"high"|"urgent","checklist_kind": "task"|"criterion","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board"|"claim","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1202,7 +1208,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "card_priority": ["none", "low", "medium", "high", "urgent"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board", "claim"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
+            "card_priority": ["none", "low", "medium", "high", "urgent"],"checklist_kind": ["task", "criterion"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board", "claim"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
           }
         }
 } as const

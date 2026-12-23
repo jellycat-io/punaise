@@ -107,6 +107,14 @@ const columnOut = (c: board.Column) => ({ id: c.id, name: c.name, done: c.done, 
 /** A member as the tools return it. */
 const memberOut = (m: board.Profile) => ({ id: m.id, name: m.display_name });
 
+/**
+ * The board's progress row as the tools give it: `checklist` always (zero when no task), and
+ * `criteria` when the card has any.
+ */
+const checklistCounts = (p: board.ChecklistProgress | undefined) => ({
+  checklist: { done: p?.done ?? 0, total: p?.total ?? 0 },
+  ...(p && p.criteria_total > 0 ? { criteria: { met: p.criteria_met, total: p.criteria_total } } : {}),
+});
 /** A checklist item as the tools return it. */
 const itemOut = (i: board.ChecklistItem) => ({ id: i.id, text: i.body, done: i.done_at !== null });
 
@@ -326,7 +334,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       claim: claimOut((await look.claims(c.workspace_id)).find((k) => k.card_id === c.id) ?? null),
       ...(c.labels ? { labels: await namedLabels({ ...c, labels: c.labels }, look) } : {}),
       // From the board's progress rows: no row, no checklist.
-      ...(c.checklist ? { checklist: c.checklist[0] ?? { done: 0, total: 0 } } : {}),
+      ...(c.checklist ? checklistCounts(c.checklist[0]) : {}),
       ...(c.blocked_by ? { blocked_by: c.blocked_by.map(dependencyBrief) } : {}),
       ...(c.blocks ? { blocks: c.blocks.map(dependencyBrief) } : {}),
     };

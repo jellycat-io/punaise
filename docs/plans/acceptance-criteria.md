@@ -244,8 +244,8 @@ No new kind for a criterion's life: the `checklist.*` rows gain `kind` in their 
 - **Pure code:** `src/domain/criteria.ts`: `unmetCriteria(items)`, `criteriaWords(met, total)`
   ("2 of 5 met"), `evidenceLabel(url)` (a GitHub pull request or commit URL as `owner/repo#12` or
   `owner/repo@abc1234` through `github-link.ts`, any other as its host and path, shortened), and
-  `reconcileCriteria(current, wanted)`, the same plan the SQL follows, for the unit test and the
-  tool's reply. Tested in `tests/criteria.test.ts`.
+  `isEvidenceUrl(text)`, the database's link rule for the web's field. Tested in
+  `tests/criteria.test.ts`.
 
 ## MCP tools
 
@@ -366,8 +366,9 @@ where tools change, `docs/privacy.md`, the decisions entry.
    nor between `update_card`'s reconciliation and `add_checklist_item`**, each run 50 times;
    `checklist_progress` under RLS (a non-member reads no row); `update_card` and
    `add_checklist_item` called by name through PostgREST with no ambiguity (PGRST203); existing
-   items read as tasks. `tests/integration/checklists.test.ts` still passes untouched; its
-   completion cases gain one where the last criterion and the last task complete apart.
+   items read as tasks; the last criterion and the last task complete apart.
+   `tests/integration/checklists.test.ts` follows the guard's new words and the progress row's two
+   new counts.
    `tests/integration/notifications.test.ts`: meeting every criterion notifies, evidence changes
    do not. `tests/criteria.test.ts`.
 2. **MCP.** The tool changes above. Tests: `mcp.test.ts` (create with criteria, read back, tick

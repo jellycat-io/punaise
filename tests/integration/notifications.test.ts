@@ -92,6 +92,25 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('notifications', () => {
     expect(await unreadNotificationCount(me.db)).toBe(3);
   });
 
+  test('meeting every criterion notifies, apart from the checklist; an evidence change does not', async () => {
+    const { me, other, ws } = await pair();
+    const card = await board.createCard(me.db, {
+      workspaceId: ws.id,
+      title: 'Brief',
+      checklist: ['step'],
+      criteria: ['Tests pass', 'Docs updated'],
+    });
+    const [tests, docs] = (await board.readCard(other.db, card.id)).criteria;
+    await board.updateChecklistItem(other.db, tests!.id, { done: true, evidence: { note: 'CI 42' } });
+    expect(await kinds(me)).toEqual([]);
+    await board.updateChecklistItem(other.db, docs!.id, { done: true });
+    const [met] = await listNotifications(me.db);
+    expect(met?.kind).toBe('checklist.item_checked');
+    expect(met?.data).toMatchObject({ kind: 'criterion', completes: true, done: 2, total: 2 });
+    await board.updateChecklistItem(other.db, docs!.id, { evidence: { url: 'https://example.com/docs' } });
+    expect(await kinds(me)).toEqual(['checklist.item_checked']);
+  });
+
   test('an assignment and a card pinned for me notify me; my own MCP client counts as someone else', async () => {
     const { me, other, ws } = await pair();
     const theirs = await board.createCard(other.db, { workspaceId: ws.id, title: 'Theirs' });

@@ -25,8 +25,14 @@ export type ChecklistItem = Tables['checklist_items']['Row'];
 export type Milestone = Tables['milestones']['Row'];
 /** A milestone with its progress: the cards in the done column, out of those that count. */
 export type MilestoneWithProgress = Milestone & { done: number; total: number };
-/** A card's checklist as the board shows it; absent when the card has none. */
-export type ChecklistProgress = { done: number; total: number };
+export type ChecklistKind = Database['public']['Enums']['checklist_kind'];
+/**
+ * A card's checklist and criteria counts as the board shows them; absent when the card has no item
+ * of either kind. `done` and `total` count tasks only.
+ */
+export type ChecklistProgress = { done: number; total: number; criteria_met: number; criteria_total: number };
+/** A met criterion's evidence: a short note, an https link, or both. */
+export type Evidence = { note: string | null; url: string | null };
 /** The other card of a dependency, as the board and the tools show it. */
 export type DependencyRef = { id: string; title: string; open: boolean; archived: boolean };
 /** A card's links both ways: the cards it waits on, and the cards that wait on it. */
@@ -45,7 +51,10 @@ export type CardDetail = Card &
     column: Pick<Column, 'id' | 'name'> | null;
     claim: Claim | null;
     labels: CardLabelRef[];
+    /** The checklist's tasks, in order. */
     checklist: ChecklistItem[];
+    /** The acceptance criteria, in order. */
+    criteria: ChecklistItem[];
     comments: Comment[];
     links: CardLink[];
     activity: Activity[];
@@ -75,6 +84,11 @@ const REFUSED: Record<string, string> = {
   cards_assignee_id_fkey: 'that person no longer has an account',
   checklist_items_body_length: 'a checklist item is 1 to 500 characters',
   checklist_items_body_not_blank: 'a checklist item needs text',
+  checklist_items_evidence_note_length: 'an evidence note is 1 to 500 characters',
+  checklist_items_evidence_note_not_blank: 'an evidence note needs text',
+  checklist_items_evidence_url: 'an evidence link is an https URL of at most 2048 characters',
+  checklist_items_evidence_on_criteria: 'only an acceptance criterion takes evidence',
+  checklist_items_evidence_when_met: 'tick the criterion to give its evidence',
   labels_name_unique: 'a label with that name is already in this workspace',
   labels_name_length: 'a label name is 1 to 30 characters',
   labels_name_not_blank: 'a label needs a name',
@@ -268,7 +282,9 @@ export async function listCards(
   const [rows, dependencies] = await Promise.all([
     db
       .from('cards')
-      .select('*, links:card_links(ref), labels:card_labels(label_id), checklist:checklist_progress(done, total)')
+      .select(
+        '*, links:card_links(ref), labels:card_labels(label_id), checklist:checklist_progress(done, total, criteria_met, criteria_total)',
+      )
       .eq('workspace_id', workspaceId)
       .is('archived_at', null)
       .order('position')
@@ -344,10 +360,12 @@ export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
     await db.from('comments').select(`*, ${AUTHOR}`).eq('card_id', cardId).order('created_at').order('id'),
     'read comments',
   );
-  const checklist = must(
+  const items = must(
     await db.from('checklist_items').select('*').eq('card_id', cardId).order('position').order('id'),
     'read checklist',
   );
+  const checklist = items.filter((i) => i.kind === 'task');
+  const criteria = items.filter((i) => i.kind === 'criterion');
   const links = must(
     await db.from('card_links').select(`*, ${LINK_AUTHOR}`).eq('card_id', cardId).order('created_at').order('id'),
     'read links',
@@ -359,7 +377,7 @@ export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
   );
   const [claim] = await listClaims(db, card.workspace_id, cardId);
   const dependencies = dependenciesOf(cardId, await listDependencies(db, card.workspace_id, cardId));
-  return { ...card, ...dependencies, claim: claim ?? null, checklist, comments, links, activity };
+  return { ...card, ...dependencies, claim: claim ?? null, checklist, criteria, comments, links, activity };
 }
 
 /** A workspace's dependencies, or only those `cardId` takes part in, either way round. */
@@ -566,12 +584,17 @@ export async function createCard(
     labelIds?: string[];
     /** The checklist's items, in order. */
     checklist?: string[];
+    /** The acceptance criteria, in order. */
+    criteria?: string[];
   } & CardFields,
 ): Promise<Card> {
   refuseContradiction('create card', card);
   const checklist = (card.checklist ?? []).map((item) => item.trim());
   if (checklist.length > CHECKLIST_MAX)
     throw new BoardError(`create card: a card holds at most ${CHECKLIST_MAX} checklist items`);
+  const criteria = (card.criteria ?? []).map((item) => item.trim());
+  if (criteria.length > CRITERIA_MAX)
+    throw new BoardError(`create card: a card holds at most ${CRITERIA_MAX} acceptance criteria`);
   if (card.labelIds && new Set(card.labelIds).size > LABELS_PER_CARD)
     throw new BoardError(`create card: a card carries at most ${LABELS_PER_CARD} labels`);
   return must(
@@ -588,6 +611,7 @@ export async function createCard(
         ...(card.blockedReason ? { blocked_reason: card.blockedReason } : {}),
         ...(card.labelIds?.length ? { labels: card.labelIds } : {}),
         ...(checklist.length ? { checklist } : {}),
+        ...(criteria.length ? { criteria } : {}),
         ...(card.milestoneId ? { milestone: card.milestoneId } : {}),
       })
       .maybeSingle(),
@@ -711,12 +735,14 @@ export async function moveCard(db: Db, cardId: string, columnId: string): Promis
  * Moves a card into a column between two of its cards, named by id, either null at an end. The
  * database takes the position from their current ones, so a board with stale positions still puts
  * the card where it was dropped, and renumbers the column when no room is left between them.
+ * `force` lets an MCP client move a card with unmet criteria into the done column.
  */
 export async function moveCardBetween(
   db: Db,
   cardId: string,
   columnId: string,
   slot: { above: string | null; below: string | null },
+  options: { force?: boolean } = {},
 ): Promise<Card> {
   return must(
     await db
@@ -725,6 +751,7 @@ export async function moveCardBetween(
         target: columnId,
         ...(slot.above ? { above: slot.above } : {}),
         ...(slot.below ? { below: slot.below } : {}),
+        ...(options.force ? { force: true } : {}),
       })
       .maybeSingle(),
     'move card',
@@ -747,6 +774,8 @@ export async function updateCard(
   cardId: string,
   patch: { title?: string; description?: string } & CardFields,
   labels: { add?: string[]; remove?: string[] } = {},
+  /** The acceptance criteria as they should be, matched by text (`private.set_criteria`). */
+  criteria?: string[],
 ): Promise<Card & { labels: CardLabelRef[] }> {
   refuseContradiction('update card', patch);
   if (patch.description !== undefined && [...patch.description].length > DESCRIPTION_MAX)
@@ -764,10 +793,20 @@ export async function updateCard(
   };
   const add = labels.add ?? [];
   const remove = labels.remove ?? [];
-  if (Object.keys(fields).length === 0 && add.length === 0 && remove.length === 0)
+  if (Object.keys(fields).length === 0 && add.length === 0 && remove.length === 0 && criteria === undefined)
     throw new BoardError('update card: nothing to change');
+  if (criteria && criteria.length > CRITERIA_MAX)
+    throw new BoardError(`update card: a card holds at most ${CRITERIA_MAX} acceptance criteria`);
   const card: Card = must(
-    await db.rpc('update_card', { card: cardId, fields, add_labels: add, remove_labels: remove }).maybeSingle(),
+    await db
+      .rpc('update_card', {
+        card: cardId,
+        fields,
+        add_labels: add,
+        remove_labels: remove,
+        ...(criteria !== undefined ? { criteria: criteria.map((c) => c.trim()) } : {}),
+      })
+      .maybeSingle(),
     'update card',
   );
   // Read after the call: an embedded select would see the statement's snapshot, from before it.
@@ -1017,24 +1056,52 @@ export const CHECKLIST_MAX = 100;
 /** The longest checklist item the database accepts (`checklist_items_body_length`). */
 export const CHECKLIST_ITEM_MAX = 500;
 
-/** A new item on a card's checklist, after `after` or last; card management. */
-export async function addChecklistItem(db: Db, cardId: string, body: string, after?: string): Promise<ChecklistItem> {
+/** The most acceptance criteria one card holds (`private.guard_checklist_insert`). */
+export const CRITERIA_MAX = 20;
+/** The longest evidence note the database accepts (`checklist_items_evidence_note_length`). */
+export const EVIDENCE_NOTE_MAX = 500;
+/** The longest evidence link the database accepts (`checklist_items_evidence_url`). */
+export const EVIDENCE_URL_MAX = 2048;
+
+/** A new item on a card's checklist or criteria, after `after` or last; card management. */
+export async function addChecklistItem(
+  db: Db,
+  cardId: string,
+  body: string,
+  after?: string | null,
+  kind?: ChecklistKind,
+): Promise<ChecklistItem> {
   return must(
-    await db.rpc('add_checklist_item', { card: cardId, body: body.trim(), ...(after ? { after } : {}) }).maybeSingle(),
-    'add checklist item',
+    await db
+      .rpc('add_checklist_item', {
+        card: cardId,
+        body: body.trim(),
+        ...(after ? { after } : {}),
+        ...(kind ? { kind } : {}),
+      })
+      .maybeSingle(),
+    kind === 'criterion' ? 'add criterion' : 'add checklist item',
   );
 }
 
-/** Changes an item's text or ticks it; card management. */
+/**
+ * Changes an item's text, ticks it, or sets a met criterion's evidence (both fields at once: a
+ * field left out is cleared, null clears both); card management. Unticking clears the evidence.
+ */
 export async function updateChecklistItem(
   db: Db,
   itemId: string,
-  change: { body?: string; done?: boolean },
+  change: { body?: string; done?: boolean; evidence?: Partial<Evidence> | null },
 ): Promise<ChecklistItem> {
+  if (change.done === false && change.evidence)
+    throw new BoardError('update checklist item: tick the criterion to give its evidence');
+  const note = change.evidence?.note?.trim() || null;
+  const url = change.evidence?.url?.trim() || null;
   const row = {
     ...(change.body !== undefined ? { body: change.body.trim() } : {}),
     // Any time ticks it: the guard stamps its own clock, or keeps the first tick's.
     ...(change.done !== undefined ? { done_at: change.done ? new Date().toISOString() : null } : {}),
+    ...(change.evidence !== undefined ? { evidence_note: note, evidence_url: url } : {}),
   };
   if (Object.keys(row).length === 0) throw new BoardError('update checklist item: nothing to change');
   return must(

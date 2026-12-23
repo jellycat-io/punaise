@@ -48,7 +48,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('checklists', () => {
     expect(await bodies(max, card.id)).toEqual(['Write tests', 'Review the diff', 'Ship']);
 
     const [listed] = await board.listCards(max.db, marrow.id);
-    expect(listed?.checklist).toEqual([{ done: 1, total: 3 }]);
+    expect(listed?.checklist).toEqual([{ done: 1, total: 3, criteria_met: 0, criteria_total: 0 }]);
     await board.updateChecklistItem(max.db, write.id, { done: false });
     await board.removeChecklistItem(max.db, ship.id);
     await expect(board.addChecklistItem(max.db, card.id, '   ')).rejects.toThrow('1 to 500 characters');
@@ -170,7 +170,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('checklists', () => {
     const other = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Other', checklist: ['mine'] });
     const [item] = (await board.readCard(max.db, other.id)).checklist;
     const { error } = await max.db.from('checklist_items').update({ card_id: card.id }).eq('id', item!.id);
-    expect(error?.message).toContain('text, done mark and place only');
+    expect(error?.message).toContain('text, done mark, evidence and place only');
     const [first] = (await board.readCard(max.db, card.id)).checklist;
     await expect(board.moveChecklistItemBetween(max.db, item!.id, { above: first!.id, below: null })).rejects.toThrow(
       'not on this card',
