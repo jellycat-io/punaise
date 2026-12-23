@@ -333,7 +333,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "grant_action": "read"|"create"|"comment"|"move","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
+            "grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -453,7 +453,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "grant_action": ["read", "create", "comment", "move"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
+            "grant_action": ["read", "create", "comment", "manage_cards", "manage_board"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
           }
         }
 } as const

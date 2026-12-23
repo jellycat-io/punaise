@@ -16,6 +16,13 @@ is in `docs/decisions.md`, "Versioning".
   `list_workspaces` returns it. Checked in Postgres too.
 - MCP tools `link_card` and `unlink_card`; `read_card` returns the links, and a handoff's pull
   request URLs are pinned to the card as well. Linking is covered by the `comment` grant.
+- MCP tool `update_card`: a client edits a card's title and description, attributed to it.
+
+### Changed
+
+- The `move` grant is now `manage_cards` ("Manage cards"), and it covers editing a card's title
+  and description. Grants already given keep working under the new name. `manage_board` is
+  added for the board's own structure, unused for now; no existing grant holds it.
 
 ## [0.1.0] - 2026-12-20
 

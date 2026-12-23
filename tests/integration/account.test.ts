@@ -46,7 +46,7 @@ async function clientToken(user: Awaited<ReturnType<typeof testUser>>, workspace
       client: clientId,
       client_name: 'Claude Code',
       workspaces: [workspaceId],
-      actions: ['read', 'comment', 'move', 'create'],
+      actions: ['read', 'comment', 'manage_cards', 'create'],
     });
     if (error) throw error;
   });

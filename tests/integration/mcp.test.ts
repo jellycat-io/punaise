@@ -6,6 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import * as board from '../../src/db/board.ts';
+import type { GrantAction } from '../../src/db/grants.ts';
 import { cardLink } from '../../src/domain/card-ref.ts';
 import { createMcpHandler } from '../../server/mcp.ts';
 import {
@@ -30,7 +31,7 @@ async function grantedClient(
   user: Awaited<ReturnType<typeof testUser>>,
   name: string,
   workspaceId: string,
-  actions: ('read' | 'create' | 'comment' | 'move')[],
+  actions: GrantAction[],
 ) {
   const clientId = await registerClient(name);
   // What the consent page does: record the grant, then approve.
@@ -77,7 +78,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow', 'salty-max/marrow');
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Fix the save migration' });
-    const claude = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'move']);
+    const claude = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'manage_cards']);
     const mcp = await connect(claude.token);
 
     const listed = json(await call(mcp, 'list_workspaces')) as { name: string; repository: string | null }[];
@@ -181,20 +182,57 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect((await call(otherMcp, 'read_card', { card: card.id })).isError).toBe(true);
   });
 
-  test('a client can neither grant itself access nor edit a card', async () => {
+  test('the grant actions are read, create, comment and the two management grants', async () => {
+    const db = new SQL(DB_URL);
+    try {
+      const [row] = await db`select enum_range(null::public.grant_action)::text as actions`;
+      expect(row.actions).toBe('{read,create,comment,manage_cards,manage_board}');
+    } finally {
+      await db.close();
+    }
+  });
+
+  test('a client cannot grant itself access', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const secret = await board.createWorkspace(max.db, 'Secret');
-    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Title' });
-    const client = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'move', 'create']);
-    const asClient = userClient(client.token);
-
-    const widened = await asClient
+    const client = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'manage_cards', 'create']);
+    const widened = await userClient(client.token)
       .from('mcp_grants')
       .insert({ client_id: client.clientId, client_name: 'x', workspace_id: secret.id, actions: ['read'] });
     expect(widened.error).not.toBeNull();
-    const edit = await asClient.from('cards').update({ title: 'Changed' }).eq('id', card.id);
-    expect(edit.error?.message).toContain('not edit it');
+  });
+
+  test('card management edits a title and description, attributed to the client; without it, nothing changes', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Title' });
+    const managing = await connect(
+      (await grantedClient(max, 'Claude Code', marrow.id, ['read', 'manage_cards'])).token,
+    );
+    const edited = await call(managing, 'update_card', { card: card.id, title: '  Renamed  ', description: 'Why' });
+    expect(edited.isError).toBeFalsy();
+    expect(json(edited)).toMatchObject({ title: 'Renamed', description: 'Why' });
+    const after = await board.readCard(max.db, card.id);
+    expect(after.activity.find((a) => a.kind === 'card.edited')?.client_name).toBe('Claude Code');
+    expect((await call(managing, 'update_card', { card: card.id })).isError).toBe(true);
+
+    const reading = await connect((await grantedClient(max, 'Codex', marrow.id, ['read', 'comment', 'create'])).token);
+    expect((await call(reading, 'update_card', { card: card.id, title: 'Hijacked' })).isError).toBe(true);
+    expect((await board.readCard(max.db, card.id)).title).toBe('Renamed');
+  });
+
+  test('card management keeps a card in its workspace and its columns', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const other = await board.createWorkspace(max.db, 'Other');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Stays' });
+    const foreign = (await board.listColumns(max.db, other.id))[0]!;
+    const asClient = userClient((await grantedClient(max, 'Claude Code', marrow.id, ['read', 'manage_cards'])).token);
+    const moved = await asClient.from('cards').update({ workspace_id: other.id }).eq('id', card.id);
+    expect(moved.error?.message).toContain('stays in its workspace');
+    const across = await asClient.from('cards').update({ column_id: foreign.id }).eq('id', card.id);
+    expect(across.error?.message).toContain('not in this card');
   });
 
   test('revoking the grant cuts the client off at its next call', async () => {
@@ -264,7 +302,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Clock' });
-    const client = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'move']);
+    const client = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'manage_cards']);
     const asClient = userClient(client.token);
 
     const forged = await asClient

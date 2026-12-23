@@ -281,7 +281,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   server.registerTool(
     'move_card',
     {
-      description: 'Moves a card to another column of its workspace.',
+      description: 'Moves a card to another column of its workspace. Needs the manage_cards grant.',
       inputSchema: {
         card: cardInput,
         column: columnInput,
@@ -295,11 +295,34 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   );
 
   server.registerTool(
+    'update_card',
+    {
+      description:
+        "Changes a card's title or description; give only what changes. Needs the manage_cards grant. The " +
+        "change is attributed to this client and shows in the card's activity.",
+      inputSchema: {
+        card: cardInput,
+        title: z.string().trim().min(1).max(200).optional(),
+        description: z.string().max(board.DESCRIPTION_MAX).optional(),
+      },
+    },
+    run('update_card', async (a: { card: string; title?: string | undefined; description?: string | undefined }) => {
+      if (a.title === undefined && a.description === undefined)
+        throw new board.BoardError('update card: nothing to change');
+      const edited = await board.editCard(db, cardRef(a.card), {
+        ...(a.title !== undefined ? { title: a.title } : {}),
+        ...(a.description !== undefined ? { description: a.description } : {}),
+      });
+      return { ...summary(edited), description: edited.description };
+    }),
+  );
+
+  server.registerTool(
     'archive_card',
     {
       description:
         'Archives a card: it leaves the board and search, keeps its comments and links, and a person can restore ' +
-        'it from the web app. Needs the move grant. There is no tool to delete a card.',
+        'it from the web app. Needs the manage_cards grant. There is no tool to delete a card.',
       inputSchema: { card: cardInput },
     },
     run('archive_card', async ({ card }: { card: string }) => summary(await board.archiveCard(db, cardRef(card)))),

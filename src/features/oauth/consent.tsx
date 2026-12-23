@@ -6,7 +6,7 @@ import { useTitle } from '@/app/title.ts';
 import { listWorkspaces, type Workspace } from '@/db/board.ts';
 import { setClientGrants, type GrantAction } from '@/db/grants.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { ACTIONS } from './actions.ts';
+import { ACTIONS, DEFAULT_ACTIONS } from './actions.ts';
 
 function toggle<T>(set: Set<T>, value: T): Set<T> {
   const next = new Set(set);
@@ -27,7 +27,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
   const [details, setDetails] = useState<Details | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const [actions, setActions] = useState<Set<GrantAction>>(new Set(['read', 'comment', 'move']));
+  const [actions, setActions] = useState<Set<GrantAction>>(new Set(DEFAULT_ACTIONS));
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const id = useId();

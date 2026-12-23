@@ -67,7 +67,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('archive and delete', () => {
     ]);
   });
 
-  test('an MCP client archives under its move grant, but neither restores nor deletes', async () => {
+  test('an MCP client archives under its card management grant, but neither restores nor deletes', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Agent work' });

@@ -26,9 +26,9 @@ is harmless because the same RLS and grants apply there.
 Reads go through RLS (`private.can(workspace, action)`), writes through RLS plus triggers that
 stamp the author and client and write the activity log. The web app and the MCP server call the
 same `src/db/board.ts` functions with the caller's own token. Grants live in `mcp_grants`, per
-user, client and workspace, with the actions read, comment, move and create; only the web session
-can read or change them. A client may move a card or comment on it but not edit its title or
-description. Rules out a service-role key on the server.
+user, client and workspace, with the actions read, create, comment, `manage_cards` and
+`manage_board` ("Kanban v2", below); only the web session can read or change them. Rules out a
+service-role key on the server.
 
 ## 2026-12-20 · Membership apart from the sign-in provider
 
@@ -767,8 +767,8 @@ now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 
   and through which client. Deleting a whole workspace writes no such row.
 - **Who** (the owner's ruling, on the session's proposal): any member archives and restores;
   deleting is for the web app only (`private.is_web()`), by the card's author or a workspace
-  owner, so a member cannot erase someone else's work. An MCP client archives with `archive_card` under the `move`
-  grant, since it takes a card off the board as a move does; it never restores or deletes. The
+  owner, so a member cannot erase someone else's work. An MCP client archives with `archive_card` under the
+  `manage_cards` grant, since it takes a card off the board as a move does; it never restores or deletes. The
   guard trigger refuses a client's restore and the delete policy refuses any client.
 - **Undo:** archiving says "Card archived." with an Undo action that restores the card; the toast
   lasts 10 s, pauses like any toast and is reached with Alt+T. Focus goes to the Archived button,
@@ -967,3 +967,24 @@ slice's own entry says what it built.
   take the same filters, through the same code.
 - **On the web** any member manages cards, columns, labels and the done column; an owner's own
   powers stay renaming and deleting the workspace.
+
+## 2026-12-23 · The two management grants, built
+
+Slice 1 of `docs/plans/kanban-v2.md` (`20261223005000_management_grants.sql`).
+
+- `move` is renamed `manage_cards` in place (`alter type … rename value`): grant rows and policies
+  hold the value by its OID, so every grant follows with no row rewritten, and tokens already
+  issued keep working, since grants are read per query. `private.renumber_column`, the one
+  function body that named `move`, is replaced. Checked once locally on three real grant rows: they
+  read `{read,comment,move}` and `{read,comment,move,create}` before the migration and
+  `manage_cards` in place of `move` after it.
+- `manage_board` is added to the enum and named by nothing yet; the consent page offers it once
+  it covers columns. No existing grant gets it.
+- The card guard no longer refuses a client's title and description edit: `manage_cards`, the
+  update policy's grant, covers the whole card, and the edit logs `card.edited` with the client's
+  name like any other change. The new MCP tool `update_card` takes a title, a description or both.
+- The consent page reads "Manage cards: move and archive cards, edit their title and
+  description", ticked by default with Read and Comment, as Move was. Connections shows each
+  action by its label rather than its enum value.
+- Deploy order: the migration, then the deploy, back to back. In between, a consent page still on
+  the old bundle sends `move` and is refused with an error.

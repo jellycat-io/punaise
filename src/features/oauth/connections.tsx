@@ -6,6 +6,7 @@ import { useTitle } from '@/app/title.ts';
 import { listGrants, revokeClient, type Grant } from '@/db/grants.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { ACTION_LABELS } from './actions.ts';
 
 /** The MCP clients this user authorized, per workspace, and the way to cut them off. */
 export function Connections() {
@@ -69,7 +70,7 @@ export function Connections() {
                   <span className="font-medium">{g.workspace?.name}</span>
                   {g.actions.map((a) => (
                     <Badge key={a} variant="secondary">
-                      {a}
+                      {ACTION_LABELS[a]}
                     </Badge>
                   ))}
                 </li>
