@@ -16,6 +16,7 @@ import {
   type Workspace,
 } from '@/db/board.ts';
 import { dismissNotice, notifyError } from '@/lib/notify.ts';
+import { coalesce } from '@/lib/coalesce.ts';
 import { supabase } from '@/lib/supabase.ts';
 
 const REFRESH_FAILED = 'board-refresh';
@@ -128,54 +129,38 @@ export function useBoard(workspaceId: string, cardId: string | null) {
       (e: Error) =>
         live && first > applied.current && (e instanceof WorkspaceGoneError ? setGone(true) : setError(e.message)),
     );
-    // One write can log a hundred rows at once: at most one fetch runs and one waits, so a burst
-    // costs two fetches, and the waiting one sees everything the burst wrote.
-    let running = false;
-    let waiting = false;
-    const refresh = () => {
-      if (running) {
-        waiting = true;
-        return;
-      }
-      running = true;
+    const refresh = coalesce(() => {
       const mine = ++latest.current;
-      void fetchBoard(workspaceId, cardId)
-        .then(
-          (next) => {
-            if (!live || !take(applied, mine)) return;
-            setData(next);
-            dismissNotice(REFRESH_FAILED);
-          },
-          // The board on screen stays; one toast says it may be out of date, however often it
-          // fails, until a refresh works or the board goes.
-          // A failure older than the board on screen says nothing about it.
-          (e: Error) =>
-            live &&
-            mine > applied.current &&
-            (e instanceof WorkspaceGoneError
-              ? setGone(true)
-              : notifyError('The board could not refresh. Reload the page to see the latest.', {
-                  id: REFRESH_FAILED,
-                })),
-        )
-        .finally(() => {
-          running = false;
-          if (waiting && live) {
-            waiting = false;
-            refresh();
-          }
-        });
-    };
+      return fetchBoard(workspaceId, cardId).then(
+        (next) => {
+          if (!live || !take(applied, mine)) return;
+          setData(next);
+          dismissNotice(REFRESH_FAILED);
+        },
+        // The board on screen stays; one toast says it may be out of date, however often it
+        // fails, until a refresh works or the board goes.
+        // A failure older than the board on screen says nothing about it.
+        (e: Error) =>
+          live &&
+          mine > applied.current &&
+          (e instanceof WorkspaceGoneError
+            ? setGone(true)
+            : notifyError('The board could not refresh. Reload the page to see the latest.', {
+                id: REFRESH_FAILED,
+              })),
+      );
+    });
     const channel = supabase
       .channel(`activity:${workspaceId}`)
       .on(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'activity', filter: `workspace_id=eq.${workspaceId}` },
-        refresh,
+        refresh.request,
       )
       .subscribe();
     return () => {
       live = false;
+      refresh.stop();
       dismissNotice(REFRESH_FAILED);
       void supabase.removeChannel(channel);
     };
