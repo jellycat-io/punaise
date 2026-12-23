@@ -99,7 +99,8 @@ for (const [theme, selector] of [
     ['progress fill on card', c('primary'), c('card'), 3],
     // Full-colour focus outlines and rings outside the ui parts' `ring-ring/50`: the page's
     // `:focus-visible` outline on links and plain buttons, the toasts', the card tile's, the
-    // notification item's on --accent, and the sidebar part's own `ring-sidebar-ring`.
+    // notification item's on --accent, the trace's lines and disclosure on the card sheet, and the
+    // sidebar part's own `ring-sidebar-ring`.
     ...(['background', 'card', 'column', 'popover', 'accent'] as const).map((s): [string, Rgb, Rgb, number] => [
       `full focus ring on ${s}`,
       c('ring'),
@@ -225,6 +226,15 @@ for (const [theme, selector] of [
     }
   });
 }
+
+// The trace has no border to turn violet on focus, so its ring is the whole indicator and stays
+// at full colour; the ring pins above hold only while it does.
+test('the trace keeps a full-colour focus ring', () => {
+  const trace = readFileSync(new URL('../src/components/ui/trace.tsx', import.meta.url), 'utf8');
+  expect(trace).not.toMatch(/ring-ring\/\d/);
+  expect(trace.match(/focus-visible:ring-ring\b/g)?.length).toBe(2);
+  expect(trace.match(/focus-visible:ring-2\b/g)?.length).toBe(2);
+});
 
 test('the ratio matches WCAG’s reference values', () => {
   expect(ratio([0, 0, 0], WHITE)).toBe(21);

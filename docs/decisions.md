@@ -171,10 +171,10 @@ palette and supersedes the values in "Colours measured, tokens changed to pass".
 - Neutrals are the brand's cream and ink families, not zinc: light background is cream, text ink
   (15.80:1); dark background #17121f, cards ink, text cream (17.19:1).
 - Primary is the brand's violet with white text in both themes ("One violet for both themes").
-- The ui parts' focus rings are shadcn's stock `ring-3 ring-ring/50` ("Stock shadcn parts").
-  The page's `:focus-visible` outline on links and plain buttons, the toasts' outlines, the
-  sidebar's ring and Punaise's own components (the card tile, link rows, notification items)
-  stay at full colour, 2 px, and hold 3:1.
+- The ui parts' focus rings are shadcn's stock `ring-3 ring-ring/50` ("Stock shadcn parts"),
+  except the trace's. The page's `:focus-visible` outline on links and plain buttons, the toasts'
+  outlines, the sidebar's ring, the trace's ring and Punaise's own components (the card tile,
+  link rows, notification items) stay at full colour, 2 px, and hold 3:1.
 - `--agent`, the colour of an MCP client's work, is teal (#0f766e light, #5eead4 dark), about 80°
   of hue from the violet, so a client's activity never reads as the person's own. A test holds it
   at least 60° away. Light teal on a column is the tightest plain token text pair, 4.69:1.
@@ -1701,21 +1701,24 @@ This is a **known WCAG 2.2 AA exception** (1.4.11 and 1.4.3), the owner's inform
   white at 15% in dark (1.58:1 on a card).
 - The ui parts' focus rings are `ring-3 ring-ring/50`, under 3:1 in both themes with the violet
   (2.08:1 on white, 1.81:1 on a dark card, 1.71:1 on a dark hovered row). Fields, buttons, selects
-  and badges also turn their 1 px border full violet on focus (3.72:1 on a dark card); the trace's
-  lines and disclosure have the ring alone. The full-colour outlines and rings outside the parts
-  keep their 3:1 pins. A destructive button's ring is the registry's 20% tint (40% in dark). Menu
-  and select items show keyboard focus only as `bg-accent`.
+  and badges also turn their 1 px border full violet on focus (3.72:1 on a dark card). The trace's
+  lines and disclosure have no border to turn violet, so they keep a full 2 px `ring-ring` instead
+  (the owner's call, "Full ring on the trace only"): 3.72:1 on a dark card, 4.81:1 on a light one.
+  The full-colour outlines and rings outside the parts keep their 3:1 pins. A destructive button's
+  ring is the registry's 20% tint (40% in dark). Menu and select items show keyboard focus only as
+  `bg-accent`.
 - A hovered primary button is `bg-primary/80`; its text is held at 3:1 in light, not 4.5:1
   (3.44:1 on a card with the violet).
 
-The exception covers only field edges, the parts' focus rings and the hovered primary button:
-text stays at AA. So the trace's time keeps full `text-muted-foreground`, where the registry's
-`/70` would put it under 4.5:1.
+The exception covers only field edges, the parts' focus rings (the trace's aside) and the hovered
+primary button: text stays at AA. So the trace's time keeps full `text-muted-foreground`, where
+the registry's `/70` would put it under 4.5:1.
 
 What stays: every behaviour, label, aria and focus change the parts carried, the local `cn`
 import, Geist, the brand tokens, the text contrast of the theme's tokens, and Punaise's own
 components outside `src/components/ui/`. `tests/contrast.test.ts` drops the field-border and
-parts' focus-ring pins, holds the light hovered primary at 3:1, and keeps every other pin.
+parts' focus-ring pins, holds the light hovered primary at 3:1, keeps every other pin, and checks
+that the trace's rings stay at full colour.
 Each part's remaining difference from the registry:
 
 - alert-dialog, avatar, badge, checkbox, collapsible, input, input-group, kbd, label, select,
@@ -1733,7 +1736,8 @@ Each part's remaining difference from the registry:
   button; tooltips are disabled while the labels show; no
   cookie; unused parts removed.
 - sonner: Punaise's own toaster (live regions, keyboard focus in the stack, error clearance).
-- trace: the time at full `text-muted-foreground`, for text contrast.
+- trace: the time at full `text-muted-foreground`, for text contrast, and a full 2 px
+  `ring-ring` focus ring on its lines and disclosure.
 
 ## 2026-12-23 · One violet for both themes
 
@@ -1743,7 +1747,7 @@ to it (the owner's call: the dark theme's lavender "doesn't pop enough"; #7c4dff
 three measured candidates, with #7c3aed and #7444ff). Why this one: it is the only candidate that
 holds every dark graphic pair at 3:1, the full focus outline on a hovered row included. The ui
 parts' 50% focus rings, under 3:1 in light already, go under it in dark too (1.81:1 on a card,
-"Stock shadcn parts").
+"Stock shadcn parts"); the trace keeps a full ring.
 
 - White text on it is 4.81:1. As a graphic it is 4.81:1 on the light page, 4.42:1 on a light
   column, 4.11:1 on the dark page, 3.72:1 on a dark card and 3.14:1 on a dark hovered row
