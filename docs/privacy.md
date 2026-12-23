@@ -13,6 +13,7 @@ for it and for the legal notice at `/legal` comes from the build environment thr
 | Display name, avatar URL (from GitHub, or the email's local part) | `profiles` | show who wrote what (contract) | until the account is deleted |
 | Workspaces, memberships, cards (with their priority, due date, block reason and assignee), comments, handoffs, GitHub links | `workspaces`, `memberships`, `cards`, `comments`, `card_links` | the service (contract) | until deleted; see deletion below |
 | Activity: who changed what, through which client | `activity` | attribution, a rule of the project (contract) | as long as its workspace |
+| Notifications: the activity rows about cards the person created or is assigned (each row names the card's author and assignee at the time), and which they have read | `activity`, `notification_marks`, `notification_reads` | show what others and the person's own MCP clients did to their cards (contract) | the rows as long as their workspace; the read state until the account is deleted |
 | MCP client grants and client names | `mcp_grants`, Supabase's `auth.oauth_*` | enforce what each client may do (contract) | until revoked or the account is deleted |
 | Auth audit rows (actions, email) | `auth.audit_log_entries` | security (legitimate interest) | until the account is deleted |
 | Auth logs with IP addresses | Supabase's platform logs | security (legitimate interest) | 1 day on the free plan (API, database and auth audit logs, supabase.com/pricing) |
@@ -28,8 +29,9 @@ The account page (`/account`) exports everything the database holds about the pe
 JSON file (`export_my_data()`): the account with its sign-in metadata, identities (the GitHub
 profile included) and sessions (IP address and browser), the profile, memberships, and every card,
 comment, GitHub link, label, label put on a card, checklist item, activity row and grant they wrote, the cards assigned to them (id, title
-and workspace), and the activity rows that name them: an assignment someone else made, an
-ownership handed to them. It deletes the account (`delete_my_account()`). Both
+and workspace), the activity rows that name them: an assignment someone else made, an
+ownership handed to them, and every notification, with their read marker and the items they
+opened. It deletes the account (`delete_my_account()`). Both
 refuse an MCP client's token. Deleting:
 
 - removes every workspace the person alone belongs to, with its cards, comments, links and activity;
@@ -40,7 +42,9 @@ refuse an MCP client's token. Deleting:
   unchanged), and removes their id from the activity's assignment and ownership rows;
 - deletes Supabase Auth's audit rows about the person (they carry the email and have no foreign
   key to cascade through);
-- deletes the auth user, which ends every session and removes the profile, memberships and grants.
+- deletes the auth user, which ends every session and removes the profile, memberships, grants and
+  notification read state; activity rows that named the person as a card's author or assignee
+  keep no id.
 
 A workspace owner can also delete one workspace from its settings page: its columns, cards,
 comments, links, activity, memberships and MCP grants go at once, for every member, with no copy

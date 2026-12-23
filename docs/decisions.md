@@ -1261,3 +1261,94 @@ A card's activity renders with shadcn's Trace, in `created_at` then `id` order. 
 - **Contrast** is pinned in `tests/contrast.test.ts` for the trace line, the step count and the
   focus ring, and for the palette's heading, chosen item, field border, placeholder and keys, in
   both themes.
+
+## 2026-12-23 · Notifications
+
+The owner's rulings: in-app only, no email and no push; built on the activity log at read time,
+with no event pipeline and no rows fanned out at write time; a per-person read marker; web only.
+Migration `20261223050000_notifications.sql`.
+
+- **The rule.** A person is notified, in any workspace they belong to, of an activity row written
+  by anyone but themselves on the web: another member, a deleted account, or any MCP client, their
+  own included, since handoffs from their own Claude Code are the main use. As the card's
+  assignee: `card.assigned` (assigned to them), `card.created` (pinned already assigned to them)
+  and everything a creator hears. As its creator: `comment.added` (comments and handoffs),
+  `card.moved`, `card.blocked`, `card.unblocked`, `card.due_changed`, `card.priority_changed`,
+  `card.archived`, `card.deleted`, and the `checklist.item_checked` that completes the card's
+  checklist. Edits, labels, links, reorders, restores and the other checklist changes notify no
+  one.
+- **Checklist done** (the owner's ruling, 2026-12-23: a tick is too fine a grain to hear about;
+  a finished list is the news). Only the tick that leaves every item of the card done notifies,
+  as "finished the checklist on Fix login (8/8)"; each tick stays in the card's history and
+  notifies no one. `private.log_checklist_item` marks that row's `data` with `completes`, `done`
+  and `total`. Adding, ticking and unticking an item take a per-card advisory lock, so a tick
+  counts the list as every other committed change left it: of two last ticks at once exactly one
+  completes it. One statement that ticks several items at once (only direct PostgREST can) counts
+  after all of them, so each of its rows says `completes`. Unticking an item and ticking it again
+  completes the list again, and so notifies again; an item added to a finished list reopens it,
+  and the tick that finishes it notifies. The
+  partial indexes keep every tick and `private.notifications` drops the others after the scan,
+  since a test on `data` is not leakproof and would cost the index under RLS (about 14 ms on
+  200,000 rows either way).
+- **Event time, not the card as it is now.** Each activity row carries `card_creator` and
+  `card_assignee`, stamped by `private.log` from the card the change left (every caller is an
+  AFTER trigger) and passed in by `log_card_deleted`, since a deleted card cannot be joined. So
+  being assigned a card later does not surface its past, and being unassigned does not hide what
+  was. Rows written before the migration take the card's current author and assignee, and an
+  assignment row its own new assignee.
+- **Why typed columns:** under RLS the planner keeps only leakproof conditions in an index scan.
+  `->>` on `data` is not leakproof, nor is `auth.uid()`, so `private.notifications` takes the
+  caller's id as a parameter. Two partial indexes, `activity_for_assignee` and
+  `activity_for_creator` on (person, id desc), hold each role's kinds and the self-exclusion, and
+  the query merges them by id. Measured on 200,000 rows over 30 workspaces as `authenticated` with
+  RLS on: a page of 30 and the unread count take about 12 ms each; with the conditions written
+  against `auth.uid()` the same page took 16 s.
+- **Read state:** `notification_marks` holds one `read_up_to` activity id per person, and
+  `notification_reads` the items opened one by one above it. Opening an item reads every item of
+  its card (`read_card_notifications`), those past the loaded page too; a deleted card's item is
+  read alone. Mark all read moves the marker to the newest id the panel listed, never back, and
+  drops the reads it now covers. A row with a lower id that commits after the list loaded is
+  marked with the rest, since ids are handed out before commit: one item, accepted. One marker per
+  person rather than per workspace, because the panel and Mark all read span every workspace.
+  Every existing profile starts with the marker at the newest row, so the deploy lights up no
+  history; an account made later starts at 0, with nothing about it yet.
+- **Access:** both tables allow the person's own rows on the web only (`private.is_web()`), so
+  another member reads and changes none of them; the five functions are security invoker, so
+  activity's own read policy decides which workspaces count, and each refuses an MCP client's
+  token by name. No MCP tool reads notifications. Neither table is in the Realtime publication: a
+  delete event there is not filtered by the policies.
+- **Live:** the web listens to activity inserts, which Realtime filters by RLS, keeps only rows
+  naming the person as a card's author or assignee and not their own web work, and reloads
+  through `coalesce` (`src/lib/coalesce.ts`), the board's own coalesced reload, now shared: a burst
+  costs two fetches. It checks again when the tab becomes visible, for reads done in another tab.
+  New unread items are said once per reload through the polite live region ("3 new
+  notifications."), never per row and never on the first load.
+- **The panel** is a Popover from the bell, at the top bar's right beside the theme control. The
+  bell is named "Notifications, 3 unread" ("more than 99" past the database's count of 100; the
+  badge shows "99+"). Each item is a link to its card (a deleted card's to its board) with the
+  actor's avatar and name, "via" the client in its consented colour, what was done, the card, the
+  workspace and the time; unread items are bold with a dot and "Unread:" for screen readers. Focus
+  goes to the newest item on opening, not Mark all read, where a stray Enter would read
+  everything; Mark all read stays focusable when there is nothing to read (`aria-disabled`).
+  Escape and an outside click close it and focus goes back to the bell, or wherever it was opened
+  from; an item that opens a card hands focus to the card's sheet. It shares the overlay store
+  with the palette and the shortcuts sheet, so one is open at a time. ⌘K has "Open
+  notifications", which reaches the panel over an open card, whose modal sheet covers the bell.
+  Base UI gives the sheet an Escape meant for the panel, so the sheet closes the panel itself. No
+  single key opens it.
+- **Privacy:** these are the person's own data, derived from existing rows. The export adds
+  `notifications` (every item, as the panel lists them), `notification_marks` and
+  `notification_reads`; deleting the account removes both tables' rows through the profile and
+  nulls the person's id in `card_creator` and `card_assignee`. The export runs as the owner,
+  outside RLS, so it keeps only the workspaces the person still belongs to. That null costs a scan
+  of `activity` per deletion, since the partial indexes do not serve it, as `actor_id` already
+  did; a rare path, so no plain index is added to every insert.
+- **No probing:** a read row names an activity row the person can read, checked in its policy
+  under their RLS before the foreign key, which would otherwise say whether a row of that id
+  exists in any workspace. `read_notifications` marks only the caller's own notifications.
+- **Contrast** is pinned in `tests/contrast.test.ts`: the bell, the count on its badge, read and
+  unread item text on the popover and on a hovered item, the unread dot and the focus ring.
+- Checked in the browser pane with two members on a throwaway workspace, the second acting from a
+  script: the count and list updating live, one announcement per burst, a card the person is not
+  involved in staying silent, opening by keyboard, Escape over the card sheet, Mark all read, light,
+  dark and 375 px. Not verified with VoiceOver or NVDA themselves: the probe is a pass with each.

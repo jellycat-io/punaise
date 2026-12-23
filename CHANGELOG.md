@@ -43,6 +43,11 @@ is in `docs/decisions.md`, "Versioning".
   link, Back and an opened card keep them, with a chip per filter and "5 of 12" column counts.
   Reordering needs Manual sort. MCP `list_cards` and `search_cards` take the same filters
   (`list_cards` the sort too), and `search_cards` matches text the board's way.
+- Notifications: a bell in the top bar with the unread count, and a panel listing what others,
+  and the person's own MCP clients, did to the cards they created or are assigned (comments,
+  handoffs, assignments, moves, blocks, due dates, priorities, archiving, deletion, a finished
+  checklist), newest first, live. Opening one opens its card and reads its card's items;
+  Mark all read. Also on the ⌘K palette. Web only; the data export adds them.
 
 ### Changed
 
@@ -53,6 +58,8 @@ is in `docs/decisions.md`, "Versioning".
 
 ### Fixed
 
+- A board with a long column no longer scrolls up and down into blank space: the tiles'
+  screen-reader text is positioned inside its column's list, which clips it.
 - The consent page's checkboxes are named by their labels for a screen reader: Base UI moves the
   `id` to its hidden input, so each checkbox now points at its label by `aria-labelledby`.
 
