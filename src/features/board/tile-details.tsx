@@ -1,7 +1,7 @@
-// What a board tile says under its title: labels, blocked, priority, due date, assignee and links. Each
-// has visible text or an avatar named for a screen reader; the tile's button reads them as its
-// description, after the title.
-import { CalendarDays, Flag, OctagonX } from 'lucide-react';
+// What a board tile says under its title: labels, blocked, priority, due date, checklist progress,
+// assignee and links, each visible text or an avatar named for a screen reader; the tile's button
+// reads them as its description, after the title.
+import { CalendarDays, Flag, OctagonX, SquareCheck } from 'lucide-react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import type { BoardCard, Label, Profile } from '@/db/board.ts';
 import { formatDue, isOverdue } from '@/domain/due.ts';
@@ -25,6 +25,7 @@ export function TileDetails(props: {
   const overdue = isOverdue(card.due_on, props.today, props.inDoneColumn);
   if (!showsDetails(card)) return null;
   const labels = labelsOf(card.labels, props.labels);
+  const progress = card.checklist[0];
   return (
     <span id={props.id} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       {labels.length > 0 && (
@@ -55,6 +56,17 @@ export function TileDetails(props: {
           <CalendarDays aria-hidden="true" className="size-3.5" />
           {overdue ? `Overdue · ${formatDue(card.due_on, props.today)}` : `Due ${formatDue(card.due_on, props.today)}`}
           <span className="sr-only">,</span>
+        </span>
+      )}
+      {progress && progress.total > 0 && (
+        <span className="inline-flex items-center gap-1">
+          <SquareCheck aria-hidden="true" className="size-3.5" />
+          <span aria-hidden="true">
+            {progress.done}/{progress.total}
+          </span>
+          <span className="sr-only">
+            {progress.done} of {progress.total} checklist items done,
+          </span>
         </span>
       )}
       {assignee && (

@@ -1142,3 +1142,31 @@ working folder (`docs/deploy.md`, step 2). Why: `supabase db push` reads the mig
 not git, so a migration still being written, uncommitted and unreviewed, runs in production with
 the rest; once it has run there it is frozen, and every fix to it needs a migration of its own.
 
+## 2026-12-23 · Checklists, built
+
+Slice 5 of `docs/plans/kanban-v2.md` (`20261223040000_checklists.sql`).
+
+- **The items** are `checklist_items` (a body of 1 to 500 characters, a `done_at` the guard stamps
+  from the clock and keeps from the first tick, a fractional `position`), at most 100 per card,
+  counted under a lock on the card row. Changed under `manage_cards`; added under `create` only to
+  the card the same transaction pinned (`private.created_here`), which is how `create_card` writes
+  its `checklist`.
+- **Order** follows the midpoint rule: `add_checklist_item(card, body, after)` and
+  `move_checklist_item_between(item, above, below)` share `private.checklist_slot`, which
+  renumbers the card's items quietly when no room is left (no activity row, `updated_at` kept).
+  One neighbour stands for its place (the item after `above`, or before `below`, is found there);
+  two must be next to each other. A neighbour from another card, the item itself, or two that are
+  not adjacent is refused, so a stale request fails instead of landing elsewhere.
+- **Progress** comes from the view `checklist_progress` (security invoker, so RLS applies): the
+  board embeds one `{done, total}` row per card rather than every item.
+- **The log:** `checklist.item_added`, `item_checked`, `item_unchecked`, `item_edited` (from and
+  to), `item_moved` and `item_removed`; nothing when the card or the workspace goes.
+- **MCP:** three tools of their own, since an item has an id and a place; `update_checklist_item`
+  moves first, then changes the text or the tick, as two writes: when the second fails after the
+  move, the error says the item moved. Each returns the card's checklist as `{id, text, done}`.
+- **The sheet:** each item is a checkbox named by its text, a button that opens the text for
+  editing (Enter saves, Escape cancels without closing the sheet), Move up, Move down (also
+  Alt+Up and Alt+Down) and Remove; after a removal, focus goes to the next item, the one before, or
+  the add field. Saves run one at a time, each reading the items as the one before left them, and
+  each says what changed and the new count once the sheet has redrawn.
+

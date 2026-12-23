@@ -33,6 +33,11 @@ is in `docs/decisions.md`, "Versioning".
   `delete_label` under `manage_board`; `create_card` takes labels, `update_card` adds and removes
   them, and the reading tools return them. The data export adds the labels the person made and put
   on cards.
+- Checklists: up to 100 items on a card, added, ticked, edited, reordered (Move up and Move down,
+  or Alt+Up and Alt+Down) and removed in the card sheet; the tile shows how many are done. MCP
+  tools `add_checklist_item`, `update_checklist_item` and `remove_checklist_item` under
+  `manage_cards`; `create_card` takes a checklist, `list_cards` returns each card's done and total,
+  `read_card` the items. The data export adds the items the person wrote.
 
 ### Changed
 

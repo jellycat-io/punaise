@@ -27,6 +27,7 @@ const urlInput = z
 const priorityInput = z.enum(board.PRIORITIES as [board.Priority, ...board.Priority[]]);
 const dueInput = z.string().refine(isIsoDate, 'a calendar date, YYYY-MM-DD').describe('A calendar date, YYYY-MM-DD');
 const assigneeInput = z.string().min(1).max(200).describe('`me`, or a member of the workspace by id or name');
+const itemText = z.string().trim().min(1).max(board.CHECKLIST_ITEM_MAX);
 const labelsInput = z
   .array(z.string().min(1).max(100))
   .max(board.LABELS_PER_CARD)
@@ -98,7 +99,9 @@ const columnOut = (c: board.Column) => ({ id: c.id, name: c.name, done: c.done }
 /** A member as the tools return it. */
 const memberOut = (m: board.Profile) => ({ id: m.id, name: m.display_name });
 
-/** A card's fields as the tools return them, its assignee named among the workspace's members. */
+/** A checklist item as the tools return it. */
+const itemOut = (i: board.ChecklistItem) => ({ id: i.id, text: i.body, done: i.done_at !== null });
+
 /** A label as the tools return it. */
 const labelOut = (l: board.Label) => ({ id: l.id, name: l.name, color: l.color });
 
@@ -122,6 +125,7 @@ function once<T>(read: (ws: string) => Promise<T>): (ws: string) => Promise<T> {
   };
 }
 
+/** A card's fields as the tools return them, its assignee named among the workspace's members. */
 const fieldsOut = (c: board.Card, members: board.Profile[]) => {
   const assignee = c.assignee_id ? members.find((m) => m.id === c.assignee_id) : undefined;
   return {
@@ -142,13 +146,23 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   const lookup = (): Lookup => {
     return { members: once((ws) => board.listMembers(db, ws)), labels: once((ws) => board.listLabels(db, ws)) };
   };
+  /** A card's labels, named from its workspace's palette, in the order they were put on. */
+  const namedLabels = async (c: board.Card & { labels: board.CardLabelRef[] }, look: Lookup) => {
+    const palette = await look.labels(c.workspace_id);
+    return c.labels.flatMap((k) => palette.filter((l) => l.id === k.label_id)).map(labelOut);
+  };
   /** A card with its fields and, when the card carries its label refs, its labels named. */
-  const withFields = async (c: board.Card & { labels?: board.CardLabelRef[] }, look: Lookup) => {
-    const [members, labels] = await Promise.all([look.members(c.workspace_id), look.labels(c.workspace_id)]);
+  const withFields = async (
+    c: board.Card & { labels?: board.CardLabelRef[]; checklist?: board.ChecklistProgress[] },
+    look: Lookup,
+  ) => {
+    const members = await look.members(c.workspace_id);
     return {
       ...summary(c),
       ...fieldsOut(c, members),
-      ...(c.labels ? { labels: c.labels.flatMap((k) => labels.filter((l) => l.id === k.label_id)).map(labelOut) } : {}),
+      ...(c.labels ? { labels: await namedLabels({ ...c, labels: c.labels }, look) } : {}),
+      // From the board's progress rows: no row, no checklist.
+      ...(c.checklist ? { checklist: c.checklist[0] ?? { done: 0, total: 0 } } : {}),
     };
   };
   /** `me`, a member's id, or a member's name, case ignored; a name two members share is refused. */
@@ -263,7 +277,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         archived_at: c.archived_at,
         description: c.description,
         ...fieldsOut(c, await board.listMembers(db, c.workspace_id)),
-        labels: (await withFields(c, lookup())).labels ?? [],
+        labels: await namedLabels(c, lookup()),
+        checklist: c.checklist.map(itemOut),
         links: c.links.map(linkOut),
         comments: c.comments.map((m) => ({
           at: m.created_at,
@@ -287,7 +302,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'Pins a new card, in the first column unless one is named, with any of its fields: priority, due date, ' +
-        'assignee, labels (existing ones, by name or id) and a block (`blocked`, or a `blocked_reason`, which ' +
+        'assignee, labels (existing ones, by name or id), a checklist and a block (`blocked`, or a `blocked_reason`, which ' +
         'blocks it too).',
       inputSchema: {
         workspace_id: z.string().uuid(),
@@ -300,6 +315,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         blocked: z.boolean().optional(),
         blocked_reason: reasonInput.optional(),
         labels: labelsInput.optional(),
+        checklist: z.array(itemText).max(board.CHECKLIST_MAX).optional().describe('The checklist, in order'),
       },
     },
     run(
@@ -315,6 +331,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         blocked?: boolean | undefined;
         blocked_reason?: string | undefined;
         labels?: string[] | undefined;
+        checklist?: string[] | undefined;
       }) => {
         const columnId = a.column ? await columnByName(db, a.workspace_id, a.column) : undefined;
         const look = lookup();
@@ -333,6 +350,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           ...(a.blocked !== undefined ? { blocked: a.blocked } : {}),
           ...(a.blocked_reason ? { blockedReason: a.blocked_reason } : {}),
           ...(labelIds.length ? { labelIds } : {}),
+          ...(a.checklist?.length ? { checklist: a.checklist } : {}),
         });
         // Labels put on in one call share their time, so they read back by id, as here.
         const labels = labelIds.toSorted().map((label_id) => ({ label_id }));
@@ -632,6 +650,99 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         return { ...(await withFields(edited, look)), description: edited.description };
       },
     ),
+  );
+
+  /** An item of the card's checklist, by id; another card's item is refused. */
+  const itemOf = async (card: string, item: string) => {
+    const c = await board.readCard(db, cardRef(card));
+    const found = c.checklist.find((i) => i.id === item);
+    if (!found) throw new board.BoardError(`no checklist item ${quote(item)} on this card`);
+    return { card: c, item: found };
+  };
+  const checklistOut = async (cardId: string) => (await board.readCard(db, cardId)).checklist.map(itemOut);
+
+  server.registerTool(
+    'add_checklist_item',
+    {
+      description:
+        "Adds an item to a card's checklist, last or just after `after` (an item id). A card holds at most " +
+        '100 items. Needs the manage_cards grant. Returns the checklist.',
+      inputSchema: { card: cardInput, text: itemText, after: z.string().uuid().optional() },
+    },
+    run('add_checklist_item', async (a: { card: string; text: string; after?: string | undefined }) => {
+      const id = cardRef(a.card);
+      await board.addChecklistItem(db, id, a.text, a.after);
+      return checklistOut(id);
+    }),
+  );
+
+  server.registerTool(
+    'update_checklist_item',
+    {
+      description:
+        'Changes a checklist item: its `text`, `done` (ticks or unticks it), or its place (`after` an item id, ' +
+        'or null for first). Needs the manage_cards grant. Returns the checklist.',
+      inputSchema: {
+        card: cardInput,
+        item: z.string().uuid(),
+        text: itemText.optional(),
+        done: z.boolean().optional(),
+        after: z.string().uuid().nullable().optional(),
+      },
+    },
+    run(
+      'update_checklist_item',
+      async (a: {
+        card: string;
+        item: string;
+        text?: string | undefined;
+        done?: boolean | undefined;
+        after?: string | null | undefined;
+      }) => {
+        if (a.text === undefined && a.done === undefined && a.after === undefined)
+          throw new board.BoardError('update checklist item: nothing to change');
+        const { card, item } = await itemOf(a.card, a.item);
+        if (a.after !== undefined) {
+          const others = card.checklist.filter((i) => i.id !== item.id);
+          const at = a.after === null ? 0 : others.findIndex((i) => i.id === a.after) + 1;
+          if (at === 0 && a.after !== null)
+            throw new board.BoardError(`no checklist item ${quote(a.after)} on this card`);
+          // Two writes, the place first: a refused move (a stale neighbour) changes nothing. The
+          // change after it can still fail on its own (the item removed meanwhile), leaving the
+          // move done; the error says so, and the checklist a retry reads shows the new place.
+          await board.moveChecklistItemBetween(db, item.id, {
+            above: others[at - 1]?.id ?? null,
+            below: others[at]?.id ?? null,
+          });
+        }
+        if (a.text !== undefined || a.done !== undefined) {
+          try {
+            await board.updateChecklistItem(db, item.id, {
+              ...(a.text !== undefined ? { body: a.text } : {}),
+              ...(a.done !== undefined ? { done: a.done } : {}),
+            });
+          } catch (e) {
+            if (a.after === undefined) throw e;
+            throw new board.BoardError(`the item moved, but its text or tick did not change: ${(e as Error).message}`);
+          }
+        }
+        return checklistOut(card.id);
+      },
+    ),
+  );
+
+  server.registerTool(
+    'remove_checklist_item',
+    {
+      description: "Removes an item from a card's checklist. Needs the manage_cards grant. Returns the checklist.",
+      inputSchema: { card: cardInput, item: z.string().uuid() },
+      annotations: { destructiveHint: true },
+    },
+    run('remove_checklist_item', async (a: { card: string; item: string }) => {
+      const { card, item } = await itemOf(a.card, a.item);
+      await board.removeChecklistItem(db, item.id);
+      return checklistOut(card.id);
+    }),
   );
 
   server.registerTool(

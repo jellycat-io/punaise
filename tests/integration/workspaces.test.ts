@@ -42,7 +42,7 @@ async function repositoryLog(db: board.Db, workspaceId: string) {
     .select('actor_id, client_id, data')
     .eq('workspace_id', workspaceId)
     .eq('kind', 'workspace.repository_changed')
-    .order('created_at');
+    .order('id');
   if (error) throw error;
   return data;
 }

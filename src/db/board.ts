@@ -20,10 +20,18 @@ export type Label = Tables['labels']['Row'];
 export type LabelColor = Database['public']['Enums']['label_color'];
 /** The labels a card carries, by id; the workspace's palette names and paints them. */
 export type CardLabelRef = { label_id: string };
-export type BoardCard = Card & { links: Pick<CardLink, 'ref'>[]; labels: CardLabelRef[] };
+export type ChecklistItem = Tables['checklist_items']['Row'];
+/** A card's checklist as the board shows it; absent when the card has none. */
+export type ChecklistProgress = { done: number; total: number };
+export type BoardCard = Card & {
+  links: Pick<CardLink, 'ref'>[];
+  labels: CardLabelRef[];
+  checklist: ChecklistProgress[];
+};
 export type CardDetail = Card & {
   column: Pick<Column, 'id' | 'name'> | null;
   labels: CardLabelRef[];
+  checklist: ChecklistItem[];
   comments: Comment[];
   links: CardLink[];
   activity: Activity[];
@@ -51,6 +59,8 @@ const REFUSED: Record<string, string> = {
   cards_blocked_reason_not_blank: 'a block reason needs some text',
   cards_blocked_reason_needs_block: 'only a blocked card has a block reason',
   cards_assignee_id_fkey: 'that person no longer has an account',
+  checklist_items_body_length: 'a checklist item is 1 to 500 characters',
+  checklist_items_body_not_blank: 'a checklist item needs text',
   labels_name_unique: 'a label with that name is already in this workspace',
   labels_name_length: 'a label name is 1 to 30 characters',
   labels_name_not_blank: 'a label needs a name',
@@ -79,7 +89,7 @@ const ACTOR = 'actor:profiles!activity_actor_id_fkey(id, display_name, avatar_ur
 const LINK_AUTHOR = 'author:profiles!card_links_created_by_fkey(id, display_name, avatar_url)';
 
 export async function listWorkspaces(db: Db): Promise<Workspace[]> {
-  return must(await db.from('workspaces').select('*').order('created_at'), 'list workspaces');
+  return must(await db.from('workspaces').select('*').order('created_at').order('id'), 'list workspaces');
 }
 
 /** The caller's role in a workspace, or null when not a member. */
@@ -222,13 +232,14 @@ export async function listCards(db: Db, workspaceId: string): Promise<BoardCard[
   return must(
     await db
       .from('cards')
-      .select('*, links:card_links(ref), labels:card_labels(label_id)')
+      .select('*, links:card_links(ref), labels:card_labels(label_id), checklist:checklist_progress(done, total)')
       .eq('workspace_id', workspaceId)
       .is('archived_at', null)
       .order('position')
       // Ties, if any, in the order the column's renumber keeps them.
       .order('id')
       .order('created_at', { referencedTable: 'card_links' })
+      .order('id', { referencedTable: 'card_links' })
       .order('created_at', { referencedTable: 'card_labels' })
       .order('label_id', { referencedTable: 'card_labels' }),
     'list cards',
@@ -283,18 +294,23 @@ export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
     'read card',
   );
   const comments = must(
-    await db.from('comments').select(`*, ${AUTHOR}`).eq('card_id', cardId).order('created_at'),
+    await db.from('comments').select(`*, ${AUTHOR}`).eq('card_id', cardId).order('created_at').order('id'),
     'read comments',
   );
+  const checklist = must(
+    await db.from('checklist_items').select('*').eq('card_id', cardId).order('position').order('id'),
+    'read checklist',
+  );
   const links = must(
-    await db.from('card_links').select(`*, ${LINK_AUTHOR}`).eq('card_id', cardId).order('created_at'),
+    await db.from('card_links').select(`*, ${LINK_AUTHOR}`).eq('card_id', cardId).order('created_at').order('id'),
     'read links',
   );
   const activity = must(
-    await db.from('activity').select(`*, ${ACTOR}`).eq('card_id', cardId).order('created_at'),
+    // One statement's rows share its time; the identity id keeps the order they were written in.
+    await db.from('activity').select(`*, ${ACTOR}`).eq('card_id', cardId).order('created_at').order('id'),
     'read activity',
   );
-  return { ...card, comments, links, activity };
+  return { ...card, checklist, comments, links, activity };
 }
 
 /** Priorities from none to urgent, the order the database sorts them in. */
@@ -327,9 +343,14 @@ export async function createCard(
     description?: string;
     columnId?: string;
     labelIds?: string[];
+    /** The checklist's items, in order. */
+    checklist?: string[];
   } & CardFields,
 ): Promise<Card> {
   refuseContradiction('create card', card);
+  const checklist = (card.checklist ?? []).map((item) => item.trim());
+  if (checklist.length > CHECKLIST_MAX)
+    throw new BoardError(`create card: a card holds at most ${CHECKLIST_MAX} checklist items`);
   if (card.labelIds && new Set(card.labelIds).size > LABELS_PER_CARD)
     throw new BoardError(`create card: a card carries at most ${LABELS_PER_CARD} labels`);
   return must(
@@ -345,6 +366,7 @@ export async function createCard(
         ...(card.blocked ? { blocked: true } : {}),
         ...(card.blockedReason ? { blocked_reason: card.blockedReason } : {}),
         ...(card.labelIds?.length ? { labels: card.labelIds } : {}),
+        ...(checklist.length ? { checklist } : {}),
       })
       .maybeSingle(),
     'create card',
@@ -632,4 +654,61 @@ export async function countLabelUses(db: Db, labelId: string): Promise<number> {
     .eq('label_id', labelId);
   if (error) throw new BoardError(`count label uses: ${words(error.message)}`);
   return count ?? 0;
+}
+
+/** The most checklist items one card holds (`private.guard_checklist_insert`). */
+export const CHECKLIST_MAX = 100;
+/** The longest checklist item the database accepts (`checklist_items_body_length`). */
+export const CHECKLIST_ITEM_MAX = 500;
+
+/** A new item on a card's checklist, after `after` or last; card management. */
+export async function addChecklistItem(db: Db, cardId: string, body: string, after?: string): Promise<ChecklistItem> {
+  return must(
+    await db.rpc('add_checklist_item', { card: cardId, body: body.trim(), ...(after ? { after } : {}) }).maybeSingle(),
+    'add checklist item',
+  );
+}
+
+/** Changes an item's text or ticks it; card management. */
+export async function updateChecklistItem(
+  db: Db,
+  itemId: string,
+  change: { body?: string; done?: boolean },
+): Promise<ChecklistItem> {
+  const row = {
+    ...(change.body !== undefined ? { body: change.body.trim() } : {}),
+    // Any time ticks it: the guard stamps its own clock, or keeps the first tick's.
+    ...(change.done !== undefined ? { done_at: change.done ? new Date().toISOString() : null } : {}),
+  };
+  if (Object.keys(row).length === 0) throw new BoardError('update checklist item: nothing to change');
+  return must(
+    await db.from('checklist_items').update(row).eq('id', itemId).select().maybeSingle(),
+    'update checklist item',
+  );
+}
+
+/** Moves an item between `above` and `below` on its card, either null at an end; card management. */
+export async function moveChecklistItemBetween(
+  db: Db,
+  itemId: string,
+  neighbours: { above: string | null; below: string | null },
+): Promise<ChecklistItem> {
+  return must(
+    await db
+      .rpc('move_checklist_item_between', {
+        moved: itemId,
+        ...(neighbours.above ? { above: neighbours.above } : {}),
+        ...(neighbours.below ? { below: neighbours.below } : {}),
+      })
+      .maybeSingle(),
+    'move checklist item',
+  );
+}
+
+/** Removes an item from its card's checklist; card management. */
+export async function removeChecklistItem(db: Db, itemId: string): Promise<ChecklistItem> {
+  return must(
+    await db.from('checklist_items').delete().eq('id', itemId).select().maybeSingle(),
+    'remove checklist item',
+  );
 }

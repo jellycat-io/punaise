@@ -358,6 +358,47 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(workspace?.labels.map((l) => l.name)).toEqual(['ui']);
   });
 
+  test('checklists over MCP: written at creation, then added, ticked, moved and removed', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const agent = await connect(
+      (await grantedClient(max, 'Claude Code', marrow.id, ['read', 'create', 'manage_cards'])).token,
+    );
+    type Item = { id: string; text: string; done: boolean };
+    const created = json(
+      await call(agent, 'create_card', { workspace_id: marrow.id, title: 'Plan', checklist: ['Write', 'Ship'] }),
+    ) as { id: string };
+    let items = (json(await call(agent, 'read_card', { card: created.id })) as { checklist: Item[] }).checklist;
+    expect(items.map((i) => [i.text, i.done])).toEqual([
+      ['Write', false],
+      ['Ship', false],
+    ]);
+    const [write, ship] = items as [Item, Item];
+
+    items = json(
+      await call(agent, 'add_checklist_item', { card: created.id, text: 'Review', after: write.id }),
+    ) as Item[];
+    expect(items.map((i) => i.text)).toEqual(['Write', 'Review', 'Ship']);
+    items = json(
+      await call(agent, 'update_checklist_item', { card: created.id, item: ship.id, done: true, after: null }),
+    ) as Item[];
+    expect(items.map((i) => [i.text, i.done])).toEqual([
+      ['Ship', true],
+      ['Write', false],
+      ['Review', false],
+    ]);
+    const [listed] = json(await call(agent, 'list_cards', { workspace_id: marrow.id })) as {
+      cards: { checklist: { done: number; total: number } }[];
+    }[];
+    expect(listed?.cards[0]?.checklist).toEqual({ done: 1, total: 3 });
+
+    items = json(await call(agent, 'remove_checklist_item', { card: created.id, item: write.id })) as Item[];
+    expect(items.map((i) => i.text)).toEqual(['Ship', 'Review']);
+    const other = json(await call(agent, 'create_card', { workspace_id: marrow.id, title: 'Other' })) as { id: string };
+    const foreign = await call(agent, 'remove_checklist_item', { card: other.id, item: ship.id });
+    expect(foreign.content[0]?.text).toContain('no checklist item');
+  });
+
   test('card management keeps a card in its workspace and its columns', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');

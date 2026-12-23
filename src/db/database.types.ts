@@ -163,6 +163,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"checklist_items": {
+                  Row: {
+                    "body": string,"card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"done_at": string | null,"id": string,"position": number,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "body": string,"card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"id"?: string,"position": number,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "body"?: string,"card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"id"?: string,"position"?: number,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_items_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "checklist_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "checklist_items_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"columns": {
                   Row: {
                     "done": boolean,"id": string,"name": string,"position": number,"workspace_id": string
@@ -330,7 +362,27 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "checklist_progress": {
+                  Row: {
+                    "card_id": string,"done": number,"total": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "checklist_items_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "checklist_items_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
             "add_card_link":
@@ -354,6 +406,26 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"add_checklist_item":
+{ Args: { "after"?: string,"body": string,"card": string }; Returns: {
+              "body": string,
+"card_id": string,
+"client_id": string | null,
+"client_name": string | null,
+"created_at": string,
+"created_by": string | null,
+"done_at": string | null,
+"id": string,
+"position": number,
+"updated_at": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "checklist_items"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "add_comment":
 { Args: { "body": string,"card": string,"data"?: Json,"kind"?: string }; Returns: {
               "author_id": string | null,
@@ -374,7 +446,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "create_card":
-{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"col"?: string,"description"?: string,"due_on"?: string,"labels"?: (string)[],"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
+{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"checklist"?: (string)[],"col"?: string,"description"?: string,"due_on"?: string,"labels"?: (string)[],"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
               "archived_at": string | null,
 "assignee_id": string | null,
 "blocked_at": string | null,
@@ -438,6 +510,26 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "cards"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"move_checklist_item_between":
+{ Args: { "above"?: string,"below"?: string,"moved": string }; Returns: {
+              "body": string,
+"card_id": string,
+"client_id": string | null,
+"client_name": string | null,
+"created_at": string,
+"created_by": string | null,
+"done_at": string | null,
+"id": string,
+"position": number,
+"updated_at": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "checklist_items"
         isOneToOne: false
         isSetofReturn: true
       } },

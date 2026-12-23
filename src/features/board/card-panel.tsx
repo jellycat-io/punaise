@@ -27,6 +27,7 @@ import { handoffSummary, isHandoff } from '@/domain/handoff.ts';
 import { linkLabel } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { CardChecklist } from './card-checklist.tsx';
 import { CardDetails } from './card-details.tsx';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
@@ -57,6 +58,7 @@ const ACTIVITY: Record<string, string> = {
   'card.blocked': 'marked the card blocked',
   'card.unblocked': 'unblocked the card',
   'card.block_reason_changed': 'changed why the card is blocked',
+  'checklist.item_moved': 'reordered the checklist',
 };
 
 const SECTION_HEADING = 'text-xs font-semibold text-muted-foreground uppercase';
@@ -344,6 +346,8 @@ export function CardPanel(props: {
             onError={setError}
           />
 
+          <CardChecklist cardId={card.id} items={card.checklist} onChanged={props.onChanged} onError={setError} />
+
           <CardLinks cardId={card.id} links={card.links} onChanged={props.onChanged} />
 
           <section className="space-y-3" aria-labelledby={ids.comment}>
@@ -489,6 +493,21 @@ function fieldChange(activity: Activity, members: Profile[], today: string): str
       return to && to !== 'none' ? `set the priority to ${PRIORITY_LABELS[to as Priority]}` : 'cleared the priority';
     case 'card.due_changed':
       return to ? `set the due date to ${formatDue(to, today)}` : 'cleared the due date';
+    case 'checklist.item_added':
+    case 'checklist.item_removed':
+    case 'checklist.item_checked':
+    case 'checklist.item_unchecked': {
+      const body = (activity.data as { body?: string }).body ?? '';
+      const verb = {
+        'checklist.item_added': 'added',
+        'checklist.item_removed': 'removed',
+        'checklist.item_checked': 'checked',
+        'checklist.item_unchecked': 'unchecked',
+      }[activity.kind];
+      return `${verb} the checklist item ${body}`.trim();
+    }
+    case 'checklist.item_edited':
+      return `changed a checklist item to ${(activity.data as { to?: string }).to ?? ''}`.trim();
     case 'card.label_added':
     case 'card.label_removed': {
       // The label's name when it changed, kept in the row: a later rename does not rewrite it.
