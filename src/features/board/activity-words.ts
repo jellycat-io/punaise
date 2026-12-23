@@ -3,14 +3,15 @@ import type { Activity, Column, Priority, Profile } from '@/db/board.ts';
 import { PRIORITY_LABELS } from '@/domain/card-words.ts';
 import { formatDue } from '@/domain/due.ts';
 import { linkLabel } from '@/domain/github-link.ts';
+import { clock, dayKey, dayMonth } from '@/domain/when.ts';
 
-export const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+/** "23 Dec at 14:05", in the viewer's time zone. */
+export const when = (iso: string, timeZone?: string) => `${dayMonth(iso, timeZone)} at ${clock(iso, timeZone)}`;
 
-export const time = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+/** "14:05", in the viewer's time zone. */
+export const time = (iso: string, timeZone?: string) => clock(iso, timeZone);
 
-export const sameDay = (a: string, b: string) => new Date(a).toDateString() === new Date(b).toDateString();
+export const sameDay = (a: string, b: string, timeZone?: string) => dayKey(a, timeZone) === dayKey(b, timeZone);
 
 /** A run's time span: one moment, a span within a day, or a span across days. */
 export function span(from: string, to: string): string {

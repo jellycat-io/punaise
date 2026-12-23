@@ -8,11 +8,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { onToast } from '@/components/ui/sonner';
 import { listArchivedCards, restoreCard, type Card, type Column } from '@/db/board.ts';
+import { dayMonth } from '@/domain/when.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { DeleteCardDialog } from './delete-card.tsx';
 
-const when = (iso: string) => new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const when = (iso: string) => dayMonth(iso);
 
 export function ArchivedCards(props: {
   workspaceId: string;

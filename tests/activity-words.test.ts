@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import type { Activity, Column, Profile } from '../src/db/board.ts';
-import { describeActivity, span } from '../src/features/board/activity-words.ts';
+import { describeActivity, sameDay, span, time, when } from '../src/features/board/activity-words.ts';
 
 const activity = (kind: string, data: Record<string, unknown> = {}) => ({ kind, data }) as unknown as Activity;
 const columns = [{ id: 'col-doing', name: 'Doing' }] as Column[];
@@ -70,6 +70,15 @@ describe('describeActivity', () => {
 
   test('an unknown kind reads as itself', () => {
     expect(say('card.teleported')).toBe('card.teleported');
+  });
+});
+
+describe('trace times', () => {
+  test('a moment is the day, the month and a 24-hour time, whatever the browser locale', () => {
+    expect(when('2026-12-23T14:05:00Z', 'UTC')).toBe('23 Dec at 14:05');
+    expect(time('2026-12-23T09:05:00Z', 'UTC')).toBe('09:05');
+    expect(sameDay('2026-12-23T23:30:00Z', '2026-12-24T00:30:00Z', 'UTC')).toBe(false);
+    expect(sameDay('2026-12-23T23:30:00Z', '2026-12-24T00:30:00Z', 'Asia/Tokyo')).toBe(true);
   });
 });
 

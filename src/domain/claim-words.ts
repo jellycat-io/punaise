@@ -1,5 +1,6 @@
 // A claim in words: "Claimed by Max via Claude Code since 14:02, until 18:02". A time on another
 // day than now gets its date. English, as the rest of the app's text.
+import { clock, dayKey, dayMonth } from './when.ts';
 
 type ClaimLike = {
   user_id: string;
@@ -9,16 +10,10 @@ type ClaimLike = {
   holder: { display_name: string } | null;
 };
 
-const dayKey = (d: Date, timeZone?: string) =>
-  new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone }).format(d);
-
 /** "14:02" today, "24 Dec 14:02" on another day. */
 export function clockTime(iso: string, now: Date = new Date(), timeZone?: string): string {
-  const at = new Date(iso);
-  const time = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone }).format(at);
-  if (dayKey(at, timeZone) === dayKey(now, timeZone)) return time;
-  const date = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', timeZone }).format(at);
-  return `${date} ${time}`;
+  const time = clock(iso, timeZone);
+  return dayKey(iso, timeZone) === dayKey(now, timeZone) ? time : `${dayMonth(iso, timeZone)} ${time}`;
 }
 
 /** Who holds the claim: "you" for the viewer, else their name, "a deleted user" once gone. */

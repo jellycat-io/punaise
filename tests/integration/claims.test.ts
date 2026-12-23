@@ -272,7 +272,8 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('claims', () => {
       .from('activity')
       .select('kind')
       .eq('workspace_id', ws.id)
-      .like('kind', 'column.ready%');
+      .like('kind', 'column.ready%')
+      .order('id');
     expect(data?.map((x) => x.kind)).toEqual(['column.ready_set', 'column.ready_cleared', 'column.ready_set']);
     const created = await board.createColumn(max.db, ws.id, 'New');
     expect(created.ready).toBe(false);

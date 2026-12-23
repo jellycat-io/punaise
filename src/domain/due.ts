@@ -1,5 +1,6 @@
 // Due dates as calendar dates (`YYYY-MM-DD`, no time), judged against a given today: the
 // viewer's local date on the web, the caller's or UTC's over MCP. ISO dates compare as strings.
+import { MONTHS } from './when.ts';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -31,8 +32,6 @@ export function isOverdue(due: string | null, today: string, inDoneColumn: boole
 export function isDueThisWeek(due: string | null, today: string): boolean {
   return due !== null && due >= today && due <= weekEnd(today);
 }
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /** "3 Jan", with the year when it is not today's: "3 Jan 2028". */
 export function formatDue(due: string, today: string): string {
