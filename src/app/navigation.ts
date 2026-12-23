@@ -13,6 +13,13 @@ export function useRoute(): Route {
   return matchRoute(url.pathname, url.search);
 }
 
+const searchSnapshot = () => location.search;
+
+/** The query string, `?` included, re-read on every navigation. */
+export function useSearch(): string {
+  return useSyncExternalStore(subscribe, searchSnapshot);
+}
+
 /** `replace` swaps the current history entry, for a page that is gone and must not come back on Back. */
 export function navigate(path: string, { replace = false } = {}): void {
   if (replace) history.replaceState(null, '', path);

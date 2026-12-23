@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
+import { DUES, EMPTY_VIEW, PRIORITY_ORDER, SORTS, type CardView } from '../src/domain/card-filter.ts';
 import { isIsoDate } from '../src/domain/due.ts';
 import { linkLabel, parseGithubLink, type GithubLink } from '../src/domain/github-link.ts';
 import { LABEL_COLORS } from '../src/domain/label-palette.ts';
@@ -113,6 +114,69 @@ function findLabel(labels: board.Label[], label: string): board.Label {
       `no label ${quote(label)}; the labels are ${labels.map((l) => l.name).join(', ') || 'none yet'}`,
     );
   return found;
+}
+
+/** The filters `list_cards` and `search_cards` share; the view the board's URL holds. */
+const filterInput = {
+  labels: z
+    .array(z.string().min(1).max(100))
+    .max(50)
+    .optional()
+    .describe('Cards carrying any of these labels, by name or id'),
+  assignee: z.string().max(100).optional().describe('`me`, `none` (unassigned) or a member id'),
+  priority: z.array(z.enum(PRIORITY_ORDER)).max(5).optional().describe('Cards with any of these priorities'),
+  blocked: z.boolean().optional().describe('true: blocked cards only'),
+  due: z
+    .enum(DUES)
+    .optional()
+    .describe('overdue (before today, outside the done column), week (today to Sunday), none'),
+  today: z.string().optional().describe('Your date, YYYY-MM-DD, for overdue and this week; defaults to the UTC date'),
+};
+/** `list_cards`' sort; a search keeps the latest change first. */
+const sortInput = {
+  sort: z
+    .enum(SORTS)
+    .optional()
+    .describe(
+      'Within each column: manual (the board order, default), priority (urgent first), due (soonest first), updated (latest first)',
+    ),
+};
+type FilterArgs = {
+  labels?: string[] | undefined;
+  assignee?: string | undefined;
+  priority?: CardView['priorities'] | undefined;
+  blocked?: boolean | undefined;
+  due?: CardView['due'] | undefined;
+  sort?: CardView['sort'] | undefined;
+  today?: string | undefined;
+};
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The view and today that the filter arguments name; a label is found among `palette` by name or id. */
+function viewOf(a: FilterArgs, palette: board.Label[], q = ''): { view: CardView; today: string } {
+  const today = a.today ?? new Date().toISOString().slice(0, 10);
+  if (!isIsoDate(today)) throw new board.BoardError(`today must be a date written YYYY-MM-DD, not ${quote(today)}`);
+  const assignee = a.assignee?.trim().toLowerCase();
+  if (assignee && assignee !== 'me' && assignee !== 'none' && !UUID.test(assignee))
+    throw new board.BoardError(`assignee is me, none or a member id, not ${quote(a.assignee ?? '')}`);
+  // A name may stand for a label in several workspaces: each of them counts.
+  const labels = (a.labels ?? []).flatMap((wanted) => {
+    const found = palette.filter((l) => l.id === wanted || l.name.toLowerCase() === wanted.trim().toLowerCase());
+    return found.length ? found.map((l) => l.id) : [findLabel(palette, wanted).id];
+  });
+  return {
+    today,
+    view: {
+      ...EMPTY_VIEW,
+      q,
+      labels: [...new Set(labels)],
+      assignee: assignee ?? null,
+      priorities: a.priority ?? [],
+      blocked: a.blocked ?? false,
+      due: a.due ?? null,
+      sort: a.sort ?? 'manual',
+    },
+  };
 }
 
 /** `read`, called once per workspace id and remembered: one tool call's lookups. */
@@ -224,16 +288,18 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'list_cards',
     {
       description:
-        'Every card of a workspace, grouped by column, with its priority, due date, block, assignee and labels.',
-      inputSchema: { workspace_id: z.string().uuid() },
+        'The cards of a workspace, grouped by column, with their priority, due date, block, assignee, labels and checklist ' +
+        'progress. Optional filters narrow them (`q` matches the title or description) and `sort` orders each column.',
+      inputSchema: { workspace_id: z.string().uuid(), q: z.string().max(200).optional(), ...filterInput, ...sortInput },
       annotations: { readOnlyHint: true },
     },
-    run('list_cards', async ({ workspace_id }: { workspace_id: string }) => {
-      const [columns, cards] = await Promise.all([
-        board.listColumns(db, workspace_id),
-        board.listCards(db, workspace_id),
-      ]);
+    run('list_cards', async (a: { workspace_id: string; q?: string | undefined } & FilterArgs) => {
       const look = lookup();
+      const { view, today } = viewOf(a, await look.labels(a.workspace_id), a.q ?? '');
+      const [columns, cards] = await Promise.all([
+        board.listColumns(db, a.workspace_id),
+        board.listCards(db, a.workspace_id, { view, today, me: caller.userId }),
+      ]);
       return Promise.all(
         columns.map(async (c) => ({
           column: c.name,
@@ -247,13 +313,29 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   server.registerTool(
     'search_cards',
     {
-      description: 'Cards whose title or description contains the query, newest change first.',
-      inputSchema: { query: z.string().min(1).max(200), workspace_id: z.string().uuid().optional() },
+      description:
+        'Cards whose title or description contains the query, case ignored, in one workspace or every one you can read, ' +
+        `with the same filters as list_cards: the latest change first, at most ${board.SEARCH_MAX}.`,
+      // No sort: a search's order is the latest change first.
+      inputSchema: {
+        query: z.string().trim().min(1).max(200),
+        workspace_id: z.string().uuid().optional(),
+        ...filterInput,
+      },
       annotations: { readOnlyHint: true },
     },
-    run('search_cards', async ({ query, workspace_id }: { query: string; workspace_id?: string | undefined }) => {
+    run('search_cards', async (a: { query: string; workspace_id?: string | undefined } & FilterArgs) => {
       const look = lookup();
-      return Promise.all((await board.searchCards(db, query, workspace_id)).map((c) => withFields(c, look)));
+      const workspaces = a.workspace_id ? [a.workspace_id] : (await board.listWorkspaces(db)).map((w) => w.id);
+      const palette = a.labels?.length ? (await Promise.all(workspaces.map(look.labels))).flat() : [];
+      const { view, today } = viewOf(a, palette);
+      const found = await board.searchCards(db, a.query, {
+        view,
+        today,
+        me: caller.userId,
+        ...(a.workspace_id ? { workspaceId: a.workspace_id } : {}),
+      });
+      return Promise.all(found.map((c) => withFields(c, look)));
     }),
   );
 

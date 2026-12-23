@@ -23,13 +23,17 @@ import {
   type Profile,
 } from '@/db/board.ts';
 import { AppLink } from '@/app/link.tsx';
-import { leaveCard, navigate, openCard } from '@/app/navigation.ts';
+import { leaveCard, navigate, openCard, useSearch } from '@/app/navigation.ts';
+import { boardPath, cardPath } from '@/app/routes.ts';
+import { filterCards, filtering, parseView, sortCards, viewSearch, type CardView } from '@/domain/card-filter.ts';
 import { useTitle } from '@/app/title.ts';
 import { repositoryUrl } from '@/domain/github-link.ts';
 import { useLeaveGoneWorkspace } from '@/features/workspaces/gone.ts';
 import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
+import { BoardFilter } from './board-filter.tsx';
+import { SORT_LABELS } from './sort.ts';
 import { AddColumn } from './add-column.tsx';
 import { ColumnHeader } from './column-header.tsx';
 import { TileDetails } from './tile-details.tsx';
@@ -60,6 +64,41 @@ const focusCard = (cardId: string, fallback: string) =>
 export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: string | null }) {
   const { data, error, gone, reload, setData } = useBoard(workspaceId, cardId);
   const today = useToday();
+  // The filter and sort live in the query string, kept as cards open and close; read back through
+  // parseView, so a link with unknown values loses them on the first change.
+  const view = parseView(useSearch());
+  const query = viewSearch(view);
+  const board = boardPath(workspaceId, query);
+  const searchField = useRef<HTMLInputElement>(null);
+  /** A menu or select change pushes a history entry, so Back undoes it. */
+  function changeView(next: CardView, { replace = false } = {}) {
+    const search = viewSearch(next);
+    navigate(cardId ? cardPath(workspaceId, cardId, search) : boardPath(workspaceId, search), { replace });
+    if (next.sort !== view.sort) announceSuccess(`Sorted by ${SORT_LABELS[next.sort].toLowerCase()}.`);
+  }
+  /** A column's cards as the board shows them: filtered, then sorted. */
+  const shownIn = (columnId: string) =>
+    sortCards(
+      filterCards(data?.cards.filter((c) => c.column_id === columnId) ?? [], view, {
+        me: data?.me.id ?? '',
+        today,
+        doneColumn: data?.columns.find((c) => c.done)?.id ?? null,
+      }),
+      view.sort,
+    );
+  // The filter's result is said once typing pauses, and on any other change of filter.
+  const filters = viewSearch({ ...view, sort: 'manual' });
+  const said = useRef(filters);
+  const showing = data?.columns.reduce((n, column) => n + shownIn(column.id).length, 0) ?? 0;
+  const onBoard = data?.cards.length ?? 0;
+  useEffect(() => {
+    if (said.current === filters) return;
+    const timer = setTimeout(() => {
+      said.current = filters;
+      announceSuccess(filters ? `Showing ${showing} of ${onBoard} cards.` : `Showing all ${onBoard} cards.`);
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [said, filters, showing, onBoard]);
   useLeaveGoneWorkspace(gone);
   // A failed move, with the card it was for: the card's sheet shows only its own.
   const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
@@ -86,11 +125,10 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const missing = cardId && data?.missing === cardId;
   useEffect(() => {
     if (!missing) return;
-    const board = `/w/${workspaceId}`;
     // Not when the card is already leaving: the person deleted it here and was told so.
     if (leaveCard(board, () => requestAnimationFrame(() => document.getElementById(headingId)?.focus())))
       notifyError('That card was deleted, or you can no longer see it.', { id: 'card-gone' });
-  }, [missing, workspaceId, headingId]);
+  }, [missing, board, headingId]);
 
   // Moves reach the database one at a time, in the order they were made: a quick run of Alt+Arrow
   // presses lands as it was announced.
@@ -139,11 +177,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     const card = data?.cards.find((c) => c.id === droppedId);
     const column = data?.columns.find((c) => c.id === columnId);
     if (!data || !card || !column) return;
-    const slot = dropSlot(
-      data.cards.filter((c) => c.column_id === columnId),
-      droppedId,
-      index,
-    );
+    // Between the cards shown: hidden ones keep their places around it.
+    const slot = dropSlot(shownIn(columnId), droppedId, index);
     if (slot) void move(card, column, slot);
   }
 
@@ -158,10 +193,12 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     const columnAt = data.columns.findIndex((c) => c.id === card.column_id);
     const column = data.columns[columnAt];
     if (!column) return;
-    const inColumn = data.cards.filter((c) => c.column_id === column.id);
+    const inColumn = shownIn(column.id);
     const at = inColumn.indexOf(card);
     const title = `“${card.title}”`;
     const onTile = document.activeElement?.closest('[data-card-id]')?.getAttribute('data-card-id') === card.id;
+    if ((by === 'up' || by === 'down') && view.sort !== 'manual')
+      return announceSuccess('Reordering needs Manual sort.');
     if (by === 'up' || by === 'down') {
       const to = by === 'up' ? at - 1 : at + 1;
       if (to < 0 || to >= inColumn.length)
@@ -171,9 +208,23 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     } else {
       const next = data.columns[by === 'left' ? columnAt - 1 : columnAt + 1];
       if (!next) return announceSuccess(`${title} is already in the ${by === 'left' ? 'first' : 'last'} column.`);
-      const count = data.cards.filter((c) => c.column_id === next.id).length + 1;
+      const count = shownIn(next.id).length + 1;
+      // In the done column a card stops being overdue, so the filter may hide it there.
+      const stillShown =
+        filterCards([{ ...card, column_id: next.id }], view, {
+          me: data.me.id,
+          today,
+          doneColumn: data.columns.find((c) => c.done)?.id ?? null,
+        }).length > 0;
       void move(card, next, undefined, true);
-      announceSuccess(`${title} moved to ${next.name}, ${count} of ${count}.`);
+      // Last in manual order; in another sort its place depends on the sort.
+      announceSuccess(
+        !stillShown
+          ? `${title} moved to ${next.name}, where the filter hides it.`
+          : view.sort === 'manual'
+            ? `${title} moved to ${next.name}, ${count} of ${count}.`
+            : `${title} moved to ${next.name}.`,
+      );
     }
     if (onTile) tileFocus.current = focusCard(card.id, headingId);
   }
@@ -246,7 +297,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
    * the card's URL fetches the board, so no reload here.
    */
   function archived(card: Card) {
-    navigate(`/w/${workspaceId}`);
+    navigate(board);
     // Not focusCard: the tile is still drawn until the reload lands, and focus would drop with it.
     requestAnimationFrame(() => document.getElementById(archivedButtonId)?.focus());
     notifySuccess('Card archived.', {
@@ -295,6 +346,14 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             </AppLink>
           )}
         </div>
+        <BoardFilter
+          view={view}
+          labels={data.labels}
+          members={data.members}
+          me={data.me.id}
+          onChange={changeView}
+          searchField={searchField}
+        />
         <ArchivedCards
           workspaceId={workspaceId}
           columns={data.columns}
@@ -358,9 +417,11 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                   );
                 }}
                 column={column}
-                cards={data.cards.filter((c) => c.column_id === column.id)}
+                cards={shownIn(column.id)}
+                total={filtering(view) ? data.cards.filter((c) => c.column_id === column.id).length : undefined}
+                reorderable={view.sort === 'manual'}
                 openCardId={cardId}
-                onOpen={(card) => openCard(`/w/${workspaceId}`, `/w/${workspaceId}/c/${card.id}`)}
+                onOpen={(card) => openCard(board, cardPath(workspaceId, card.id, query))}
                 draggedId={cardDrag.drag?.id ?? null}
                 dropIndex={cardDrag.target?.columnId === column.id ? cardDrag.target.index : null}
                 dropHeight={cardDrag.drag?.height ?? 0}
@@ -370,7 +431,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                   const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
                   notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
                   await reload();
-                  openCard(`/w/${workspaceId}`, `/w/${workspaceId}/c/${card.id}`);
+                  openCard(board, cardPath(workspaceId, card.id, query));
                 }}
               />
             ),
@@ -426,8 +487,10 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           today={today}
           canDelete={canDelete}
           failure={failure?.cardId === shown ? failure.message : null}
+          // No Move up or down outside Manual sort, where a reorder has no place to show.
           place={(() => {
-            const inColumn = shownCard ? data.cards.filter((c) => c.column_id === shownCard.column_id) : [];
+            if (view.sort !== 'manual') return null;
+            const inColumn = shownCard?.column_id ? shownIn(shownCard.column_id) : [];
             const index = inColumn.findIndex((c) => c.id === shown);
             return index < 0 ? null : { index, count: inColumn.length };
           })()}
@@ -439,15 +502,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           }}
           onChanged={reload}
           onClose={() => {
-            navigate(`/w/${workspaceId}`);
+            navigate(board);
             tileFocus.current = focusCard(shown, headingId);
           }}
           onArchived={archived}
           // The deleted card's entry leaves the history, so Back does not land on a copy of the board.
           onDeleted={() =>
-            leaveCard(`/w/${workspaceId}`, () =>
-              requestAnimationFrame(() => document.getElementById(headingId)?.focus()),
-            )
+            leaveCard(board, () => requestAnimationFrame(() => document.getElementById(headingId)?.focus()))
           }
         />
       )}
@@ -478,7 +539,12 @@ function BoardColumn(props: {
   onToggleDone: () => void;
   onShiftColumn: (by: 'left' | 'right') => void;
   onDeleteColumn: () => Promise<void>;
+  /** The cards shown, filtered and sorted. */
   cards: BoardCard[];
+  /** All the column's cards, when a filter is on. */
+  total: number | undefined;
+  /** Only in Manual sort may a tile be dragged to a new place. */
+  reorderable: boolean;
   openCardId: string | null;
   onOpen: (card: BoardCard) => void;
   /** The card being dragged, anywhere on the board. */
@@ -540,7 +606,8 @@ function BoardColumn(props: {
       <ColumnHeader
         column={props.column}
         headingId={headingId}
-        count={props.cards.length}
+        count={props.total ?? props.cards.length}
+        shown={props.total === undefined ? undefined : props.cards.length}
         first={props.first}
         last={props.last}
         onDragStart={props.onColumnDragStart}
@@ -556,7 +623,7 @@ function BoardColumn(props: {
             <li key={card.id} hidden={props.draggedId === card.id}>
               <button
                 type="button"
-                draggable
+                draggable={props.reorderable}
                 data-card-id={card.id}
                 aria-current={props.openCardId === card.id ? 'true' : undefined}
                 onDragStart={(event) => props.onDragStart(event, card.id)}
@@ -571,7 +638,7 @@ function BoardColumn(props: {
                 onClick={() => props.onOpen(card)}
                 aria-labelledby={`${card.id}-title`}
                 aria-describedby={showsDetails(card) ? `${card.id}-details` : undefined}
-                className={`${TILE} cursor-grab shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary`}
+                className={`${TILE} ${props.reorderable ? 'cursor-grab' : 'cursor-pointer'} shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary`}
               >
                 <span id={`${card.id}-title`}>{card.title}</span>
                 <TileDetails

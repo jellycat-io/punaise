@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Database, Json } from './database.types.ts';
 import { linkLabel, parseGithubLink, parseGithubRepository, type GithubLink } from '../domain/github-link.ts';
 import { handoffBody, type Handoff } from '../domain/handoff.ts';
+import { EMPTY_VIEW, filterCards, sortCards, type CardView } from '../domain/card-filter.ts';
 
 export type Db = SupabaseClient<Database>;
 type Tables = Database['public']['Tables'];
@@ -228,8 +229,19 @@ export async function deleteColumn(db: Db, columnId: string): Promise<Column> {
   return must(await db.from('columns').delete().eq('id', columnId).select().maybeSingle(), 'delete column');
 }
 
-export async function listCards(db: Db, workspaceId: string): Promise<BoardCard[]> {
-  return must(
+/** Who is looking, and their today (`YYYY-MM-DD`): what the `me` assignee and the due filters judge by. */
+export type ViewContext = { me: string; today: string };
+
+/**
+ * A workspace's live cards in manual order or, given a view, filtered and sorted by
+ * `src/domain/card-filter.ts` after the one fetch, so the web and MCP share one implementation.
+ */
+export async function listCards(
+  db: Db,
+  workspaceId: string,
+  filter?: { view: CardView } & ViewContext,
+): Promise<BoardCard[]> {
+  const cards = must(
     await db
       .from('cards')
       .select('*, links:card_links(ref), labels:card_labels(label_id), checklist:checklist_progress(done, total)')
@@ -244,6 +256,39 @@ export async function listCards(db: Db, workspaceId: string): Promise<BoardCard[
       .order('label_id', { referencedTable: 'card_labels' }),
     'list cards',
   );
+  if (!filter) return cards;
+  // A list, not a single row: a workspace may have no done column.
+  const [done] = must(
+    await db.from('columns').select('id').eq('workspace_id', workspaceId).eq('done', true),
+    'list cards',
+  );
+  // Sorted as one list: grouped by column afterwards, each column keeps the sort.
+  return sortCards(
+    filterCards(cards, filter.view, { me: filter.me, today: filter.today, doneColumn: done?.id ?? null }),
+    filter.view.sort,
+  );
+}
+
+/** The most cards one search returns. */
+export const SEARCH_MAX = 50;
+
+/**
+ * Cards whose title or description contains `query`, case ignored, with the view's other filters,
+ * in one workspace or every one the caller can read: the latest change first, then cut to
+ * `SEARCH_MAX`, so the cap comes after every filter. Archived cards are left out.
+ */
+export async function searchCards(
+  db: Db,
+  query: string,
+  context: ViewContext & { view?: CardView; workspaceId?: string },
+): Promise<BoardCard[]> {
+  const view = { ...(context.view ?? EMPTY_VIEW), q: query };
+  const workspaces = context.workspaceId ? [context.workspaceId] : (await listWorkspaces(db)).map((w) => w.id);
+  const found = await Promise.all(workspaces.map((ws) => listCards(db, ws, { ...context, view })));
+  return found
+    .flat()
+    .toSorted((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at) || (a.id < b.id ? -1 : 1))
+    .slice(0, SEARCH_MAX);
 }
 
 /** A workspace's archived cards, the latest archived first. */
@@ -256,29 +301,6 @@ export async function listArchivedCards(db: Db, workspaceId: string): Promise<Ca
       .not('archived_at', 'is', null)
       .order('archived_at', { ascending: false }),
     'list archived cards',
-  );
-}
-
-/** Title and description, case-insensitive; `%` and `_` in the query are literal. Archived cards are left out. */
-export async function searchCards(
-  db: Db,
-  query: string,
-  workspaceId?: string,
-): Promise<(Card & { labels: CardLabelRef[] })[]> {
-  const term = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-  let q = db
-    .from('cards')
-    .select('*, labels:card_labels(label_id)')
-    .or(`title.ilike.${JSON.stringify(term)},description.ilike.${JSON.stringify(term)}`)
-    .is('archived_at', null);
-  if (workspaceId) q = q.eq('workspace_id', workspaceId);
-  return must(
-    await q
-      .order('updated_at', { ascending: false })
-      .order('created_at', { referencedTable: 'card_labels' })
-      .order('label_id', { referencedTable: 'card_labels' })
-      .limit(50),
-    'search cards',
   );
 }
 

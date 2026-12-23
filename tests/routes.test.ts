@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { matchRoute } from '../src/app/routes.ts';
+import { boardPath, cardPath, matchRoute } from '../src/app/routes.ts';
 
 const ws = '11111111-2222-3333-4444-555555555555';
 const card = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
@@ -29,4 +29,14 @@ test('anything else is home, connections or not found', () => {
   expect(matchRoute('/')).toEqual({ name: 'home' });
   expect(matchRoute('/connections')).toEqual({ name: 'connections' });
   expect(matchRoute('/w/not-a-uuid')).toEqual({ name: 'not-found' });
+});
+
+test("a card opened from a filtered board keeps the board's query string, both ways", () => {
+  const search = 'label=x&sort=priority';
+  expect(cardPath(ws, card, search)).toBe(`/w/${ws}/c/${card}?${search}`);
+  expect(cardPath(ws, card, `?${search}`)).toBe(`/w/${ws}/c/${card}?${search}`);
+  expect(boardPath(ws, `?${search}`)).toBe(`/w/${ws}?${search}`);
+  expect(boardPath(ws)).toBe(`/w/${ws}`);
+  expect(boardPath(ws, '?')).toBe(`/w/${ws}`);
+  expect(matchRoute(`/w/${ws}/c/${card}`, `?${search}`)).toEqual({ name: 'board', workspaceId: ws, cardId: card });
 });

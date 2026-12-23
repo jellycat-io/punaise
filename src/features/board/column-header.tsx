@@ -27,6 +27,8 @@ export function ColumnHeader(props: {
   headingId: string;
   /** Live cards in the column. */
   count: number;
+  /** How many of them the board's filter shows, when one is on. */
+  shown?: number | undefined;
   first: boolean;
   last: boolean;
   onDragStart: (event: DragEvent<HTMLElement>) => void;
@@ -135,8 +137,17 @@ export function ColumnHeader(props: {
             </span>
           )}
           <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">
-            {props.count}
-            <span className="sr-only"> {props.count === 1 ? 'card' : 'cards'}</span>
+            {props.shown === undefined ? (
+              <>
+                {props.count}
+                <span className="sr-only"> {props.count === 1 ? 'card' : 'cards'}</span>
+              </>
+            ) : (
+              <>
+                {props.shown} of {props.count}
+                <span className="sr-only"> cards shown</span>
+              </>
+            )}
           </span>
         </h2>
       )}

@@ -28,7 +28,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('archive and delete', () => {
     const archived = await board.archiveCard(max.db, card.id);
     expect(archived.archived_at).not.toBeNull();
     expect(await board.listCards(max.db, marrow.id)).toEqual([]);
-    expect(await board.searchCards(max.db, 'Shelved')).toEqual([]);
+    expect(await board.searchCards(max.db, 'Shelved', { me: max.id, today: '2026-12-23' })).toEqual([]);
     expect((await board.listArchivedCards(max.db, marrow.id)).map((c) => c.id)).toEqual([card.id]);
     // Archiving again keeps the first time.
     expect((await board.archiveCard(max.db, card.id)).archived_at).toBe(archived.archived_at);

@@ -38,6 +38,11 @@ is in `docs/decisions.md`, "Versioning".
   tools `add_checklist_item`, `update_checklist_item` and `remove_checklist_item` under
   `manage_cards`; `create_card` takes a checklist, `list_cards` returns each card's done and total,
   `read_card` the items. The data export adds the items the person wrote.
+- Filter and sort on the board: a search field, a Filter menu (labels, priority, blocked,
+  assignee, due) and a Sort select (manual, priority, due date, last edited), kept in the URL so a
+  link, Back and an opened card keep them, with a chip per filter and "5 of 12" column counts.
+  Reordering needs Manual sort. MCP `list_cards` and `search_cards` take the same filters
+  (`list_cards` the sort too), and `search_cards` matches text the board's way.
 
 ### Changed
 

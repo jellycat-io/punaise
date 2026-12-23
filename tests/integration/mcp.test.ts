@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import * as board from '../../src/db/board.ts';
 import type { GrantAction } from '../../src/db/grants.ts';
+import { EMPTY_VIEW } from '../../src/domain/card-filter.ts';
 import { cardLink } from '../../src/domain/card-ref.ts';
 import { createMcpHandler } from '../../server/mcp.ts';
 import {
@@ -31,7 +32,7 @@ const json = (r: Tool) => JSON.parse(r.content[0]?.text ?? 'null') as unknown;
 async function grantedClient(
   user: Awaited<ReturnType<typeof testUser>>,
   name: string,
-  workspaceId: string,
+  workspaceId: string | string[],
   actions: GrantAction[],
 ) {
   const clientId = await registerClient(name);
@@ -40,7 +41,7 @@ async function grantedClient(
     const { error } = await user.db.rpc('set_client_grants', {
       client: clientId,
       client_name: name,
-      workspaces: [workspaceId],
+      workspaces: Array.isArray(workspaceId) ? workspaceId : [workspaceId],
       actions,
     });
     if (error) throw error;
@@ -356,6 +357,101 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     });
     const [workspace] = json(await call(cardsOnly, 'list_workspaces')) as { labels: { name: string }[] }[];
     expect(workspace?.labels.map((l) => l.name)).toEqual(['ui']);
+  });
+
+  test('list_cards and search_cards filter and sort as the board does', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const other = await board.createWorkspace(max.db, 'Other');
+    const bug = await board.createLabel(max.db, marrow.id, { name: 'bug', color: 'red' });
+    const otherBug = await board.createLabel(max.db, other.id, { name: 'Bug', color: 'red' });
+    await board.createCard(max.db, { workspaceId: marrow.id, title: 'Low fix', priority: 'low', labelIds: [bug.id] });
+    await board.createCard(max.db, {
+      workspaceId: marrow.id,
+      title: 'Urgent fix',
+      priority: 'urgent',
+      assigneeId: max.id,
+      dueOn: '2026-12-01',
+    });
+    await board.createCard(max.db, { workspaceId: marrow.id, title: 'Plain' });
+    await board.createCard(max.db, { workspaceId: other.id, title: 'Other fix', labelIds: [otherBug.id] });
+    const agent = await connect((await grantedClient(max, 'Claude Code', [marrow.id, other.id], ['read'])).token);
+    type Listed = { column: string; cards: { title: string }[] }[];
+    const titles = (listed: Listed) => listed.flatMap((c) => c.cards.map((k) => k.title));
+
+    expect(
+      titles(json(await call(agent, 'list_cards', { workspace_id: marrow.id, sort: 'priority' })) as Listed),
+    ).toEqual(['Urgent fix', 'Low fix', 'Plain']);
+    expect(
+      titles(json(await call(agent, 'list_cards', { workspace_id: marrow.id, labels: ['BUG'] })) as Listed),
+    ).toEqual(['Low fix']);
+    expect(
+      titles(
+        json(
+          await call(agent, 'list_cards', {
+            workspace_id: marrow.id,
+            assignee: 'me',
+            due: 'overdue',
+            today: '2026-12-23',
+          }),
+        ) as Listed,
+      ),
+    ).toEqual(['Urgent fix']);
+    expect(
+      titles(json(await call(agent, 'list_cards', { workspace_id: marrow.id, q: 'FIX', priority: ['low'] })) as Listed),
+    ).toEqual(['Low fix']);
+    // Across workspaces, a label name stands for each workspace's label of that name.
+    const found = json(await call(agent, 'search_cards', { query: 'fix', labels: ['bug'] })) as { title: string }[];
+    expect(found.map((c) => c.title).toSorted()).toEqual(['Low fix', 'Other fix']);
+
+    // Overdue never counts a card in the done column.
+    const done = await board.createColumn(max.db, marrow.id, 'Shipped');
+    await board.setDoneColumn(max.db, marrow.id, done.id);
+    await board.createCard(max.db, {
+      workspaceId: marrow.id,
+      title: 'Late but shipped',
+      dueOn: '2026-12-01',
+      columnId: done.id,
+    });
+    expect(
+      titles(
+        json(
+          await call(agent, 'list_cards', { workspace_id: marrow.id, due: 'overdue', today: '2026-12-23' }),
+        ) as Listed,
+      ),
+    ).toEqual(['Urgent fix']);
+    // Within one workspace, a label of another is unknown.
+    await board.createLabel(max.db, other.id, { name: 'infra', color: 'blue' });
+    expect(
+      (await call(agent, 'search_cards', { query: 'fix', workspace_id: marrow.id, labels: ['infra'] })).content[0]
+        ?.text,
+    ).toContain('no label "infra"');
+    expect((await call(agent, 'search_cards', { query: '   ' })).isError).toBe(true);
+    expect((await call(agent, 'list_cards', { workspace_id: marrow.id, labels: ['nope'] })).content[0]?.text).toContain(
+      'no label "nope"',
+    );
+    expect(
+      (await call(agent, 'list_cards', { workspace_id: marrow.id, today: '2026-02-30' })).content[0]?.text,
+    ).toContain('YYYY-MM-DD');
+    expect((await call(agent, 'list_cards', { workspace_id: marrow.id, assignee: 'ana' })).content[0]?.text).toContain(
+      'me, none or a member id',
+    );
+  });
+
+  test('a search is cut to 50 after its filters, not before', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const bug = await board.createLabel(max.db, marrow.id, { name: 'bug', color: 'red' });
+    // The labelled card is the oldest change: a cap before the filter would cut it.
+    await board.createCard(max.db, { workspaceId: marrow.id, title: 'fix the old one', labelIds: [bug.id] });
+    for (let n = 0; n < board.SEARCH_MAX; n += 1)
+      await board.createCard(max.db, { workspaceId: marrow.id, title: `fix ${n}` });
+    const context = { me: max.id, today: '2026-12-23' };
+    expect(await board.searchCards(max.db, 'fix', context)).toHaveLength(board.SEARCH_MAX);
+    const view = { ...EMPTY_VIEW, labels: [bug.id] };
+    expect((await board.searchCards(max.db, 'fix', { ...context, view })).map((c) => c.title)).toEqual([
+      'fix the old one',
+    ]);
   });
 
   test('checklists over MCP: written at creation, then added, ticked, moved and removed', async () => {

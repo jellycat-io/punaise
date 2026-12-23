@@ -1,4 +1,5 @@
-// The app's routes, matched from the path alone so a card link opens the card directly.
+// The app's routes, matched from the path alone so a card link opens the card directly. A board's
+// query string is its filter and sort, kept as the board opens and closes its cards.
 export type Route =
   | { name: 'home' }
   | { name: 'board'; workspaceId: string; cardId: string | null }
@@ -9,6 +10,15 @@ export type Route =
   | { name: 'privacy' }
   | { name: 'legal' }
   | { name: 'not-found' };
+
+const query = (search: string) => (search.replace(/^\?/, '') ? `?${search.replace(/^\?/, '')}` : '');
+
+/** A board's path, with its filter and sort. */
+export const boardPath = (workspaceId: string, search = '') => `/w/${workspaceId}${query(search)}`;
+
+/** A card's path on its board, keeping the board's filter and sort. */
+export const cardPath = (workspaceId: string, cardId: string, search = '') =>
+  `/w/${workspaceId}/c/${cardId}${query(search)}`;
 
 export function matchRoute(pathname: string, search = ''): Route {
   const path = pathname.replace(/\/+$/, '') || '/';

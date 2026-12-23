@@ -41,7 +41,7 @@ Each client opens the consent page once: tick the workspaces and actions it gets
 the app lists and revokes them. How the three kinds of access differ: `docs/auth.md`. How to follow
 one request through every hop: `docs/debugging.md`.
 
-Tools: `list_workspaces` (with each workspace's GitHub repository, when its owner named one), `list_cards`, `search_cards`, `read_card` (with the card's pull request
+Tools: `list_workspaces` (with each workspace's GitHub repository, when its owner named one), `list_cards` and `search_cards` (both with the board's filters and sort), `read_card` (with the card's pull request
 links and checklist), `create_card` (with any of the card's fields and a checklist), `comment_on_card` (with an optional structured `handoff`, whose pull request
 URLs are also pinned to the card), `link_card` and `unlink_card` (a full GitHub pull request URL; only pull requests for now, and not
 the short `owner/repo#12`), `move_card`, `update_card` (a card's title, description, priority, due date, assignee, block and labels), `add_checklist_item`, `update_checklist_item`, `remove_checklist_item` and `archive_card` (under the `manage_cards` grant; no tool deletes a card), `create_column`, `update_column` (rename, or mark the done column), `move_column`, `delete_column` (an empty column only), `create_label`, `update_label` and `delete_label` (under the `manage_board` grant). Every tool that takes a card takes its id or its board link.

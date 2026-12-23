@@ -1170,3 +1170,33 @@ Slice 5 of `docs/plans/kanban-v2.md` (`20261223040000_checklists.sql`).
   the add field. Saves run one at a time, each reading the items as the one before left them, and
   each says what changed and the new count once the sheet has redrawn.
 
+## 2026-12-23 · Filter and sort, built
+
+Slice 6 of `docs/plans/kanban-v2.md`, with no migration.
+
+- **One copy:** `src/domain/card-filter.ts` filters (text in the title or description, labels,
+  assignee, priorities, blocked, due) and sorts (manual, priority, due, updated, each falling back
+  to the manual order) after one fetch. The web applies it to the board it holds, so typing filters
+  with no request; `listCards(db, ws, { view, me, today })` applies it for MCP. `searchCards` is
+  `listCards` with the text set, over one workspace or each readable one, merged latest change
+  first and cut to 50 after every filter; there is no `ilike` any more.
+- **The URL** holds the view (`?q=…&label=<id>,<id>&assignee=me&priority=high,urgent&blocked=1&due=overdue&sort=priority`);
+  `parseView` drops what it does not know, and the board writes back only what it read, so a bad
+  link loses its junk on the first change. A menu or select change pushes a history entry, the
+  search field's first keystroke pushes and the rest replace, and opening or closing a card keeps
+  the query string (`boardPath`, `cardPath`).
+- **Reordering** needs Manual sort: in any other, tiles are not draggable and Alt+Up or Alt+Down
+  says "Reordering needs Manual sort.", and the sheet shows no Move up or Move down; moving to
+  another column still works and lands last in manual order, said as hidden when the filter no
+  longer shows the card there. Under a filter, a move places the card between the visible
+  neighbours.
+- **The header:** the search field, the Filter menu (a labelled group per filter) and the Sort
+  select, then a chip per filter on, each a button named "Remove filter …", and Clear filters.
+  Removing a chip moves focus to the next chip, the one before, or the search field. Column counts
+  read "2 of 4 cards shown"; the result is said 500 ms after the last change.
+- **MCP:** `list_cards` (with `q`) and `search_cards` take `labels` (names or ids; a name stands
+  for that label in every workspace searched), `assignee` (`me`, `none` or a member id),
+  `priority`, `blocked`, `due` and `today` (`YYYY-MM-DD`, the UTC date by default); `list_cards`
+  also takes `sort`, since a search is a flat list kept latest change first. An unknown label, a
+  malformed date or assignee, and a blank query are refused.
+
