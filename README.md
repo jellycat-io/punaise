@@ -68,9 +68,9 @@ shows both clients' changes, and neither client can reach a workspace it was not
 | Folder | What it holds |
 | --- | --- |
 | `src/app/` | the shell: routes, navigation, session, the sidebar and account menu |
-| `src/features/` | screens: sign-in, workspaces, board and card panel, OAuth consent, connections, account, privacy and legal notices |
+| `src/features/` | screens: sign-in, workspaces, board and card panel with its activity trace, the ⌘K command palette and shortcuts sheet, OAuth consent, connections, account, privacy and legal notices |
 | `src/db/` | the board queries shared by the web and MCP, generated database types |
-| `src/domain/` | pure rules: GitHub links and repositories, handoff format |
+| `src/domain/` | pure rules: GitHub links and repositories, handoff format, card filters, palette commands, shortcuts, activity runs |
 | `src/components/ui/` | shadcn/ui parts |
 | `server/` | the MCP server (`mcp.ts`) and its local entry (`dev.ts`) |
 | `api/` | Vercel's entry for the MCP server |

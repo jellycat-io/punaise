@@ -1200,3 +1200,64 @@ Slice 6 of `docs/plans/kanban-v2.md`, with no migration.
   also takes `sort`, since a search is a flat list kept latest change first. An unknown label, a
   malformed date or assignee, and a blank query are refused.
 
+
+## 2026-12-23 · The command palette and the shortcuts sheet
+
+⌘K (Ctrl+K off macOS) opens the palette; `?` opens the list of shortcuts. No migration.
+
+- **The parts:** shadcn's Command, on `cmdk` 1.1.1, which brings `@radix-ui/react-dialog`,
+  `primitive`, `id` and `compose-refs` with it; only cmdk's list and input render, inside Base UI's
+  Dialog. Local changes to the registry's file: the sr-only title and description sit inside the
+  popup, so the dialog is named and described; the field's focus ring is the app's `ring-2
+  ring-ring`; the input's `aria-activedescendant` follows the highlighted item, which cmdk 1.1
+  leaves unset for the first one; the input takes focus as it mounts, so keys typed straight after
+  ⌘K land in it. Keys show in shadcn's Kbd, with a spoken name for each glyph. Every registry part
+  imports `cn` from `@/lib/utils` (clsx with tailwind-merge); the npm `cn` package the registry
+  adds is removed.
+- **The commands** come from `src/domain/commands.ts`, pure and tested: on the open card, move to
+  another column, assign or unassign, set or clear the priority, block or unblock, archive (none on
+  an archived card); on the board, each filter on or off, Clear filters (the sort kept), each other
+  sort, Workspace settings for the owner; every other workspace; each other theme; Keyboard
+  shortcuts. Typing ranks a label's prefix first, then every term starting a word, then a
+  substring, accents ignored, groups in a fixed order (Card, Board, Go to, Filter, App); from two
+  characters, cards found by title in every readable workspace follow (`searchCards`, after a
+  250 ms pause), and Create card "…" on the board on screen comes last, so Enter never pins a card
+  by accident.
+- **One write path:** the board on screen hands the palette its actions (`board-bridge.ts`), the
+  same functions its tiles, menus and sheet use. A card field joins the open sheet's save queue
+  (`cardFieldSave`), so a field the palette's opening blurred saves first, and is said the way the
+  sheet says it, with no toast. No board lends anything while its data still belongs to the
+  workspace left behind.
+- **Focus:** archive keeps its Undo toast and moves focus to the Archived button; open, create,
+  settings and the shortcuts sheet move focus to what they open. Every other command, and closing
+  the shortcuts sheet, returns focus where it was when the first of the two opened (the account
+  menu's button when opened from that menu), or to the main content when that element is gone.
+  Each opening highlights the first command.
+- **Over the card sheet:** the palette and the shortcuts sheet own Escape while open, and the card
+  sheet ignores the Escape or outside press that closed them (`overlayOwns`). ⌘K does not open the
+  palette over a menu, a select, a popover or another dialog.
+- **Single keys:** `?` is the only one. It never fires in a field, a combobox, a listbox, a menu
+  or a slider, or over a modal, and the sheet's "Single-key shortcuts" checkbox turns it off (WCAG 2.1.4), kept per device in `localStorage` as `punaise.single-key-shortcuts`
+  (`off`, or no key when on). The sheet stays reachable from the palette and the account menu.
+  ⌘K's handler cancels the browser's default, such as Firefox's ⌘K to its search field; that no
+  VoiceOver or macOS command takes ⌘K first is not verified (probe: VoiceOver on, ⌘K in Safari).
+- **Shared words:** `src/domain/card-words.ts` holds the priority, sort and due labels the board,
+  the sheet, the filter and the palette all use.
+
+## 2026-12-23 · Card activity as a trace
+
+A card's activity renders with shadcn's Trace, in `created_at` then `id` order. No migration.
+
+- **Runs:** consecutive rows from one MCP client for one person, with no other client, person or
+  web action between, fold into one collapsible run (`traceSteps` in
+  `src/domain/activity-runs.ts`, pure and tested). Its header is a button with `aria-expanded`,
+  collapsed by default, reading the client's name in its consented colour, "· 8 steps", the person
+  and the time span; a run of one stays a plain line. Inside, each step shows its time, or its date
+  when the day differs.
+- **Comments and handoffs** keep their own Comments section, where the text is read in full; the
+  trace shows each as one line ("commented", "handed off"), so the order of events stays whole.
+- **Local changes** to the registry's file: the focus ring is `ring-2 ring-ring` and the time uses
+  `text-muted-foreground` at full strength, both for contrast.
+- **Contrast** is pinned in `tests/contrast.test.ts` for the trace line, the step count and the
+  focus ring, and for the palette's heading, chosen item, field border, placeholder and keys, in
+  both themes.
