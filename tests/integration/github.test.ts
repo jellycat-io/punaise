@@ -3,9 +3,13 @@
 // activity stamped GitHub. GitHub itself is never called. Skipped unless PUNAISE_DB=1.
 import { SQL } from 'bun';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { createHmac, generateKeyPairSync } from 'node:crypto';
+import { createGithubHandler } from '../../server/github.ts';
 import * as board from '../../src/db/board.ts';
 import {
   DB_URL,
+  PUBLISHABLE_KEY,
+  SUPABASE_URL,
   GITHUB_INGEST_SECRET,
   cleanUp,
   coverRepos,
@@ -452,5 +456,133 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('github status cache', () => {
     expect((await max.db.rpc('github_links_to_refresh', { ws: ws.id })).data).toHaveLength(1);
     expect((await max.db.rpc('github_links_to_refresh', {})).data).toEqual([]);
     expect((await eve.db.rpc('github_links_to_refresh', { card: card.id })).data).toEqual([]);
+  });
+
+  test('a pull request GitHub cannot find is not asked again for ten minutes, unless it shows up', async () => {
+    const max = await testUser('max');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const { ws, card } = await linked(max, 'salty-max', 'marrow');
+    await coverRepos(ws.id, installation, max.id, [repo.id]);
+    const listed = async () => ((await max.db.rpc('github_links_to_refresh', { card: card.id })).data ?? []).length;
+    const gone = () =>
+      anon().rpc('github_pr_gone', { secret: GITHUB_INGEST_SECRET, installation, repo_id: repo.id, number: 12 });
+
+    expect((await gone()).error).toBeNull();
+    expect(await listed()).toBe(0);
+    await sql(
+      (db) =>
+        db`update private.github_pr_missing set checked_at = now() - interval '11 minutes' where repo_id = ${repo.id}`,
+    );
+    expect(await listed()).toBe(1);
+    await gone();
+    // Opened since: its status is newer than the miss, and ages like any other.
+    await status(installation, repo, 12, 'open', '2026-12-24T10:00:00Z');
+    await sql(
+      (db) =>
+        db`update private.github_pr_missing set checked_at = now() - interval '3 minutes' where repo_id = ${repo.id}`,
+    );
+    await sql(
+      (db) =>
+        db`update public.github_pr_status set fetched_at = now() - interval '2 minutes' where repo_id = ${repo.id}`,
+    );
+    expect(await listed()).toBe(1);
+    // Nobody reads the misses, and another installation's call notes none.
+    expect(
+      (
+        await max.db
+          .schema('private' as never)
+          .from('github_pr_missing')
+          .select('*')
+      ).data ?? [],
+    ).toEqual([]);
+    const other = await githubInstallation([{ id: githubId(), owner: 'someone', name: 'else' }], 'someone');
+    await anon().rpc('github_pr_gone', {
+      secret: GITHUB_INGEST_SECRET,
+      installation: other,
+      repo_id: repo.id,
+      number: 13,
+    });
+    const [row] = await sql(
+      (db) => db`select count(*)::int as n from private.github_pr_missing where repo_id = ${repo.id} and number = 13`,
+    );
+    expect(row.n).toBe(0);
+  });
+
+  test('a signed delivery and a refresh reach the cache through the handler, GitHub faked', async () => {
+    const max = await testUser('max');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const { ws, card } = await linked(max, 'salty-max', 'marrow');
+    await coverRepos(ws.id, installation, max.id, [repo.id]);
+    const head = 'c'.repeat(40);
+    const pr = { number: 12, state: 'open', draft: true, updated_at: '2026-12-24T10:00:00Z', head: { sha: head } };
+    const fakeGithub = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.startsWith(SUPABASE_URL)) return fetch(input, init);
+      const path = new URL(url).pathname;
+      if (path.endsWith('/access_tokens')) return Response.json({ token: 'ghs_test' }, { status: 201 });
+      if (path.endsWith('/check-runs'))
+        return Response.json({ check_runs: [{ status: 'completed', conclusion: 'failure' }] });
+      if (path.endsWith('/pulls/12')) return Response.json({ ...pr, draft: false, updated_at: '2026-12-24T10:05:00Z' });
+      return Response.json({}, { status: 404 });
+    }) as typeof fetch;
+    const handle = createGithubHandler({
+      supabaseUrl: SUPABASE_URL,
+      supabaseKey: PUBLISHABLE_KEY,
+      appUrl: 'http://127.0.0.1:5199',
+      clientId: 'Iv23liTest',
+      clientSecret: 'unused',
+      privateKey: generateKeyPairSync('rsa', { modulusLength: 2048 })
+        .privateKey.export({ type: 'pkcs8', format: 'pem' })
+        .toString(),
+      webhookSecret: 'webhook-secret',
+      ingestSecret: GITHUB_INGEST_SECRET,
+      apiUrl: 'http://github.test',
+      fetch: fakeGithub,
+    });
+
+    const body = JSON.stringify({
+      action: 'opened',
+      pull_request: pr,
+      repository: { id: repo.id, name: repo.name, owner: { login: repo.owner } },
+      installation: { id: installation },
+    });
+    const delivery = crypto.randomUUID();
+    const res = await handle(
+      new Request('http://127.0.0.1:5199/github/webhook', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-github-event': 'pull_request',
+          'x-github-delivery': delivery,
+          'x-hub-signature-256': `sha256=${createHmac('sha256', 'webhook-secret').update(body).digest('hex')}`,
+        },
+        body,
+      }),
+    );
+    expect(res.status).toBe(200);
+    expect((await board.readCard(max.db, card.id)).links[0]?.status).toMatchObject({
+      state: 'draft',
+      checks: 'failing',
+      checks_failed: 1,
+    });
+    expect((await anon().rpc('github_seen', { secret: GITHUB_INGEST_SECRET, delivery })).data).toBe(true);
+    await sql((db) => db`delete from public.github_deliveries where delivery = ${delivery}`);
+
+    // A minute later, the board asks for a refresh with the person's own token.
+    await sql(
+      (db) => db`update public.github_pr_status set fetched_at = now() - interval '2 minutes'
+      where repo_id = ${repo.id}`,
+    );
+    const refreshed = await handle(
+      new Request('http://127.0.0.1:5199/github/refresh', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: `Bearer ${max.token}` },
+        body: JSON.stringify({ card: card.id }),
+      }),
+    );
+    expect(await refreshed.json()).toEqual({ refreshed: 1, missing: 0, failed: 0, unread: 0 });
+    expect((await board.readCard(max.db, card.id)).links[0]?.status?.state).toBe('open');
   });
 });

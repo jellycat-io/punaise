@@ -1,0 +1,9 @@
+{
+  "action": "removed",
+  "installation": { "id": 9200000001, "account": { "login": "jellycat-io", "type": "Organization" } },
+  "repository_selection": "selected",
+  "repositories_added": [],
+  "repositories_removed": [
+    { "id": 9100000002, "name": "punaise", "full_name": "jellycat-io/punaise", "private": false }
+  ]
+}

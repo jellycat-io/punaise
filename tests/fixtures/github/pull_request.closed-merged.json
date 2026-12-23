@@ -1,0 +1,20 @@
+{
+  "action": "closed",
+  "number": 12,
+  "pull_request": {
+    "number": 12,
+    "state": "closed",
+    "draft": false,
+    "merged": true,
+    "merged_at": "2026-12-24T11:00:00Z",
+    "updated_at": "2026-12-24T11:00:00Z",
+    "head": { "sha": "1111111111111111111111111111111111111111", "ref": "fix-login" }
+  },
+  "repository": {
+    "id": 9100000001,
+    "name": "marrow",
+    "full_name": "salty-max/marrow",
+    "owner": { "login": "salty-max" }
+  },
+  "installation": { "id": 9200000001 }
+}

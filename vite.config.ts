@@ -49,6 +49,9 @@ export default defineConfig(({ mode }) => {
       port: 5199,
       strictPort: true,
       fs: { deny: ['.env', '.env.*', 'supabase/.env', '**/.git/**'] },
+      // The GitHub App's routes run beside the MCP server (`bun run mcp`), as Vercel serves them
+      // from the same origin as the site.
+      proxy: { '/github/': { target: 'http://127.0.0.1:8787' } },
     },
   };
 });

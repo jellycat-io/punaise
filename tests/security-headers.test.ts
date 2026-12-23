@@ -41,3 +41,11 @@ test('the policy goes in before any script', () => {
   expect(out.indexOf('Content-Security-Policy')).toBeLessThan(out.indexOf('<script'));
   expect(() => withContentSecurityPolicy('<head></head>', 'http://x.test')).toThrow();
 });
+
+test('the GitHub App’s routes reach their function before the site’s catch-all', () => {
+  const sources = vercel.rewrites.map((r) => r.source);
+  const github = sources.indexOf('/github/:path*');
+  expect(github).toBeGreaterThanOrEqual(0);
+  expect(vercel.rewrites[github]?.destination).toBe('/api/github?route=:path*');
+  expect(github).toBeLessThan(sources.findIndex((s) => s.startsWith('/((?!api/')));
+});
