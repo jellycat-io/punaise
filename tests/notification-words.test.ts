@@ -27,6 +27,8 @@ describe('notificationPhrase', () => {
   test('a finished checklist gives its count', () => {
     const done = say('checklist.item_checked', { body: 'write tests', completes: true, done: 8, total: 8 });
     expect(done).toEqual({ before: 'finished the checklist on', after: '(8/8)' });
+    const removed = say('checklist.item_removed', { body: 'drop it', completes: true, done: 3, total: 3 });
+    expect(removed).toEqual({ before: 'finished the checklist on', after: '(3/3)' });
   });
 });
 

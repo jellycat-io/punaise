@@ -36,8 +36,9 @@ export function notificationPhrase(n: Pick<Notification, 'kind' | 'data' | 'colu
       return { before: 'archived', after: '' };
     case 'card.deleted':
       return { before: 'deleted', after: '' };
-    // Only the tick that completes the list notifies.
+    // Only the tick or the removal that completes the list notifies.
     case 'checklist.item_checked':
+    case 'checklist.item_removed':
       return { before: 'finished the checklist on', after: data.total ? `(${data.done}/${data.total})` : '' };
     default:
       return { before: 'changed', after: '' };

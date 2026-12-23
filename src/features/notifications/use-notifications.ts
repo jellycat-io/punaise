@@ -92,8 +92,9 @@ export function useNotifications(userId: string) {
           data?: { completes?: boolean } | null;
         };
         const own = row.actor_id === userId && !row.client_id;
-        const tick = row.kind === 'checklist.item_checked' && !row.data?.completes;
-        if (!own && !tick && (row.card_creator === userId || row.card_assignee === userId)) reload.request();
+        const quietChecklist =
+          (row.kind === 'checklist.item_checked' || row.kind === 'checklist.item_removed') && !row.data?.completes;
+        if (!own && !quietChecklist && (row.card_creator === userId || row.card_assignee === userId)) reload.request();
       })
       .subscribe();
     // Another tab may have read some: the count is checked again when this one comes back.

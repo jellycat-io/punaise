@@ -234,6 +234,29 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('notifications', () => {
     expect(wrote.error?.message).toContain('row-level security');
   });
 
+  test('removing the last open item completes the list; emptying it does not', async () => {
+    const { me, other, ws } = await pair();
+    const card = await board.createCard(me.db, { workspaceId: ws.id, title: 'Steps', checklist: ['a', 'b', 'c'] });
+    const [a, b, c] = (await board.readCard(other.db, card.id)).checklist;
+    const notes = async () =>
+      (await listNotifications(me.db)).map((n) => `${n.kind} ${(n.data as { total?: number }).total}`);
+    await board.updateChecklistItem(other.db, a!.id, { done: true });
+    await board.updateChecklistItem(other.db, b!.id, { done: true });
+    // A done item removed leaves the list open: nothing.
+    await board.removeChecklistItem(other.db, b!.id);
+    expect(await notes()).toEqual([]);
+    // The last open item removed: a and only a is left, done, so the list is finished.
+    await board.removeChecklistItem(other.db, c!.id);
+    expect(await notes()).toEqual(['checklist.item_removed 1']);
+    const [finished] = await listNotifications(me.db);
+    expect(finished!.data).toMatchObject({ completes: true, done: 1, total: 1 });
+    // Emptying the list finishes nothing, and an open list emptied neither.
+    await board.removeChecklistItem(other.db, a!.id);
+    const d = await board.addChecklistItem(other.db, card.id, 'd');
+    await board.removeChecklistItem(other.db, d.id);
+    expect(await notes()).toEqual(['checklist.item_removed 1']);
+  });
+
   test('reading items marks exactly those, whatever lies between them', async () => {
     const { me, other, ws } = await pair();
     const card = await board.createCard(me.db, { workspaceId: ws.id, title: 'Mine' });
