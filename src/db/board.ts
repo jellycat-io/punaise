@@ -8,6 +8,7 @@ import { EMPTY_VIEW, filterCards, sortCards, type CardView } from '../domain/car
 
 export type Db = SupabaseClient<Database>;
 type Tables = Database['public']['Tables'];
+type Views = Database['public']['Views'];
 export type Workspace = Tables['workspaces']['Row'];
 export type Column = Tables['columns']['Row'];
 export type Card = Tables['cards']['Row'];
@@ -15,7 +16,15 @@ export type Profile = Pick<Tables['profiles']['Row'], 'id' | 'display_name' | 'a
 export type Priority = Database['public']['Enums']['card_priority'];
 export type Comment = Tables['comments']['Row'] & { author: Profile | null };
 export type Activity = Tables['activity']['Row'] & { actor: Profile | null };
-export type CardLink = Tables['card_links']['Row'] & { author: Profile | null };
+/**
+ * A pull request's live state and checks, from the GitHub App's cache: null until the App has
+ * read it, or when the link's workspace does not cover its repository.
+ */
+export type LinkStatus = Pick<
+  Views['card_link_status']['Row'],
+  'state' | 'checks' | 'checks_passed' | 'checks_failed' | 'checks_running' | 'fetched_at'
+>;
+export type CardLink = Tables['card_links']['Row'] & { author: Profile | null; status: LinkStatus | null };
 /** A card as the board draws it: with its links' refs, for the tile's badge. */
 export type Label = Tables['labels']['Row'];
 export type LabelColor = Database['public']['Enums']['label_color'];
@@ -366,10 +375,11 @@ export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
   );
   const checklist = items.filter((i) => i.kind === 'task');
   const criteria = items.filter((i) => i.kind === 'criterion');
-  const links = must(
+  const rows = must(
     await db.from('card_links').select(`*, ${LINK_AUTHOR}`).eq('card_id', cardId).order('created_at').order('id'),
     'read links',
   );
+  const links = await withStatus(db, cardId, rows);
   const activity = must(
     // One statement's rows share its time; the identity id keeps the order they were written in.
     await db.from('activity').select(`*, ${ACTOR}`).eq('card_id', cardId).order('created_at').order('id'),
@@ -398,6 +408,24 @@ const dependencyRef = (
   archived: string | null,
   open: boolean | null,
 ): DependencyRef[] => (id && title !== null ? [{ id, title, open: open === true, archived: archived !== null }] : []);
+
+/** A card's links with each one's live status, where the App has read it. */
+async function withStatus(
+  db: SupabaseClient<Database>,
+  cardId: string,
+  links: Omit<CardLink, 'status'>[],
+): Promise<CardLink[]> {
+  if (links.length === 0) return [];
+  const statuses = must(
+    await db
+      .from('card_link_status')
+      .select('link_id, state, checks, checks_passed, checks_failed, checks_running, fetched_at')
+      .eq('card_id', cardId),
+    'read link status',
+  );
+  const byLink = new Map(statuses.map(({ link_id, ...status }) => [link_id, status]));
+  return links.map((l) => ({ ...l, status: byLink.get(l.id) ?? null }));
+}
 
 /** One card's links both ways, from a workspace's rows, in the order they were added. */
 export function dependenciesOf(cardId: string, rows: readonly DependencyRow[]): Dependencies {
@@ -681,17 +709,21 @@ export async function addHandoff(db: Db, cardId: string, summary: string, handof
   return added;
 }
 
-/** Pins a pull request to a card; the workspace, author and client come from the card and the token. */
+/**
+ * Pins a pull request to a card; the workspace, author and client come from the card and the token.
+ * A new link has no status until the GitHub App reads it.
+ */
 export async function addLink(db: Db, cardId: string, link: GithubLink): Promise<CardLink> {
-  return must(await linkRpc(db, cardId, link), 'add link');
+  return { ...must(await linkRpc(db, cardId, link), 'add link'), status: null };
 }
 
 /** Removes a link; an MCP client may remove only the links it added. */
 export async function removeLink(db: Db, linkId: string): Promise<CardLink> {
-  return must(
+  const removed = must<Omit<CardLink, 'status'>>(
     await db.from('card_links').delete().eq('id', linkId).select(`*, ${LINK_AUTHOR}`).maybeSingle(),
     'remove link',
   );
+  return { ...removed, status: null };
 }
 
 /**

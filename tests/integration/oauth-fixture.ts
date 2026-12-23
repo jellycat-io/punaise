@@ -42,7 +42,7 @@ export const adminClient = (): SupabaseClient =>
  * Shared by every file in the run: create users and clients inside a test, never in `beforeAll`
  * or a concurrent test, or another test's cleanup deletes them.
  */
-const createdIds = { users: new Set<string>(), clients: new Set<string>() };
+const createdIds = { users: new Set<string>(), clients: new Set<string>(), installations: new Set<number>() };
 
 /**
  * Removes every user and OAuth client created since the last cleanup, with the workspaces those
@@ -53,7 +53,8 @@ const createdIds = { users: new Set<string>(), clients: new Set<string>() };
 export async function cleanUp(): Promise<void> {
   const users = [...createdIds.users];
   const clients = [...createdIds.clients];
-  if (users.length === 0 && clients.length === 0) return;
+  const installations = [...createdIds.installations];
+  if (users.length === 0 && clients.length === 0 && installations.length === 0) return;
   const db = new SQL(DB_URL);
   try {
     await db.begin(async (tx) => {
@@ -63,6 +64,7 @@ export async function cleanUp(): Promise<void> {
         or a.payload -> 'traits' ->> 'user_id' = any(${users}::text[])`;
       await tx`delete from auth.users u where u.id = any(${users}::uuid[])`;
       await tx`delete from auth.oauth_clients c where c.id = any(${clients}::uuid[])`;
+      await tx`delete from public.github_installations i where i.id = any(${installations}::bigint[])`;
     });
   } finally {
     await db.close();
@@ -70,6 +72,62 @@ export async function cleanUp(): Promise<void> {
   // Only once committed: after a failed cleanup the next test's cleanup tries these ids again.
   for (const id of users) createdIds.users.delete(id);
   for (const id of clients) createdIds.clients.delete(id);
+  for (const id of installations) createdIds.installations.delete(id);
+}
+
+/**
+ * The ingest secret the local stack uses, for the tests and for local development alike: the
+ * GitHub App's functions take it in place of a token. Production's lives in Vercel only.
+ */
+export const GITHUB_INGEST_SECRET = process.env.GITHUB_INGEST_SECRET ?? 'local-github-ingest-secret-not-for-production';
+
+/** Stores the local ingest secret's hash, as the owner does once in production's SQL editor. */
+export async function useIngestSecret(): Promise<void> {
+  const db = new SQL(DB_URL);
+  try {
+    await db`select private.set_github_ingest_secret(${GITHUB_INGEST_SECRET})`;
+  } finally {
+    await db.close();
+  }
+}
+
+/** A GitHub id no real installation or repository in the local database uses. */
+export const githubId = (): number => 9_000_000_000 + Math.floor(Math.random() * 900_000_000);
+
+export type GithubRepo = { id: number; owner: string; name: string };
+
+/** An installation as its `installation.created` delivery reports it, removed by `cleanUp`. */
+export async function githubInstallation(repos: GithubRepo[], account = 'salty-max'): Promise<number> {
+  const id = githubId();
+  createdIds.installations.add(id);
+  const { error } = await userClient().rpc('github_installation', {
+    secret: GITHUB_INGEST_SECRET,
+    installation: id,
+    action: 'created',
+    account,
+    account_type: 'User',
+    repos,
+  });
+  if (error) throw error;
+  return id;
+}
+
+/**
+ * A workspace covering some of an installation's repositories, as a verified link by `linkedBy`
+ * leaves it: written straight to the tables, for tests of what coverage allows.
+ */
+export async function coverRepos(workspaceId: string, installationId: number, linkedBy: string, repoIds: number[]) {
+  const db = new SQL(DB_URL);
+  try {
+    await db.begin(async (tx) => {
+      await tx`insert into public.workspace_github_installations (workspace_id, installation_id, linked_by)
+        values (${workspaceId}, ${installationId}, ${linkedBy}) on conflict do nothing`;
+      await tx`insert into public.workspace_github_repos (workspace_id, installation_id, repo_id)
+        select ${workspaceId}, ${installationId}, unnest(${repoIds}::bigint[])`;
+    });
+  } finally {
+    await db.close();
+  }
 }
 
 /**

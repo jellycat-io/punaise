@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "activity": {
                   Row: {
-                    "actor_id": string | null,"card_assignee": string | null,"card_creator": string | null,"card_id": string | null,"client_id": string | null,"client_name": string | null,"created_at": string,"data": NonNullable<Json>,"id": number,"kind": string,"workspace_id": string
+                    "actor_id": string | null,"card_assignee": string | null,"card_creator": string | null,"card_id": string | null,"client_id": string | null,"client_name": string | null,"created_at": string,"data": NonNullable<Json>,"id": number,"kind": string,"source": Database["public"]['Enums']["activity_source"] | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"card_assignee"?: string | null,"card_creator"?: string | null,"card_id"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: never,"kind": string,"workspace_id": string
+                    "actor_id"?: string | null,"card_assignee"?: string | null,"card_creator"?: string | null,"card_id"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: never,"kind": string,"source"?: Database["public"]['Enums']["activity_source"] | null,"workspace_id": string
                   }
                   Update: {
-                    "actor_id"?: string | null,"card_assignee"?: string | null,"card_creator"?: string | null,"card_id"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: never,"kind"?: string,"workspace_id"?: string
+                    "actor_id"?: string | null,"card_assignee"?: string | null,"card_creator"?: string | null,"card_id"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"data"?: NonNullable<Json>,"id"?: never,"kind"?: string,"source"?: Database["public"]['Enums']["activity_source"] | null,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -361,6 +361,94 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"github_card_signals": {
+                  Row: {
+                    "card_id": string,"created_at": string,"id": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "card_id": string,"created_at"?: string,"id"?: never,"workspace_id": string
+                  }
+                  Update: {
+                    "card_id"?: string,"created_at"?: string,"id"?: never,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "github_card_signals_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "github_card_signals_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"github_deliveries": {
+                  Row: {
+                    "delivery": string,"event": string,"received_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "delivery": string,"event": string,"received_at"?: string
+                  }
+                  Update: {
+                    "delivery"?: string,"event"?: string,"received_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"github_installation_repos": {
+                  Row: {
+                    "installation_id": number,"owner": string,"repo": string,"repo_id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "installation_id": number,"owner": string,"repo": string,"repo_id": number
+                  }
+                  Update: {
+                    "installation_id"?: number,"owner"?: string,"repo"?: string,"repo_id"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "github_installation_repos_installation_id_fkey"
+      columns: ["installation_id"]
+isOneToOne: false
+      referencedRelation: "github_installations"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"github_installations": {
+                  Row: {
+                    "account_login": string,"account_type": string,"created_at": string,"id": number,"suspended_at": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_login": string,"account_type": string,"created_at"?: string,"id": number,"suspended_at"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "account_login"?: string,"account_type"?: string,"created_at"?: string,"id"?: number,"suspended_at"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"github_pr_status": {
+                  Row: {
+                    "checks": Database["public"]['Enums']["checks_state"] | null,"checks_failed": number,"checks_observed_at": string | null,"checks_passed": number,"checks_running": number,"checks_sha": string | null,"fetched_at": string,"head_sha": string,"number": number,"pr_updated_at": string,"repo_id": number,"state": Database["public"]['Enums']["pr_state"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "checks"?: Database["public"]['Enums']["checks_state"] | null,"checks_failed"?: number,"checks_observed_at"?: string | null,"checks_passed"?: number,"checks_running"?: number,"checks_sha"?: string | null,"fetched_at"?: string,"head_sha": string,"number": number,"pr_updated_at": string,"repo_id": number,"state": Database["public"]['Enums']["pr_state"]
+                  }
+                  Update: {
+                    "checks"?: Database["public"]['Enums']["checks_state"] | null,"checks_failed"?: number,"checks_observed_at"?: string | null,"checks_passed"?: number,"checks_running"?: number,"checks_sha"?: string | null,"fetched_at"?: string,"head_sha"?: string,"number"?: number,"pr_updated_at"?: string,"repo_id"?: number,"state"?: Database["public"]['Enums']["pr_state"]
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"grant_audit": {
                   Row: {
                     "actions": (Database["public"]['Enums']["grant_action"])[],"client_id": string,"client_name": string,"created_at": string,"id": number,"kind": string,"previous": (Database["public"]['Enums']["grant_action"])[],"user_id": string,"workspace_id": string | null,"workspace_name": string
@@ -551,6 +639,58 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"workspace_github_installations": {
+                  Row: {
+                    "created_at": string,"installation_id": number,"linked_by": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"installation_id": number,"linked_by": string,"workspace_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"installation_id"?: number,"linked_by"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_github_installations_installation_id_fkey"
+      columns: ["installation_id"]
+isOneToOne: false
+      referencedRelation: "github_installations"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_github_installations_linked_by_fkey"
+      columns: ["linked_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "workspace_github_installations_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workspace_github_repos": {
+                  Row: {
+                    "installation_id": number,"repo_id": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "installation_id": number,"repo_id": number,"workspace_id": string
+                  }
+                  Update: {
+                    "installation_id"?: number,"repo_id"?: number,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "workspace_github_repos_workspace_id_installation_id_fkey"
+      columns: ["workspace_id","installation_id"]
+isOneToOne: false
+      referencedRelation: "workspace_github_installations"
+      referencedColumns: ["workspace_id","installation_id"]
+    }
+                  ]
                 },"workspaces": {
                   Row: {
                     "created_at": string,"created_by": string | null,"id": string,"name": string,"repository": string | null
@@ -600,6 +740,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "card_dependencies_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"card_link_status": {
+                  Row: {
+                    "card_id": string,"checks": Database["public"]['Enums']["checks_state"] | null,"checks_failed": number,"checks_passed": number,"checks_running": number,"fetched_at": string,"link_id": string,"state": Database["public"]['Enums']["pr_state"],"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "card_links_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_links_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
@@ -850,6 +1010,29 @@ isOneToOne: false
 "export_my_data":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"github_checks":
+{ Args: { "failed": number,"head_sha": string,"installation": number,"observed_at": string,"passed": number,"repo_id": number,"running": number,"secret": string }; Returns: number
+                           },
+"github_done":
+{ Args: { "delivery": string,"event": string,"secret": string }; Returns: undefined
+                           },
+"github_installation":
+{ Args: { "account": string,"account_type": string,"action": string,"installation": number,"repos"?: Json,"secret": string }; Returns: undefined
+                           },
+"github_links_to_refresh":
+{ Args: { "card"?: string,"ws"?: string }; Returns: {
+              "fetched_at": string,"installation_id": number,"number": number,"owner": string,"repo": string,"repo_id": number
+            }[]
+                           },
+"github_pr_gone":
+{ Args: { "installation": number,"number": number,"repo_id": number,"secret": string }; Returns: undefined
+                           },
+"github_pr_status":
+{ Args: { "head_sha": string,"installation": number,"number": number,"owner": string,"pr_updated_at": string,"repo": string,"repo_id": number,"secret": string,"state": Database["public"]['Enums']["pr_state"] }; Returns: boolean
+                           },
+"github_seen":
+{ Args: { "delivery": string,"secret": string }; Returns: boolean
+                           },
 "list_notifications":
 { Args: { "before"?: number,"lim"?: number }; Returns: {
               "actor_avatar": string,"actor_id": string,"actor_name": string,"card_id": string,"card_title": string,"client_id": string,"client_name": string,"column_name": string,"created_at": string,"data": Json,"id": number,"kind": string,"unread": boolean,"workspace_id": string,"workspace_name": string
@@ -1088,7 +1271,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "card_priority": "none"|"low"|"medium"|"high"|"urgent","checklist_kind": "task"|"criterion","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board"|"claim","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
+            "activity_source": "github","card_priority": "none"|"low"|"medium"|"high"|"urgent","checklist_kind": "task"|"criterion","checks_state": "passing"|"failing"|"running"|"none","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board"|"claim","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member","pr_state": "open"|"draft"|"merged"|"closed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1208,7 +1391,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "card_priority": ["none", "low", "medium", "high", "urgent"],"checklist_kind": ["task", "criterion"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board", "claim"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
+            "activity_source": ["github"],"card_priority": ["none", "low", "medium", "high", "urgent"],"checklist_kind": ["task", "criterion"],"checks_state": ["passing", "failing", "running", "none"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board", "claim"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"],"pr_state": ["open", "draft", "merged", "closed"]
           }
         }
 } as const
