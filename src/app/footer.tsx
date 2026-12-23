@@ -35,8 +35,9 @@ const Version = () => (
 );
 
 /**
- * The site footer, one slim row on every page, signed in or not: the legal notices, the source,
- * the publisher and the version; navigation lives in the sidebar. Its height is published as
+ * The site footer, one quiet line on every page, signed in or not, that never wraps: the legal
+ * notices and the source first, then the publisher, which truncates on a narrow screen, and the
+ * version, shown from `sm` up. Navigation lives in the sidebar. Its height is published as
  * `--footer-height`, so a toast at the bottom of the window sits above it.
  */
 export function Footer({ route }: { route: Route }) {
@@ -56,12 +57,15 @@ export function Footer({ route }: { route: Route }) {
   }, []);
 
   return (
-    <footer ref={ref} className="flex flex-wrap items-center gap-x-4 border-t px-6 py-1 text-xs text-muted-foreground">
-      <nav aria-label="Legal and source">
-        <ul className="flex flex-wrap gap-x-4">
+    <footer
+      ref={ref}
+      className="flex items-center gap-4 border-t px-6 py-1 text-xs whitespace-nowrap text-muted-foreground"
+    >
+      <nav aria-label="Legal and source" className="shrink-0">
+        <ul className="flex gap-3">
           <li>
             <FooterLink to="/privacy" current={route.name === 'privacy'}>
-              Privacy notice
+              Privacy
             </FooterLink>
           </li>
           <li>
@@ -71,16 +75,17 @@ export function Footer({ route }: { route: Route }) {
           </li>
           <li>
             <a href={REPOSITORY} className={linkClass}>
-              Source on GitHub
+              Source<span className="sr-only"> on GitHub</span>
             </a>
           </li>
         </ul>
       </nav>
-      <p className="ml-auto flex min-h-6 flex-wrap items-center gap-x-4">
-        <span>
-          © {YEAR} <Fact value={PUBLISHER.name} missing="legal name" />
+      <p className="ml-auto min-w-0 truncate">
+        © {YEAR} <Fact value={PUBLISHER.name} missing="legal name" />
+        <span className="hidden sm:inline">
+          <span aria-hidden="true"> · </span>
+          <Version />
         </span>
-        <Version />
       </p>
     </footer>
   );

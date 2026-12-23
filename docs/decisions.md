@@ -267,8 +267,9 @@ element reserves the scrollbar's gutter so the header does not shift between pag
 
 - The footer is the `contentinfo` landmark; each link group is a `<nav>` named by its visible
   heading. The slim row's nav is labelled "Legal".
-- The GitHub links open in the same tab and their text says so ("Source on GitHub", "Security
-  policy on GitHub", "MCP setup on GitHub"), so no new-tab warning is needed. The security link
+- The GitHub links open in the same tab and their name says so (the footer's "Source" carries an
+  sr-only "on GitHub"; "Security policy on GitHub", "MCP setup on GitHub"), so no new-tab warning
+  is needed. The security link
   is `SECURITY.md`, which itself links the private reporting page.
 - Every link is at least 24 px tall (2.5.8). The links are muted text, full text when hovered or
   current; hover only adds an underline and reveals nothing. No new token: the pairs the footer
@@ -280,8 +281,7 @@ element reserves the scrollbar's gutter so the header does not shift between pag
   rest of `package.json` stays out of it.
 - The theme control stays in the header. Moving it to the footer would bury it below the fold on
   long pages and leave it out of the slim board row, where people spend their time.
-- Checked in the browser, light and dark, at 1024 px and 375 px, signed in and out: groups stack
-  below 640 px with no horizontal scroll, and the focus ring shows on every link by keyboard.
+- The focus ring shows on every footer link by keyboard.
 
 ## 2026-12-20 · Integration tests clean up after themselves
 
@@ -859,9 +859,9 @@ now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 
 The owner's calls: "The out close on the toast is weird and they should be on the bottom right",
 and one slim footer everywhere instead of the full one on pages and the slim one on boards.
 
-- **One footer, every page**, signed in or out: Privacy notice, Legal notice, Source on GitHub,
-  then "© 2026" with the publisher and the version with its sha, in one 33 px row that wraps on a
-  narrow screen (no horizontal scroll at 320 px). The full footer's brand block, Product and
+- **One footer, every page**, signed in or out: Privacy, Legal notice, Source, then "© 2026" with
+  the publisher and, from `sm` up, the version with its sha, in one 33 px line that never wraps
+  ("A footer on one line"). The full footer's brand block, Product and
   Project groups are gone: the sidebar is the navigation, and the security policy and MCP setup
   are reached from the repository. The footer stays the `contentinfo` landmark with one `<nav>`,
   "Legal and source"; every link stays 24 px tall. The mark's contrast pair goes with it.
@@ -1761,3 +1761,14 @@ parts' 50% focus rings, under 3:1 in light already, go under it in dark too (1.8
   is #7c4dff with a white mark (4.81:1). The PNGs (`punaise-v3-favicon-32.png`,
   `apple-touch-icon.png`, `plugins/punaise/icon.png`) are rendered from the
   SVGs with headless Chrome.
+
+## 2026-12-23 · A footer on one line
+
+The owner's call: "The footer wraps on mobile and the footer style is ugly to say the least", then
+"Commit it" on the before and after.
+
+- The footer is one quiet line, muted and small, that never wraps: the links Privacy, Legal notice
+  and Source keep their width, and "© 2026" with the publisher takes the rest and truncates. The
+  version and its sha show from `sm` (640 px) up. The legal notice and the privacy notice stay one
+  click from every page; the publisher's identity lives on the legal notice itself.
+- Links stay 24 px tall, 12 px apart.
