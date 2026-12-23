@@ -1284,22 +1284,25 @@ Migration `20261223050000_notifications.sql`.
   assignee: `card.assigned` (assigned to them), `card.created` (pinned already assigned to them)
   and everything a creator hears. As its creator: `comment.added` (comments and handoffs),
   `card.moved`, `card.blocked`, `card.unblocked`, `card.due_changed`, `card.priority_changed`,
-  `card.archived`, `card.deleted`, and the `checklist.item_checked` that completes the card's
-  checklist. Edits, labels, links, reorders, restores and the other checklist changes notify no
-  one.
+  `card.archived`, `card.deleted`, and the `checklist.item_checked` or `checklist.item_removed`
+  that completes the card's checklist. Edits, labels, links, reorders, restores and the other
+  checklist changes notify no one.
 - **Checklist done** (the owner's ruling, 2026-12-23: a tick is too fine a grain to hear about;
-  a finished list is the news). Only the tick that leaves every item of the card done notifies,
-  as "finished the checklist on Fix login (8/8)"; each tick stays in the card's history and
-  notifies no one. `private.log_checklist_item` marks that row's `data` with `completes`, `done`
-  and `total`. Adding, ticking and unticking an item take a per-card advisory lock, so a tick
-  counts the list as every other committed change left it: of two last ticks at once exactly one
-  completes it. One statement that ticks several items at once (only direct PostgREST can) counts
-  after all of them, so each of its rows says `completes`. Unticking an item and ticking it again
-  completes the list again, and so notifies again; an item added to a finished list reopens it,
-  and the tick that finishes it notifies. The
-  partial indexes keep every tick and `private.notifications` drops the others after the scan,
-  since a test on `data` is not leakproof and would cost the index under RLS (about 14 ms on
-  200,000 rows either way).
+  a finished list is the news). Only the change that leaves a non-empty checklist all done
+  notifies, as "finished the checklist on Fix login (8/8)": the tick of its last open item, or the
+  removal of its last open item (the owner's ruling, 2026-12-23: "it completes the list",
+  `20261223060000_checklist_done_by_removal.sql`). Each tick and removal stays in the card's
+  history and the others notify no one; removing items until none is left finishes nothing.
+  `private.log_checklist_item` marks that row's `data` with `completes`, `done` and `total`.
+  Adding, ticking, unticking and removing an item take a per-card advisory lock, so a change
+  counts the list as every other committed change left it: of two last ticks or removals at once
+  exactly one completes it. One statement that ticks or removes several items at once (only direct
+  PostgREST can) counts after all of them, so each of its rows says `completes`. Unticking an item
+  and ticking it again completes the list again, and so notifies again; an item added to a
+  finished list reopens it, and the change that finishes it notifies. The partial indexes keep
+  every tick and removal, and `private.notifications` drops the others after the scan, since a
+  test on `data` is not leakproof and would cost the index under RLS (under 15 ms on 200,000
+  rows either way).
 - **Event time, not the card as it is now.** Each activity row carries `card_creator` and
   `card_assignee`, stamped by `private.log` from the card the change left (every caller is an
   AFTER trigger) and passed in by `log_card_deleted`, since a deleted card cannot be joined. So
