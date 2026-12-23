@@ -923,3 +923,47 @@ created and changed in its settings.
   marks, so the name "GitHub" is in the link's name and tooltip instead.
 - **MCP:** `list_workspaces` returns each workspace's `repository` (or null), read-only, so a client
   knows where the workspace's code lives. No tool sets it.
+
+## 2026-12-23 · Kanban v2: columns, two management grants, card fields, filters
+
+The owner's rulings; the build follows `docs/plans/kanban-v2.md`, slice by slice, and each
+slice's own entry says what it built.
+
+- **Columns** are per workspace: any member, and a client with board management, creates,
+  renames, reorders (by drag and by keyboard, as cards) and deletes them. A workspace keeps at
+  least one column and holds at most 20.
+- **Only an empty column is deleted**, for every caller. Empty means no live card. Archived cards
+  in it lose their column (only an archived card may have none) and are restored to a column the
+  person picks. Why: clients archive but never restore or delete, so if archived cards blocked
+  the delete, a client could empty a column and never finish; this way nothing is lost.
+- **The done column:** a workspace may mark one column as done, from that column's menu. Cards in
+  it never show overdue, and MCP says which column it is. Why: the column is the status, so only
+  the board can say which one means finished.
+- **Two management grants instead of `move`** (the owner's words: "we should separate card and
+  column management grants"). `manage_cards` covers moving, reordering and archiving cards,
+  editing their title, description and fields, setting their labels and their checklist items.
+  `manage_board` covers columns (create, rename, reorder, delete when empty), the label palette
+  (create, edit, delete) and the done column. Grants given as `move` become `manage_cards` only and
+  keep working with the tokens already issued; a client asks for board management at its next
+  consent, where it is unticked by default. Why: a client trusted to work cards is not thereby
+  trusted to reshape the board everyone's cards sit in.
+- **Title and description are card management** ("Yes, under manage"): a client with
+  `manage_cards` edits them, stamped and logged like every other change. It replaces the V1 rule
+  that a client may not edit them.
+- **Card fields at creation follow `create`**, changes after creation follow `manage_cards`.
+  Restoring and deleting a card stay the web's own.
+- **Card fields:** blocked with an optional reason, priority (none, low, medium, high, urgent),
+  labels (per workspace, a name and a colour from a fixed palette measured for contrast, several
+  per card), an optional due date (a date; overdue is said in words, never by colour alone), an
+  optional assignee who is a workspace member (an agent acts under the person who authorized it,
+  so there is no agent assignee), and a checklist with done ticks, an order and a progress count on
+  the tile. There is no status field.
+- **Caps** as abuse bounds: 20 columns and 50 labels per workspace, 10 labels and 100 checklist
+  items per card.
+- **Filter and sort** per board, in the URL so a view is shareable and Back undoes a change: text,
+  label, assignee, priority, blocked, due (overdue, this week, none); sort within columns by manual
+  (the default), priority, due or last edited. Outside manual sort, drag is off and reorder keys
+  explain why, while moves to another column keep working. MCP `list_cards` and `search_cards`
+  take the same filters, through the same code.
+- **On the web** any member manages cards, columns, labels and the done column; an owner's own
+  powers stay renaming and deleting the workspace.
