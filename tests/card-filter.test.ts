@@ -17,6 +17,8 @@ const BUG = '00000000-0000-4000-8000-0000000000b1';
 const UI = '00000000-0000-4000-8000-0000000000b2';
 const DONE = '00000000-0000-4000-8000-0000000000d0';
 const TODO = '00000000-0000-4000-8000-0000000000c0';
+const M1 = '00000000-0000-4000-8000-0000000000e1';
+const M2 = '00000000-0000-4000-8000-0000000000e2';
 const today = '2026-12-23'; // a Wednesday: the week runs to Sunday 27
 
 let n = 0;
@@ -31,6 +33,7 @@ function card(over: Partial<FilterableCard>): FilterableCard {
     priority: 'none',
     due_on: null,
     assignee_id: null,
+    milestone_id: null,
     blocked_at: null,
     updated_at: '2026-12-01T00:00:00Z',
     labels: [],
@@ -47,6 +50,17 @@ describe('filterCards', () => {
   test('text matches the title or the description, case ignored', () => {
     const cards = [card({ title: 'Fix Login' }), card({ title: 'Other', description: 'the LOGIN page' }), card({})];
     expect(run(cards, { q: '  login ' })).toEqual(['Fix Login', 'Other']);
+  });
+
+  test('a milestone matches its cards, and none matches cards without one', () => {
+    const cards = [
+      card({ title: 'one', milestone_id: M1 }),
+      card({ title: 'two', milestone_id: M2 }),
+      card({ title: 'bare' }),
+    ];
+    expect(run(cards, { milestone: M1 })).toEqual(['one']);
+    expect(run(cards, { milestone: 'none' })).toEqual(['bare']);
+    expect(filtering(view({ milestone: M2 }))).toBe(true);
   });
 
   test('labels match any chosen one', () => {
@@ -148,6 +162,7 @@ describe('the query string', () => {
     const full = view({
       q: 'login & signup',
       labels: [BUG, UI],
+      milestone: M1,
       assignee: 'me',
       priorities: ['urgent', 'high'],
       blocked: true,
@@ -156,7 +171,7 @@ describe('the query string', () => {
     });
     const search = viewSearch(full);
     expect(search).toBe(
-      `q=login+%26+signup&label=${BUG},${UI}&assignee=me&priority=high,urgent&blocked=1&due=overdue&sort=priority`,
+      `q=login+%26+signup&label=${BUG},${UI}&milestone=${M1}&assignee=me&priority=high,urgent&blocked=1&due=overdue&sort=priority`,
     );
     expect(parseView(search)).toEqual({ ...full, priorities: ['high', 'urgent'] });
     expect(parseView(`?${search}`)).toEqual(parseView(search));
@@ -170,10 +185,11 @@ describe('the query string', () => {
   test('unknown and malformed values are dropped', () => {
     expect(
       parseView(
-        `label=${BUG},nope,${BUG}&assignee=someone&priority=high,extreme&blocked=yes&due=soon&sort=random&other=1`,
+        `label=${BUG},nope,${BUG}&milestone=M1&assignee=someone&priority=high,extreme&blocked=yes&due=soon&sort=random&other=1`,
       ),
     ).toEqual(view({ labels: [BUG], priorities: ['high'] }));
     expect(parseView(`assignee=${ANA}`).assignee).toBe(ANA);
     expect(parseView('assignee=none').assignee).toBe('none');
+    expect(parseView('milestone=none').milestone).toBe('none');
   });
 });

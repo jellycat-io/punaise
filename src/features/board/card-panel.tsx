@@ -18,6 +18,7 @@ import {
   type Column,
   type Comment,
   type Label,
+  type Milestone,
   type Profile,
 } from '@/db/board.ts';
 import { handoffSummary, isHandoff } from '@/domain/handoff.ts';
@@ -61,6 +62,7 @@ export function CardPanel(props: {
   /** The workspace's members, for the assignee field. */
   members: Profile[];
   labels: Label[];
+  milestones: Milestone[];
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   /** Whether this person may delete the card: its author or a workspace owner (the database decides). */
@@ -318,6 +320,7 @@ export function CardPanel(props: {
             card={card}
             members={props.members}
             labels={props.labels}
+            milestones={props.milestones}
             today={props.today}
             onChanged={props.onChanged}
             onError={setError}

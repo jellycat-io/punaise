@@ -1486,3 +1486,21 @@ each slice's own entry says what it built.
   the web; over MCP a milestone is closed, never deleted.
 - **The label conversion** is offered when a workspace with no milestone has two or more labels
   named `M<n>` or `Milestone <n>`; a card carrying several takes the lowest number.
+
+### Milestones, built
+
+- A milestone has a name (1 to 40 characters, unique in the workspace, case ignored), an optional
+  due date, a manual order and an open or closed state; a workspace holds at most 50. A card
+  carries at most one; a closed milestone takes no new card, and its cards keep it.
+- Deleting a milestone takes it off its cards quietly: the delete itself is the activity row,
+  with how many cards it held, and the confirmation names that count first.
+- The export lists the milestones a person created. Account deletion needs no change for them:
+  the foreign key nulls their author, as for labels.
+- The sheet's row menu has "Edit name and date", Move up and down (also Alt+Up and Alt+Down on the
+  menu button), Close or Reopen, and Delete…; each row has "Show on board", which closes the sheet
+  and filters the board to the milestone.
+- The progress bar's fill is checked at 3:1 against the card behind it, not against its track: the
+  track stays muted, and the text beside the bar ("7 of 12 done") carries the value, so the bar is
+  never the only cue.
+- Tests: `tests/integration/milestones.test.ts`, the milestone part of
+  `tests/integration/mcp.test.ts`, `tests/milestone-words.test.ts`, `tests/card-filter.test.ts`.

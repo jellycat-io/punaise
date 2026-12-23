@@ -1,9 +1,9 @@
-// What a board tile says under its title: labels, blocked, priority, due date, checklist progress,
-// assignee and links, each visible text or an avatar named for a screen reader; the tile's button
+// What a board tile says under its title: labels, blocked, priority, milestone, due date, checklist
+// progress, assignee and links, each visible text or an avatar named for a screen reader; the tile's button
 // reads them as its description, after the title.
-import { CalendarDays, Flag, OctagonX, SquareCheck } from 'lucide-react';
+import { CalendarDays, Flag, Milestone as MilestoneIcon, OctagonX, SquareCheck } from 'lucide-react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
-import type { BoardCard, Label, Profile } from '@/db/board.ts';
+import type { BoardCard, Label, Milestone, Profile } from '@/db/board.ts';
 import { formatDue, isOverdue } from '@/domain/due.ts';
 import { TileLinks } from './card-links.tsx';
 import { LabelChip } from './label-chip.tsx';
@@ -16,6 +16,7 @@ export function TileDetails(props: {
   card: BoardCard;
   members: Profile[];
   labels: Label[];
+  milestones: Milestone[];
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   inDoneColumn: boolean;
@@ -26,6 +27,7 @@ export function TileDetails(props: {
   if (!showsDetails(card)) return null;
   const labels = labelsOf(card.labels, props.labels);
   const progress = card.checklist[0];
+  const milestone = card.milestone_id ? props.milestones.find((m) => m.id === card.milestone_id) : undefined;
   return (
     <span id={props.id} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       {labels.length > 0 && (
@@ -49,6 +51,14 @@ export function TileDetails(props: {
           <Flag aria-hidden="true" className="size-3.5" />
           {PRIORITY_LABELS[card.priority]}
           <span className="sr-only"> priority,</span>
+        </span>
+      )}
+      {milestone && (
+        <span className="inline-flex items-center gap-1">
+          <MilestoneIcon aria-hidden="true" className="size-3.5" />
+          <span className="sr-only">Milestone </span>
+          {milestone.name}
+          <span className="sr-only">,</span>
         </span>
       )}
       {card.due_on && (

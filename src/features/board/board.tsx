@@ -1,4 +1,4 @@
-import { Archive, FolderGit2, Plus, Settings } from 'lucide-react';
+import { Archive, FolderGit2, Milestone as MilestoneIcon, Plus, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +21,7 @@ import {
   type Card,
   type Column,
   type Label,
+  type Milestone,
   type Profile,
 } from '@/db/board.ts';
 import { AppLink } from '@/app/link.tsx';
@@ -33,6 +34,7 @@ import { useLeaveGoneWorkspace } from '@/features/workspaces/gone.ts';
 import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
+import { MilestonesSheet } from './milestones-sheet.tsx';
 import { BoardFilter } from './board-filter.tsx';
 import { SORT_LABELS } from '@/domain/card-words.ts';
 import { AddColumn } from './add-column.tsx';
@@ -113,6 +115,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   // A failed move, with the card it was for: the card's sheet shows only its own.
   const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const [milestonesOpen, setMilestonesOpen] = useState(false);
   const archivedButtonId = useId();
   const headingId = useId();
   const addColumnId = useId();
@@ -304,6 +307,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           columns: data.columns,
           members: data.members,
           labels: data.labels,
+          milestones: data.milestones.filter((m) => m.closed_at === null),
           view,
           card: open,
           moveCard: (columnId) => {
@@ -382,10 +386,18 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             </p>
           )}
           <Button
-            id={archivedButtonId}
             variant="ghost"
             size="sm"
             className="ml-auto text-muted-foreground"
+            onClick={() => setMilestonesOpen(true)}
+          >
+            <MilestoneIcon aria-hidden="true" /> Milestones
+          </Button>
+          <Button
+            id={archivedButtonId}
+            variant="ghost"
+            size="sm"
+            className="text-muted-foreground"
             onClick={() => setArchivedOpen(true)}
           >
             <Archive /> Archived
@@ -402,10 +414,26 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
         <BoardFilter
           view={view}
           labels={data.labels}
+          milestones={data.milestones}
           members={data.members}
           me={data.me.id}
+          today={today}
+          hasDone={data.columns.some((c) => c.done)}
           onChange={changeView}
           searchField={searchField}
+        />
+        <MilestonesSheet
+          workspaceId={workspaceId}
+          milestones={data.milestones}
+          hasDone={data.columns.some((c) => c.done)}
+          today={today}
+          open={milestonesOpen}
+          onOpenChange={setMilestonesOpen}
+          onShow={(milestoneId) => {
+            setMilestonesOpen(false);
+            changeView({ ...view, milestone: milestoneId });
+          }}
+          onChanged={reload}
         />
         <ArchivedCards
           workspaceId={workspaceId}
@@ -428,6 +456,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 key={column.id}
                 members={data.members}
                 labels={data.labels}
+                milestones={data.milestones}
                 today={today}
                 hidden={columnDrag.drag?.id === column.id}
                 first={column.id === data.columns[0]?.id}
@@ -511,6 +540,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 card={dragged}
                 members={data.members}
                 labels={data.labels}
+                milestones={data.milestones}
                 today={today}
                 inDoneColumn={data.columns.some((c) => c.done && c.id === dragged.column_id)}
               />
@@ -528,6 +558,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           columns={data.columns}
           members={data.members}
           labels={data.labels}
+          milestones={data.milestones}
           today={today}
           canDelete={canDelete}
           failure={failure?.cardId === shown ? failure.message : null}
@@ -565,6 +596,7 @@ function BoardColumn(props: {
   column: Column;
   members: Profile[];
   labels: Label[];
+  milestones: Milestone[];
   /** The viewer's local date, `YYYY-MM-DD`, for overdue. */
   today: string;
   hidden: boolean;
@@ -678,6 +710,7 @@ function BoardColumn(props: {
                   card={card}
                   members={props.members}
                   labels={props.labels}
+                  milestones={props.milestones}
                   today={props.today}
                   inDoneColumn={props.column.done}
                 />

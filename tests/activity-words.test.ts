@@ -23,6 +23,13 @@ describe('describeActivity', () => {
     expect(say('card.assigned', { to: null })).toBe('unassigned the card');
   });
 
+  test('a milestone names the one set, or the one the card left', () => {
+    expect(say('card.milestone_set', { from: null, to: 'm2', name: 'M2' })).toBe('set the milestone to M2');
+    expect(say('card.milestone_set', { from: 'm1', to: null, name: 'M1' })).toBe(
+      'took the card out of the milestone M1',
+    );
+  });
+
   test('a priority names its label, or says it was cleared', () => {
     expect(say('card.priority_changed', { to: 'high' })).toBe('set the priority to High');
     expect(say('card.priority_changed', { to: 'none' })).toBe('cleared the priority');

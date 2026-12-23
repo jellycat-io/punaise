@@ -93,6 +93,7 @@ export function CommandPalette({ userId }: { userId: string }) {
       columns: bridge.columns,
       members: bridge.members.map((m) => ({ id: m.id, name: m.display_name, me: m.id === bridge.me })),
       labels: bridge.labels,
+      milestones: bridge.milestones,
       view: bridge.view,
       card: bridge.card && {
         title: bridge.card.title,

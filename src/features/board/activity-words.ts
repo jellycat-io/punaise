@@ -65,6 +65,11 @@ function fieldChange(activity: Activity, members: Profile[], today: string): str
       const name = (activity.data as { name?: string }).name;
       return `${activity.kind === 'card.label_added' ? 'added' : 'removed'} the label ${name ?? ''}`.trim();
     }
+    case 'card.milestone_set': {
+      // The milestone's name when it changed: the new one's, or the one left when cleared.
+      const name = (activity.data as { name?: string | null }).name ?? '';
+      return (to ? `set the milestone to ${name}` : `took the card out of the milestone ${name}`).trim();
+    }
     case 'card.assigned': {
       // `to_deleted`: the new assignee's account is gone, and its id with it.
       if ((activity.data as { to_deleted?: boolean }).to_deleted) return 'assigned the card to a deleted user';

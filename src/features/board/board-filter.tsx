@@ -1,5 +1,6 @@
-// The board's filter row: a search field, the Filter menu (labels, priority, blocked, assignee,
-// due) and the Sort select, then a chip for each filter on, each removable, and Clear filters.
+// The board's filter row: a search field, the Filter menu (labels, milestone, priority, blocked,
+// assignee, due) and the Sort select, then a chip for each filter on, each removable, and Clear
+// filters; with a milestone filter on, that milestone's progress.
 // The view lives in the URL; this only reads it and asks for a new one.
 import { ListFilter, X } from 'lucide-react';
 import { useId, useRef, type RefObject } from 'react';
@@ -18,7 +19,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import type { Label, Profile } from '@/db/board.ts';
+import type { Label, MilestoneWithProgress, Profile } from '@/db/board.ts';
+import { milestoneDue, progressText } from '@/domain/milestone-words.ts';
 import { EMPTY_VIEW, PRIORITY_ORDER, SORTS, type CardView, type DueFilter } from '@/domain/card-filter.ts';
 import { LABEL_CLASSES } from '@/domain/label-palette.ts';
 import { DUE_LABELS, PRIORITY_LABELS, SORT_LABELS } from '@/domain/card-words.ts';
@@ -31,7 +33,7 @@ export type ViewChange = (view: CardView, options?: { replace?: boolean }) => vo
 const toggle = <T,>(list: T[], item: T, on: boolean) => (on ? [...list, item] : list.filter((x) => x !== item));
 
 /** One chip per filter on, each with the view it leaves when removed. */
-function chipsOf(view: CardView, labels: Label[], members: Profile[], me: string) {
+function chipsOf(view: CardView, labels: Label[], milestones: MilestoneWithProgress[], members: Profile[], me: string) {
   const chips: { key: string; text: string; without: CardView }[] = [];
   if (view.q.trim()) chips.push({ key: 'q', text: `Text: ${view.q.trim()}`, without: { ...view, q: '' } });
   for (const id of view.labels) {
@@ -41,6 +43,13 @@ function chipsOf(view: CardView, labels: Label[], members: Profile[], me: string
       text: `Label: ${name}`,
       without: { ...view, labels: view.labels.filter((l) => l !== id) },
     });
+  }
+  if (view.milestone) {
+    const text =
+      view.milestone === 'none'
+        ? 'No milestone'
+        : `Milestone: ${milestones.find((m) => m.id === view.milestone)?.name ?? 'deleted'}`;
+    chips.push({ key: 'milestone', text, without: { ...view, milestone: null } });
   }
   for (const p of view.priorities)
     chips.push({
@@ -70,8 +79,13 @@ function chipsOf(view: CardView, labels: Label[], members: Profile[], me: string
 export function BoardFilter(props: {
   view: CardView;
   labels: Label[];
+  milestones: MilestoneWithProgress[];
   members: Profile[];
   me: string;
+  /** The viewer's local date, `YYYY-MM-DD`, for the milestone's due date. */
+  today: string;
+  /** Whether the workspace has a done column: without one, progress says so. */
+  hasDone: boolean;
   onChange: ViewChange;
   searchField: RefObject<HTMLInputElement | null>;
 }) {
@@ -83,7 +97,10 @@ export function BoardFilter(props: {
   // The text this field last wrote: a search the URL changed under it (Back) starts a new run.
   const wrote = useRef(view.q);
   const chipRow = useRef<HTMLUListElement>(null);
-  const chips = chipsOf(view, props.labels, props.members, props.me);
+  const chips = chipsOf(view, props.labels, props.milestones, props.members, props.me);
+  const open = props.milestones.filter((m) => m.closed_at === null);
+  const closed = props.milestones.filter((m) => m.closed_at !== null);
+  const shown = view.milestone ? props.milestones.find((m) => m.id === view.milestone) : undefined;
   const others = props.members.filter((m) => m.id !== props.me);
 
   function removeChip(at: number) {
@@ -146,6 +163,29 @@ export function BoardFilter(props: {
                 </DropdownMenuCheckboxItem>
               ))}
             </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuRadioGroup
+              value={view.milestone ?? ANY}
+              onValueChange={(value: string) => onChange({ ...view, milestone: value === ANY ? null : value })}
+            >
+              <DropdownMenuLabel>Milestone</DropdownMenuLabel>
+              <DropdownMenuRadioItem value={ANY}>Any</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="none">None</DropdownMenuRadioItem>
+              {open.map((m) => (
+                <DropdownMenuRadioItem key={m.id} value={m.id}>
+                  {m.name}
+                </DropdownMenuRadioItem>
+              ))}
+              {closed.length > 0 && (
+                <DropdownMenuLabel className="font-normal text-muted-foreground">Closed</DropdownMenuLabel>
+              )}
+              {closed.map((m) => (
+                <DropdownMenuRadioItem key={m.id} value={m.id}>
+                  {m.name}
+                  <span className="sr-only"> (closed)</span>
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuLabel>Priority</DropdownMenuLabel>
@@ -256,6 +296,15 @@ export function BoardFilter(props: {
             Clear filters
           </Button>
         </div>
+      )}
+      {shown && (
+        <p className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">{shown.name}</span>
+          {shown.closed_at !== null && ' (closed)'}
+          {' · '}
+          {progressText(shown, props.hasDone)}
+          {milestoneDue(shown, props.today) && ` · ${milestoneDue(shown, props.today)}`}
+        </p>
       )}
       {view.sort !== 'manual' && (
         <p className="text-sm text-muted-foreground">

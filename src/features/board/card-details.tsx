@@ -1,4 +1,5 @@
-// The card sheet's Details: priority, assignee, due date, the block with its reason, and labels. Each
+// The card sheet's Details: priority, assignee, milestone, due date, the block with its reason, and
+// labels. Each
 // field saves on its own (the date and the reason when they lose focus) and says what changed
 // through the polite live region, as reorders do, with no toast.
 import { Plus, Tags } from 'lucide-react';
@@ -30,6 +31,7 @@ import {
   type CardFields,
   type CardLabelRef,
   type Label,
+  type Milestone,
   type Profile,
 } from '@/db/board.ts';
 import { formatDue } from '@/domain/due.ts';
@@ -42,6 +44,8 @@ import { cardFieldSave } from './board-bridge.ts';
 import { PRIORITY_LABELS } from '@/domain/card-words.ts';
 
 const NOBODY = 'nobody';
+const NO_MILESTONE = 'none';
+const milestoneLabel = (m: Milestone) => (m.closed_at === null ? m.name : `${m.name} (closed)`);
 const FIELD_LABEL = 'text-sm font-medium';
 
 export function CardDetails(props: {
@@ -49,6 +53,8 @@ export function CardDetails(props: {
   members: Profile[];
   /** The workspace's label palette. */
   labels: Label[];
+  /** The workspace's milestones: the open ones are offered, a closed one only shows when the card has it. */
+  milestones: Milestone[];
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   onChanged: () => Promise<void>;
@@ -60,6 +66,7 @@ export function CardDetails(props: {
     heading: useId(),
     priority: useId(),
     assignee: useId(),
+    milestone: useId(),
     due: useId(),
     blocked: useId(),
     reason: useId(),
@@ -124,6 +131,8 @@ export function CardDetails(props: {
   }
 
   const people = props.members.map((m) => ({ value: m.id, label: m.display_name }));
+  // A closed milestone takes no new card, but the one this card keeps still shows as its value.
+  const offered = props.milestones.filter((m) => m.closed_at === null || m.id === card.milestone_id);
   const chosen = labelsOf(card.labels, props.labels);
   const carries = (id: string) => pending[id] ?? card.labels.some((k) => k.label_id === id);
   const full = props.labels.filter((l) => carries(l.id)).length >= LABELS_PER_CARD;
@@ -203,7 +212,40 @@ export function CardDetails(props: {
           </Select>
         </div>
 
-        <div className="space-y-1.5 sm:col-span-2">
+        <div className="space-y-1.5">
+          <label htmlFor={ids.milestone} className={FIELD_LABEL}>
+            Milestone
+          </label>
+          <Select
+            value={card.milestone_id ?? NO_MILESTONE}
+            items={[
+              { value: NO_MILESTONE, label: 'None' },
+              ...offered.map((m) => ({ value: m.id, label: milestoneLabel(m) })),
+            ]}
+            onValueChange={(value) => {
+              if (!value || value === (card.milestone_id ?? NO_MILESTONE)) return;
+              const milestone = props.milestones.find((m) => m.id === value);
+              void save(
+                { milestoneId: milestone ? milestone.id : null },
+                milestone ? `Milestone set to ${milestone.name}.` : 'Milestone cleared.',
+              );
+            }}
+          >
+            <SelectTrigger id={ids.milestone} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NO_MILESTONE}>None</SelectItem>
+              {offered.map((m) => (
+                <SelectItem key={m.id} value={m.id} disabled={m.closed_at !== null}>
+                  {milestoneLabel(m)}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="space-y-1.5">
           <label htmlFor={ids.due} className={FIELD_LABEL}>
             Due date
           </label>

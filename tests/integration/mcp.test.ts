@@ -359,6 +359,75 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(workspace?.labels.map((l) => l.name)).toEqual(['ui']);
   });
 
+  test('milestones over MCP: managed under board management, set on cards by name, filtered and read back', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const cardsOnly = await connect(
+      (await grantedClient(max, 'Codex', marrow.id, ['read', 'create', 'manage_cards'])).token,
+    );
+    expect((await call(cardsOnly, 'create_milestone', { workspace_id: marrow.id, name: 'M1' })).isError).toBe(true);
+
+    const planner = await connect((await grantedClient(max, 'Claude Code', marrow.id, ['read', 'manage_board'])).token);
+    const m2 = json(await call(planner, 'create_milestone', { workspace_id: marrow.id, name: 'M2' })) as { id: string };
+    const m1 = json(
+      await call(planner, 'create_milestone', { workspace_id: marrow.id, name: 'M1', due: '2027-01-10' }),
+    ) as { id: string };
+    expect(
+      json(await call(planner, 'update_milestone', { workspace_id: marrow.id, milestone: 'm1', after: null })),
+    ).toMatchObject({ id: m1.id, name: 'M1', due: '2027-01-10', closed: false, done: 0, total: 0 });
+    // A refused rename leaves the order as it was; a milestone can't go after itself.
+    const clash = await call(planner, 'update_milestone', {
+      workspace_id: marrow.id,
+      milestone: 'M1',
+      after: 'M2',
+      name: 'm2',
+    });
+    expect(clash.isError).toBe(true);
+    const self = await call(planner, 'update_milestone', { workspace_id: marrow.id, milestone: 'M1', after: 'M1' });
+    expect(self.content[0]?.text).toContain("can't go after itself");
+    const order = json(await call(planner, 'list_milestones', { workspace_id: marrow.id })) as { name: string }[];
+    expect(order.map((m) => m.name)).toEqual(['M1', 'M2']);
+
+    const created = json(
+      await call(cardsOnly, 'create_card', { workspace_id: marrow.id, title: 'In M1', milestone: 'M1' }),
+    ) as { id: string; milestone: { id: string; name: string } };
+    expect(created.milestone).toEqual({ id: m1.id, name: 'M1' });
+    const looseCard = json(await call(cardsOnly, 'create_card', { workspace_id: marrow.id, title: 'Loose' })) as {
+      id: string;
+    };
+    expect(json(await call(cardsOnly, 'update_card', { card: created.id, milestone: 'M2' }))).toMatchObject({
+      milestone: { id: m2.id, name: 'M2' },
+    });
+
+    const [listed] = json(await call(cardsOnly, 'list_cards', { workspace_id: marrow.id, milestone: 'M2' })) as {
+      cards: { title: string }[];
+    }[];
+    expect(listed?.cards.map((c) => c.title)).toEqual(['In M1']);
+    const loose = json(await call(cardsOnly, 'search_cards', { query: 'o', milestone: 'none' })) as { title: string }[];
+    expect(loose.map((c) => c.title)).toEqual(['Loose']);
+    const unknown = await call(cardsOnly, 'list_cards', { workspace_id: marrow.id, milestone: 'M9' });
+    expect(unknown.content[0]?.text).toContain('no milestone "M9"; the milestones are M1, M2');
+    expect(json(await call(cardsOnly, 'read_card', { card: created.id }))).toMatchObject({
+      milestone: { id: m2.id, name: 'M2' },
+    });
+
+    expect(
+      json(await call(planner, 'update_milestone', { workspace_id: marrow.id, milestone: m2.id, closed: true })),
+    ).toMatchObject({ closed: true, total: 1 });
+    const [workspace] = json(await call(cardsOnly, 'list_workspaces')) as { milestones: { name: string }[] }[];
+    expect(workspace?.milestones.map((m) => m.name)).toEqual(['M1']);
+    const all = json(await call(cardsOnly, 'list_milestones', { workspace_id: marrow.id, include_closed: true })) as {
+      name: string;
+    }[];
+    expect(all.map((m) => m.name)).toEqual(['M1', 'M2']);
+    // A card keeps a milestone that closed, but none is put into it.
+    const intoClosed = await call(cardsOnly, 'update_card', { card: looseCard.id, milestone: 'M2' });
+    expect(intoClosed.content[0]?.text).toContain('closed');
+    expect(json(await call(cardsOnly, 'update_card', { card: created.id, milestone: null }))).toMatchObject({
+      milestone: null,
+    });
+  });
+
   test('list_cards and search_cards filter and sort as the board does', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');

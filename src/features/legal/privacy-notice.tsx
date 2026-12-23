@@ -23,8 +23,8 @@ export function PrivacyNotice() {
           </li>
           <li>
             What you write: workspaces, cards and their details (priority, due date, why one is blocked, who it is
-            assigned to, labels, checklists), comments, handoffs and GitHub links, and the activity log of who changed
-            what and through which client. That is the service itself. Same basis.
+            assigned to, labels, milestone, checklists), milestones, comments, handoffs and GitHub links, and the
+            activity log of who changed what and through which client. That is the service itself. Same basis.
           </li>
           <li>
             Your notifications: worked out from the activity log, plus which ones you have read. To show what others,

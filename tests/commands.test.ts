@@ -30,6 +30,7 @@ const board: NonNullable<CommandContext['board']> = {
     { id: 'ben', name: 'Ben', me: false },
   ],
   labels: [{ id: 'l1', name: 'Bug' }],
+  milestones: [{ id: 'm1', name: 'M1' }],
   view: EMPTY_VIEW,
   card: null,
 };
@@ -119,6 +120,7 @@ describe('buildCommands', () => {
   test('label, assignee and due filters carry the right view', () => {
     const c = context({ board });
     expect(byId(c, 'filter-label:l1')?.action).toMatchObject({ view: { labels: ['l1'] } });
+    expect(byId(c, 'filter-milestone:m1')?.action).toMatchObject({ view: { milestone: 'm1' } });
     expect(byId(c, 'filter-assignee:me')?.action).toMatchObject({ view: { assignee: 'me' } });
     expect(byId(c, 'filter-assignee:ben')?.action).toMatchObject({ view: { assignee: 'ben' } });
     expect(ids(c)).not.toContain('filter-assignee:ana');

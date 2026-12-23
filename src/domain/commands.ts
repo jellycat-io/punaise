@@ -57,6 +57,8 @@ export type CommandContext = {
     columns: Named[];
     members: (Named & { me: boolean })[];
     labels: Named[];
+    /** The open milestones, in order. */
+    milestones: Named[];
     view: CardView;
     /** The card open on it, if any. */
     card: {
@@ -165,6 +167,14 @@ export function buildCommands(context: CommandContext): Command[] {
         view.labels.includes(label.id),
         set({ labels: toggle(view.labels, label.id) }),
         ['label', 'tag'],
+      );
+    for (const milestone of board.milestones)
+      filter(
+        `filter-milestone:${milestone.id}`,
+        `Milestone ${milestone.name}`,
+        view.milestone === milestone.id,
+        set({ milestone: view.milestone === milestone.id ? null : milestone.id }),
+        ['milestone'],
       );
     if (filtering(view))
       add('Filter', 'clear-filters', 'Clear filters', set({ ...EMPTY_VIEW, sort: view.sort }), [

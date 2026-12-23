@@ -76,6 +76,7 @@ for (const [theme, selector] of [
     ['primary as text on background', c('primary'), c('background'), 4.5],
     ['primary as text on card', c('primary'), c('card'), 4.5],
     ['checked checkbox on card', c('primary'), c('card'), 3],
+    ['progress fill on card', c('primary'), c('card'), 3],
     ['focus ring on background', c('ring'), c('background'), 3],
     ['focus ring on card', c('ring'), c('card'), 3],
     ['focus ring on a column', c('ring'), c('column'), 3],

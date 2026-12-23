@@ -71,10 +71,10 @@ Each client opens the consent page once: tick the workspaces and actions it gets
 the app lists them, changes what each one may do per workspace in place, and revokes them. How the three kinds of access differ: `docs/auth.md`. How to follow
 one request through every hop: `docs/debugging.md`.
 
-Tools: `list_workspaces` (with each workspace's GitHub repository, when its owner named one), `list_cards` and `search_cards` (both with the board's filters and sort), `read_card` (with the card's pull request
+Tools: `list_workspaces` (with each workspace's GitHub repository, when its owner named one, and its open milestones), `list_milestones` (with each one's progress), `list_cards` and `search_cards` (both with the board's filters, milestone included, and sort), `read_card` (with the card's pull request
 links and checklist), `create_card` (with any of the card's fields and a checklist), `comment_on_card` (with an optional structured `handoff`, whose pull request
 URLs are also pinned to the card), `link_card` and `unlink_card` (a full GitHub pull request URL; only pull requests for now, and not
-the short `owner/repo#12`), `move_card`, `update_card` (a card's title, description, priority, due date, assignee, block and labels), `add_checklist_item`, `update_checklist_item`, `remove_checklist_item` and `archive_card` (under the `manage_cards` grant; no tool deletes a card), `create_column`, `update_column` (rename, or mark the done column), `move_column`, `delete_column` (an empty column only), `create_label`, `update_label` and `delete_label` (under the `manage_board` grant). Every tool that takes a card takes its id or its board link.
+the short `owner/repo#12`), `move_card`, `update_card` (a card's title, description, priority, due date, assignee, block, labels and milestone), `add_checklist_item`, `update_checklist_item`, `remove_checklist_item` and `archive_card` (under the `manage_cards` grant; no tool deletes a card), `create_column`, `update_column` (rename, or mark the done column), `move_column`, `delete_column` (an empty column only), `create_label`, `update_label`, `delete_label`, `create_milestone` and `update_milestone` (rename, due date, order, close or reopen; under the `manage_board` grant; a milestone is deleted only on the web). Every tool that takes a card takes its id or its board link.
 Linking needs the `comment` grant and no GitHub permission: Punaise stores the URL's parts and
 calls no GitHub API.
 

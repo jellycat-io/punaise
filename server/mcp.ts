@@ -116,6 +116,28 @@ function findLabel(labels: board.Label[], label: string): board.Label {
   return found;
 }
 
+/** A milestone as the tools return it, with its progress. */
+const milestoneOut = (m: board.MilestoneWithProgress) => ({
+  id: m.id,
+  name: m.name,
+  due: m.due_on,
+  closed: m.closed_at !== null,
+  done: m.done,
+  total: m.total,
+});
+
+/** A milestone named by id or by name, case ignored (names are unique per workspace, case ignored). */
+function findMilestone<M extends board.Milestone>(milestones: M[], milestone: string): M {
+  const found = milestones.find((m) => m.id === milestone || m.name.toLowerCase() === milestone.trim().toLowerCase());
+  if (!found)
+    throw new board.BoardError(
+      `no milestone ${quote(milestone)}; the milestones are ${milestones.map((m) => m.name).join(', ') || 'none yet'}`,
+    );
+  return found;
+}
+
+const milestoneInput = z.string().min(1).max(100).describe('A milestone name or id');
+
 /** The filters `list_cards` and `search_cards` share; the view the board's URL holds. */
 const filterInput = {
   labels: z
@@ -123,6 +145,7 @@ const filterInput = {
     .max(50)
     .optional()
     .describe('Cards carrying any of these labels, by name or id'),
+  milestone: z.string().min(1).max(100).optional().describe('Cards in this milestone, by name or id, or `none`'),
   assignee: z.string().max(100).optional().describe('`me`, `none` (unassigned) or a member id'),
   priority: z.array(z.enum(PRIORITY_ORDER)).max(5).optional().describe('Cards with any of these priorities'),
   blocked: z.boolean().optional().describe('true: blocked cards only'),
@@ -143,6 +166,7 @@ const sortInput = {
 };
 type FilterArgs = {
   labels?: string[] | undefined;
+  milestone?: string | undefined;
   assignee?: string | undefined;
   priority?: CardView['priorities'] | undefined;
   blocked?: boolean | undefined;
@@ -152,8 +176,16 @@ type FilterArgs = {
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** The view and today that the filter arguments name; a label is found among `palette` by name or id. */
-function viewOf(a: FilterArgs, palette: board.Label[], q = ''): { view: CardView; today: string } {
+/**
+ * The view and today that the filter arguments name; a label is found among `palette` and a
+ * milestone among `milestones`, by name or id.
+ */
+function viewOf(
+  a: FilterArgs,
+  palette: board.Label[],
+  milestones: board.Milestone[],
+  q = '',
+): { view: CardView; today: string } {
   const today = a.today ?? new Date().toISOString().slice(0, 10);
   if (!isIsoDate(today)) throw new board.BoardError(`today must be a date written YYYY-MM-DD, not ${quote(today)}`);
   const assignee = a.assignee?.trim().toLowerCase();
@@ -164,12 +196,26 @@ function viewOf(a: FilterArgs, palette: board.Label[], q = ''): { view: CardView
     const found = palette.filter((l) => l.id === wanted || l.name.toLowerCase() === wanted.trim().toLowerCase());
     return found.length ? found.map((l) => l.id) : [findLabel(palette, wanted).id];
   });
+  let milestone: string | null = null;
+  if (a.milestone?.trim().toLowerCase() === 'none') milestone = 'none';
+  else if (a.milestone) {
+    const named = milestones.filter(
+      (m) => m.id === a.milestone || m.name.toLowerCase() === (a.milestone ?? '').trim().toLowerCase(),
+    );
+    // One view holds one milestone: a name that several searched workspaces share needs one of them.
+    if (named.length > 1)
+      throw new board.BoardError(
+        `${named.length} workspaces have a milestone ${quote(a.milestone)}; give workspace_id`,
+      );
+    milestone = findMilestone(milestones, a.milestone).id;
+  }
   return {
     today,
     view: {
       ...EMPTY_VIEW,
       q,
       labels: [...new Set(labels)],
+      milestone,
       assignee: assignee ?? null,
       priorities: a.priority ?? [],
       blocked: a.blocked ?? false,
@@ -206,9 +252,23 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   const link = (c: { workspace_id: string; id: string }) => cardLink(config.appUrl, c.workspace_id, c.id);
   const summary = (c: board.Card) => ({ id: c.id, title: c.title, column_id: c.column_id, link: link(c) });
   // Each workspace's members and labels, read once per tool call.
-  type Lookup = { members: (ws: string) => Promise<board.Profile[]>; labels: (ws: string) => Promise<board.Label[]> };
+  type Lookup = {
+    members: (ws: string) => Promise<board.Profile[]>;
+    labels: (ws: string) => Promise<board.Label[]>;
+    milestones: (ws: string) => Promise<board.MilestoneWithProgress[]>;
+  };
   const lookup = (): Lookup => {
-    return { members: once((ws) => board.listMembers(db, ws)), labels: once((ws) => board.listLabels(db, ws)) };
+    return {
+      members: once((ws) => board.listMembers(db, ws)),
+      labels: once((ws) => board.listLabels(db, ws)),
+      milestones: once((ws) => board.listMilestones(db, ws)),
+    };
+  };
+  /** A card's milestone as `{id, name}`, or null. */
+  const namedMilestone = async (c: board.Card, look: Lookup) => {
+    if (!c.milestone_id) return null;
+    const found = (await look.milestones(c.workspace_id)).find((m) => m.id === c.milestone_id);
+    return { id: c.milestone_id, name: found?.name ?? null };
   };
   /** A card's labels, named from its workspace's palette, in the order they were put on. */
   const namedLabels = async (c: board.Card & { labels: board.CardLabelRef[] }, look: Lookup) => {
@@ -224,6 +284,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     return {
       ...summary(c),
       ...fieldsOut(c, members),
+      milestone: await namedMilestone(c, look),
       ...(c.labels ? { labels: await namedLabels({ ...c, labels: c.labels }, look) } : {}),
       // From the board's progress rows: no row, no checklist.
       ...(c.checklist ? { checklist: c.checklist[0] ?? { done: 0, total: 0 } } : {}),
@@ -266,8 +327,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'The workspaces this client was granted, with their columns in order (`done` marks the column whose cards ' +
-        'count as finished, at most one), their members (for `assignee`) and their GitHub repository ' +
-        '(owner/name, or null).',
+        'count as finished, at most one), their members (for `assignee`), labels, open milestones with their progress ' +
+        'and their GitHub repository (owner/name, or null).',
       annotations: { readOnlyHint: true },
     },
     run('list_workspaces', async () =>
@@ -279,6 +340,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           columns: (await board.listColumns(db, w.id)).map(columnOut),
           members: (await board.listMembers(db, w.id)).map(memberOut),
           labels: (await board.listLabels(db, w.id)).map(labelOut),
+          milestones: (await board.listMilestones(db, w.id)).filter((m) => m.closed_at === null).map(milestoneOut),
         })),
       ),
     ),
@@ -295,7 +357,12 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     },
     run('list_cards', async (a: { workspace_id: string; q?: string | undefined } & FilterArgs) => {
       const look = lookup();
-      const { view, today } = viewOf(a, await look.labels(a.workspace_id), a.q ?? '');
+      const { view, today } = viewOf(
+        a,
+        await look.labels(a.workspace_id),
+        a.milestone ? await look.milestones(a.workspace_id) : [],
+        a.q ?? '',
+      );
       const [columns, cards] = await Promise.all([
         board.listColumns(db, a.workspace_id),
         board.listCards(db, a.workspace_id, { view, today, me: caller.userId }),
@@ -328,7 +395,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       const look = lookup();
       const workspaces = a.workspace_id ? [a.workspace_id] : (await board.listWorkspaces(db)).map((w) => w.id);
       const palette = a.labels?.length ? (await Promise.all(workspaces.map(look.labels))).flat() : [];
-      const { view, today } = viewOf(a, palette);
+      const milestones = a.milestone ? (await Promise.all(workspaces.map(look.milestones))).flat() : [];
+      const { view, today } = viewOf(a, palette, milestones);
       const found = await board.searchCards(db, a.query, {
         view,
         today,
@@ -350,6 +418,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     },
     run('read_card', async ({ card }: { card: string }) => {
       const c = await board.readCard(db, cardRef(card));
+      const look = lookup();
       return {
         id: c.id,
         link: link(c),
@@ -359,7 +428,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         archived_at: c.archived_at,
         description: c.description,
         ...fieldsOut(c, await board.listMembers(db, c.workspace_id)),
-        labels: await namedLabels(c, lookup()),
+        milestone: await namedMilestone(c, look),
+        labels: await namedLabels(c, look),
         checklist: c.checklist.map(itemOut),
         links: c.links.map(linkOut),
         comments: c.comments.map((m) => ({
@@ -384,8 +454,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'Pins a new card, in the first column unless one is named, with any of its fields: priority, due date, ' +
-        'assignee, labels (existing ones, by name or id), a checklist and a block (`blocked`, or a `blocked_reason`, which ' +
-        'blocks it too).',
+        'assignee, labels (existing ones, by name or id), an open milestone, a checklist and a block (`blocked`, or a ' +
+        '`blocked_reason`, which blocks it too).',
       inputSchema: {
         workspace_id: z.string().uuid(),
         title: z.string().trim().min(1).max(200),
@@ -398,6 +468,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         blocked_reason: reasonInput.optional(),
         labels: labelsInput.optional(),
         checklist: z.array(itemText).max(board.CHECKLIST_MAX).optional().describe('The checklist, in order'),
+        milestone: milestoneInput.optional(),
       },
     },
     run(
@@ -414,12 +485,16 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         blocked_reason?: string | undefined;
         labels?: string[] | undefined;
         checklist?: string[] | undefined;
+        milestone?: string | undefined;
       }) => {
         const columnId = a.column ? await columnByName(db, a.workspace_id, a.column) : undefined;
         const look = lookup();
         const palette = a.labels?.length ? await look.labels(a.workspace_id) : [];
         const labelIds = [...new Set((a.labels ?? []).map((l) => findLabel(palette, l).id))];
         const assignee = a.assignee ? await assigneeId(a.workspace_id, a.assignee) : undefined;
+        const milestoneId = a.milestone
+          ? findMilestone(await look.milestones(a.workspace_id), a.milestone).id
+          : undefined;
         const created = await board.createCard(db, {
           workspaceId: a.workspace_id,
           title: a.title,
@@ -433,6 +508,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           ...(a.blocked_reason ? { blockedReason: a.blocked_reason } : {}),
           ...(labelIds.length ? { labelIds } : {}),
           ...(a.checklist?.length ? { checklist: a.checklist } : {}),
+          ...(milestoneId ? { milestoneId } : {}),
         });
         // Labels put on in one call share their time, so they read back by id, as here.
         const labels = labelIds.toSorted().map((label_id) => ({ label_id }));
@@ -670,8 +746,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         "Changes a card's title, description or fields; give only what changes, null to clear a due date, an " +
-        'assignee or a block reason. A reason blocks the card; `blocked: false` unblocks it and clears the ' +
-        'reason. `add_labels` and `remove_labels` take existing labels by name or id. Needs the manage_cards ' +
+        'assignee, a block reason or a milestone. A reason blocks the card; `blocked: false` unblocks it and clears the ' +
+        'reason. `milestone` takes an open milestone by name or id. `add_labels` and `remove_labels` take existing labels by name or id. Needs the manage_cards ' +
         "grant. Each change is attributed to this client and shows in the card's activity.",
       inputSchema: {
         card: cardInput,
@@ -684,6 +760,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         blocked_reason: reasonInput.nullable().optional(),
         add_labels: labelsInput.optional(),
         remove_labels: labelsInput.optional(),
+        milestone: milestoneInput.nullable().optional(),
       },
     },
     run(
@@ -699,6 +776,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         blocked_reason?: string | null | undefined;
         add_labels?: string[] | undefined;
         remove_labels?: string[] | undefined;
+        milestone?: string | null | undefined;
       }) => {
         const id = cardRef(a.card);
         const { add_labels: adding = [], remove_labels: removing = [], card: _card, ...fields } = a;
@@ -713,6 +791,12 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         const remove = removing.map((l) => findLabel(palette, l).id);
         let assignee: string | null | undefined = a.assignee === null ? null : undefined;
         if (a.assignee) assignee = await assigneeId(current.workspace_id, a.assignee);
+        const milestone =
+          a.milestone === null
+            ? null
+            : a.milestone
+              ? findMilestone(await look.milestones(current.workspace_id), a.milestone).id
+              : undefined;
         // One transaction: the fields and the labels land together, or none of it does.
         const edited = await board.updateCard(
           db,
@@ -726,10 +810,115 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
             // A reason given alone blocks the card, as it does at creation.
             ...(a.blocked !== undefined ? { blocked: a.blocked } : a.blocked_reason ? { blocked: true } : {}),
             ...(a.blocked_reason !== undefined ? { blockedReason: a.blocked_reason } : {}),
+            ...(milestone !== undefined ? { milestoneId: milestone } : {}),
           },
           { add, remove },
         );
         return { ...(await withFields(edited, look)), description: edited.description };
+      },
+    ),
+  );
+
+  const workspaceMilestone = { workspace_id: z.string().uuid(), milestone: milestoneInput };
+  const milestoneName = z.string().trim().min(1).max(board.MILESTONE_NAME_MAX);
+  /** A milestone of the workspace with its progress, read after a write. */
+  const milestoneNow = async (ws: string, id: string) =>
+    milestoneOut(findMilestone(await board.listMilestones(db, ws), id));
+
+  server.registerTool(
+    'list_milestones',
+    {
+      description:
+        "A workspace's milestones in order, each with its due date and progress: `done` cards in the done column out " +
+        'of `total`. Closed ones are left out unless `include_closed`.',
+      inputSchema: { workspace_id: z.string().uuid(), include_closed: z.boolean().optional() },
+      annotations: { readOnlyHint: true },
+    },
+    run('list_milestones', async (a: { workspace_id: string; include_closed?: boolean | undefined }) =>
+      (await board.listMilestones(db, a.workspace_id))
+        .filter((m) => a.include_closed || m.closed_at === null)
+        .map(milestoneOut),
+    ),
+  );
+
+  server.registerTool(
+    'create_milestone',
+    {
+      description:
+        'Adds a milestone to a workspace, last unless `after` names one, with an optional due date. Names are unique ' +
+        'per workspace, case ignored, up to 40 characters. Needs the manage_board grant.',
+      inputSchema: {
+        workspace_id: z.string().uuid(),
+        name: milestoneName,
+        due: dueInput.optional(),
+        after: milestoneInput.optional(),
+      },
+    },
+    run(
+      'create_milestone',
+      async (a: { workspace_id: string; name: string; due?: string | undefined; after?: string | undefined }) => {
+        const after = a.after ? findMilestone(await board.listMilestones(db, a.workspace_id), a.after).id : null;
+        const created = await board.createMilestone(db, a.workspace_id, {
+          name: a.name,
+          ...(a.due ? { dueOn: a.due } : {}),
+          after,
+        });
+        return milestoneNow(a.workspace_id, created.id);
+      },
+    ),
+  );
+
+  server.registerTool(
+    'update_milestone',
+    {
+      description:
+        'Renames, re-dates, moves, closes or reopens a milestone, named by id or by name: give only what changes, ' +
+        '`due: null` to clear the date, `after: null` to move it first, `closed: true` to close it and `false` to reopen ' +
+        'it. Cards keep a milestone that closes, but none can be put into it. Needs the manage_board grant.',
+      inputSchema: {
+        ...workspaceMilestone,
+        name: milestoneName.optional(),
+        due: dueInput.nullable().optional(),
+        after: milestoneInput.nullable().optional(),
+        closed: z.boolean().optional(),
+      },
+    },
+    run(
+      'update_milestone',
+      async (a: {
+        workspace_id: string;
+        milestone: string;
+        name?: string | undefined;
+        due?: string | null | undefined;
+        after?: string | null | undefined;
+        closed?: boolean | undefined;
+      }) => {
+        const all = await board.listMilestones(db, a.workspace_id);
+        const target = findMilestone(all, a.milestone);
+        const change = {
+          ...(a.name !== undefined ? { name: a.name } : {}),
+          ...(a.due !== undefined ? { dueOn: a.due } : {}),
+          ...(a.closed !== undefined ? { closed: a.closed } : {}),
+        };
+        if (a.after === undefined && Object.keys(change).length === 0)
+          throw new board.BoardError('update milestone: nothing to change');
+        // Every name is resolved before any write, and the field change, which the database may
+        // refuse (a duplicate name), goes first: a refusal leaves the milestone as it was.
+        let slot: { above: string | null; below: string | null } | null = null;
+        if (a.after !== undefined) {
+          const above = a.after === null ? null : findMilestone(all, a.after);
+          if (above?.id === target.id)
+            throw new board.BoardError("update milestone: a milestone can't go after itself");
+          // By position, closed ones included, as the database orders them.
+          const order = all
+            .filter((m) => m.id !== target.id)
+            .toSorted((x, y) => x.position - y.position || (x.id < y.id ? -1 : 1));
+          const below = above === null ? order[0] : order[order.findIndex((m) => m.id === above.id) + 1];
+          slot = { above: above?.id ?? null, below: below?.id ?? null };
+        }
+        if (Object.keys(change).length > 0) await board.updateMilestone(db, target.id, change);
+        if (slot) await board.moveMilestoneBetween(db, target.id, slot);
+        return milestoneNow(a.workspace_id, target.id);
       },
     ),
   );

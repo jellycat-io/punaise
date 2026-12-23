@@ -1,6 +1,6 @@
 // What the board on screen lends the command palette: its data, its view and its own handlers, so
 // a command moves, archives or filters exactly as the board's controls do.
-import type { CardDetail, CardFields, Column, Label, Profile } from '@/db/board.ts';
+import type { CardDetail, CardFields, Column, Label, Milestone, Profile } from '@/db/board.ts';
 import type { CardView } from '@/domain/card-filter.ts';
 import { store } from '@/lib/store.ts';
 
@@ -12,6 +12,8 @@ export type BoardBridge = {
   columns: Column[];
   members: Profile[];
   labels: Label[];
+  /** The open milestones, in order. */
+  milestones: Milestone[];
   view: CardView;
   /** The card open on the board, once loaded. */
   card: CardDetail | null;

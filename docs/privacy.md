@@ -30,14 +30,14 @@ site and Supabase).
 The account page (`/account`) exports everything the database holds about the person, as one
 JSON file (`export_my_data()`): the account with its sign-in metadata, identities (the GitHub
 profile included) and sessions (IP address and browser), the profile, memberships, and every card,
-comment, GitHub link, label, label put on a card, checklist item, activity row and grant they wrote, the cards assigned to them (id, title
+comment, GitHub link, label, label put on a card, milestone, checklist item, activity row and grant they wrote, the cards assigned to them (id, title
 and workspace), the activity rows that name them: an assignment someone else made, an
 ownership handed to them, and every notification, with their read marker and the items they
 opened, their grant history, and when each of their clients was last used. It deletes the account (`delete_my_account()`). Both
 refuse an MCP client's token. Deleting:
 
 - removes every workspace the person alone belongs to, with its cards, comments, links and activity;
-- in a workspace shared with others, keeps their cards, comments, links, labels and checklist items with no author ("a deleted
+- in a workspace shared with others, keeps their cards, comments, links, labels, milestones and checklist items with no author ("a deleted
   user"), makes the longest-standing other member the owner if the person owned it, and logs both
   in the workspace's activity;
 - unassigns the person from every card left, quietly (no activity row, the card's last change

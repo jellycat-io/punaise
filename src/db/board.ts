@@ -22,6 +22,9 @@ export type LabelColor = Database['public']['Enums']['label_color'];
 /** The labels a card carries, by id; the workspace's palette names and paints them. */
 export type CardLabelRef = { label_id: string };
 export type ChecklistItem = Tables['checklist_items']['Row'];
+export type Milestone = Tables['milestones']['Row'];
+/** A milestone with its progress: the cards in the done column, out of those that count. */
+export type MilestoneWithProgress = Milestone & { done: number; total: number };
 /** A card's checklist as the board shows it; absent when the card has none. */
 export type ChecklistProgress = { done: number; total: number };
 export type BoardCard = Card & {
@@ -66,6 +69,10 @@ const REFUSED: Record<string, string> = {
   labels_name_length: 'a label name is 1 to 30 characters',
   labels_name_not_blank: 'a label needs a name',
   card_labels_pkey: 'the card already carries that label',
+  milestones_name_unique: 'a milestone with that name is already in this workspace',
+  milestones_name_length: 'a milestone name is 1 to 40 characters',
+  milestones_name_not_blank: 'a milestone needs a name',
+  cards_milestone_id_fkey: 'that milestone is not in this workspace',
   card_links_owner_valid: 'not a GitHub account name',
   card_links_repo_valid: 'not a GitHub repository name',
   card_links_kind_supported: 'only pull request links for now',
@@ -351,6 +358,8 @@ export type CardFields = {
   /** Blocking stamps the time from the database's clock; unblocking clears the reason. */
   blocked?: boolean;
   blockedReason?: string | null;
+  /** An open milestone of the card's workspace, or null for none. */
+  milestoneId?: string | null;
 };
 
 /**
@@ -389,6 +398,7 @@ export async function createCard(
         ...(card.blockedReason ? { blocked_reason: card.blockedReason } : {}),
         ...(card.labelIds?.length ? { labels: card.labelIds } : {}),
         ...(checklist.length ? { checklist } : {}),
+        ...(card.milestoneId ? { milestone: card.milestoneId } : {}),
       })
       .maybeSingle(),
     'create card',
@@ -560,6 +570,7 @@ export async function updateCard(
     // The guard keeps the first block's time, or stamps its own clock.
     ...(patch.blocked !== undefined ? { blocked: patch.blocked } : {}),
     ...(patch.blockedReason !== undefined ? { blocked_reason: patch.blockedReason } : {}),
+    ...(patch.milestoneId !== undefined ? { milestone_id: patch.milestoneId } : {}),
   };
   const add = labels.add ?? [];
   const remove = labels.remove ?? [];
@@ -675,6 +686,99 @@ export async function countLabelUses(db: Db, labelId: string): Promise<number> {
     .select('card_id', { count: 'exact', head: true })
     .eq('label_id', labelId);
   if (error) throw new BoardError(`count label uses: ${words(error.message)}`);
+  return count ?? 0;
+}
+
+/** The longest milestone name the database accepts (`milestones_name_length`). */
+export const MILESTONE_NAME_MAX = 40;
+
+/**
+ * A workspace's milestones with their progress: the open ones in their order, then the closed
+ * ones, the latest closed first.
+ */
+export async function listMilestones(db: Db, workspaceId: string): Promise<MilestoneWithProgress[]> {
+  const [milestones, progress] = await Promise.all([
+    db.from('milestones').select('*').eq('workspace_id', workspaceId).order('position').order('id'),
+    db.from('milestone_progress').select('milestone_id, done, total').eq('workspace_id', workspaceId),
+  ]);
+  const rows = must(milestones, 'list milestones');
+  const counts = must(progress, 'list milestones');
+  const withProgress = rows.map((m) => {
+    const p = counts.find((c) => c.milestone_id === m.id);
+    return { ...m, done: p?.done ?? 0, total: p?.total ?? 0 };
+  });
+  const open = withProgress.filter((m) => m.closed_at === null);
+  const closed = withProgress
+    .filter((m) => m.closed_at !== null)
+    .toSorted((a, b) => Date.parse(b.closed_at ?? '') - Date.parse(a.closed_at ?? ''));
+  return [...open, ...closed];
+}
+
+/** A new milestone, after `after` or else last; board management. */
+export async function createMilestone(
+  db: Db,
+  workspaceId: string,
+  milestone: { name: string; dueOn?: string | null; after?: string | null },
+): Promise<Milestone> {
+  return must(
+    await db
+      .rpc('create_milestone', {
+        ws: workspaceId,
+        name: milestone.name.trim(),
+        ...(milestone.dueOn ? { due_on: milestone.dueOn } : {}),
+        ...(milestone.after ? { after: milestone.after } : {}),
+      })
+      .maybeSingle(),
+    'create milestone',
+  );
+}
+
+/** Renames, re-dates, closes or reopens a milestone; board management. Null clears the date. */
+export async function updateMilestone(
+  db: Db,
+  milestoneId: string,
+  change: { name?: string; dueOn?: string | null; closed?: boolean },
+): Promise<Milestone> {
+  const row = {
+    ...(change.name !== undefined ? { name: change.name.trim() } : {}),
+    ...(change.dueOn !== undefined ? { due_on: change.dueOn } : {}),
+    // Any time closes it: the guard stamps its own clock, or keeps the first close's.
+    ...(change.closed !== undefined ? { closed_at: change.closed ? new Date().toISOString() : null } : {}),
+  };
+  if (Object.keys(row).length === 0) throw new BoardError('update milestone: nothing to change');
+  return must(await db.from('milestones').update(row).eq('id', milestoneId).select().maybeSingle(), 'update milestone');
+}
+
+/** Moves a milestone between two others, either null at an end; board management. */
+export async function moveMilestoneBetween(
+  db: Db,
+  milestoneId: string,
+  slot: { above: string | null; below: string | null },
+): Promise<Milestone> {
+  return must(
+    await db
+      .rpc('move_milestone_between', {
+        moved: milestoneId,
+        ...(slot.above ? { above: slot.above } : {}),
+        ...(slot.below ? { below: slot.below } : {}),
+      })
+      .maybeSingle(),
+    'move milestone',
+  );
+}
+
+/** Deletes a milestone; its cards lose it. The web's own, by any member. */
+export async function deleteMilestone(db: Db, milestoneId: string): Promise<Milestone> {
+  return must(await db.from('milestones').delete().eq('id', milestoneId).select().maybeSingle(), 'delete milestone');
+}
+
+/** How many cards, archived ones included, carry the milestone: the ones a delete takes it off. */
+export async function countMilestoneUses(db: Db, milestoneId: string): Promise<number> {
+  const { count, error } = await db
+    .from('cards')
+    .select('id', { count: 'exact', head: true })
+    .eq('milestone_id', milestoneId);
+  if (error) throw new BoardError(`count milestone uses: ${words(error.message)}`);
   return count ?? 0;
 }
 

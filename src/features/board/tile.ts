@@ -6,6 +6,7 @@ export const showsDetails = (card: BoardCard): boolean =>
   card.priority !== 'none' ||
   card.due_on !== null ||
   card.assignee_id !== null ||
+  card.milestone_id !== null ||
   card.links.length > 0 ||
   card.labels.length > 0 ||
   (card.checklist[0]?.total ?? 0) > 0;

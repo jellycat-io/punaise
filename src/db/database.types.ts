@@ -139,14 +139,14 @@ isOneToOne: false
                   ]
                 },"cards": {
                   Row: {
-                    "archived_at": string | null,"assignee_id": string | null,"blocked_at": string | null,"blocked_reason": string | null,"column_id": string | null,"created_at": string,"created_by": string | null,"description": string,"due_on": string | null,"id": string,"position": number,"priority": Database["public"]['Enums']["card_priority"],"title": string,"updated_at": string,"workspace_id": string
+                    "archived_at": string | null,"assignee_id": string | null,"blocked_at": string | null,"blocked_reason": string | null,"column_id": string | null,"created_at": string,"created_by": string | null,"description": string,"due_on": string | null,"id": string,"milestone_id": string | null,"position": number,"priority": Database["public"]['Enums']["card_priority"],"title": string,"updated_at": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"assignee_id"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"due_on"?: string | null,"id"?: string,"position"?: number,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"updated_at"?: string,"workspace_id": string
+                    "archived_at"?: string | null,"assignee_id"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"due_on"?: string | null,"id"?: string,"milestone_id"?: string | null,"position"?: number,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"updated_at"?: string,"workspace_id": string
                   }
                   Update: {
-                    "archived_at"?: string | null,"assignee_id"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"due_on"?: string | null,"id"?: string,"position"?: number,"priority"?: Database["public"]['Enums']["card_priority"],"title"?: string,"updated_at"?: string,"workspace_id"?: string
+                    "archived_at"?: string | null,"assignee_id"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"due_on"?: string | null,"id"?: string,"milestone_id"?: string | null,"position"?: number,"priority"?: Database["public"]['Enums']["card_priority"],"title"?: string,"updated_at"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -167,6 +167,18 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "profiles"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "cards_milestone_id_fkey"
+      columns: ["workspace_id","milestone_id"]
+isOneToOne: false
+      referencedRelation: "milestone_progress"
+      referencedColumns: ["workspace_id","milestone_id"]
+    },{
+      foreignKeyName: "cards_milestone_id_fkey"
+      columns: ["workspace_id","milestone_id"]
+isOneToOne: false
+      referencedRelation: "milestones"
+      referencedColumns: ["workspace_id","id"]
     },{
       foreignKeyName: "cards_workspace_id_fkey"
       columns: ["workspace_id"]
@@ -383,6 +395,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"milestones": {
+                  Row: {
+                    "client_id": string | null,"client_name": string | null,"closed_at": string | null,"created_at": string,"created_by": string | null,"due_on": string | null,"id": string,"name": string,"position": number,"updated_at": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id"?: string | null,"client_name"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string | null,"id"?: string,"name": string,"position": number,"updated_at"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "client_id"?: string | null,"client_name"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string | null,"id"?: string,"name"?: string,"position"?: number,"updated_at"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "milestones_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "milestones_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"notification_marks": {
                   Row: {
                     "read_up_to": number,"updated_at": string,"user_id": string
@@ -486,6 +524,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"milestone_progress": {
+                  Row: {
+                    "done": number,"milestone_id": string,"total": number,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "milestones_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Functions: {
@@ -555,7 +607,7 @@ isOneToOne: false
             }[]
                            },
 "create_card":
-{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"checklist"?: (string)[],"col"?: string,"description"?: string,"due_on"?: string,"labels"?: (string)[],"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
+{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"checklist"?: (string)[],"col"?: string,"description"?: string,"due_on"?: string,"labels"?: (string)[],"milestone"?: string,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
               "archived_at": string | null,
 "assignee_id": string | null,
 "blocked_at": string | null,
@@ -566,6 +618,7 @@ isOneToOne: false
 "description": string,
 "due_on": string | null,
 "id": string,
+"milestone_id": string | null,
 "position": number,
 "priority": Database["public"]['Enums']["card_priority"],
 "title": string,
@@ -589,6 +642,26 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "columns"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"create_milestone":
+{ Args: { "after"?: string,"due_on"?: string,"name": string,"ws": string }; Returns: {
+              "client_id": string | null,
+"client_name": string | null,
+"closed_at": string | null,
+"created_at": string,
+"created_by": string | null,
+"due_on": string | null,
+"id": string,
+"name": string,
+"position": number,
+"updated_at": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "milestones"
         isOneToOne: false
         isSetofReturn: true
       } },
@@ -618,6 +691,7 @@ isOneToOne: false
 "description": string,
 "due_on": string | null,
 "id": string,
+"milestone_id": string | null,
 "position": number,
 "priority": Database["public"]['Enums']["card_priority"],
 "title": string,
@@ -661,6 +735,26 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "columns"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"move_milestone_between":
+{ Args: { "above"?: string,"below"?: string,"moved": string }; Returns: {
+              "client_id": string | null,
+"client_name": string | null,
+"closed_at": string | null,
+"created_at": string,
+"created_by": string | null,
+"due_on": string | null,
+"id": string,
+"name": string,
+"position": number,
+"updated_at": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "milestones"
         isOneToOne: false
         isSetofReturn: true
       } },
@@ -724,6 +818,7 @@ isOneToOne: false
 "description": string,
 "due_on": string | null,
 "id": string,
+"milestone_id": string | null,
 "position": number,
 "priority": Database["public"]['Enums']["card_priority"],
 "title": string,

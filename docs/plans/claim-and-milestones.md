@@ -460,7 +460,7 @@ dark, at 375 px. Migration names take the build day's timestamp, after `20261223
 
 1. **Milestones.** `…_milestones.sql`: the table, `cards.milestone_id`, the guards and `log_card`,
    `create_card` and `update_card` replaced with `milestone`, `milestone_progress`, the delete
-   trigger, `export_my_data` and `delete_my_account`. `board.ts`, the filter, the five tool changes
+   trigger, `export_my_data` (`delete_my_account` stays: the key nulls a milestone's author). `board.ts`, the filter, the five tool changes
    and `list_milestones`, `create_milestone`, `update_milestone`, the Milestones sheet, the tile,
    the sheet's field, the header line. Tests: `tests/integration/milestones.test.ts` (grants for
    each write, a closed milestone refused on a card, a milestone of another workspace refused by
@@ -497,7 +497,7 @@ dark, at 375 px. Migration names take the build day's timestamp, after `20261223
    `claude plugin validate plugins/punaise --strict` and a scratch install.
 
 **The slices ship in order, 1 to 4.** Slices 1 and 3 each replace `log_card`, `guard_card_update`
-(1), `export_my_data` and `delete_my_account`; slice 3's `next_card` filters by slice 1's
+(1) and `export_my_data`, and slice 3 `delete_my_account`; slice 3's `next_card` filters by slice 1's
 milestones; slice 4 calls slice 3's tools. Each slice still ships alone, its migration in
 production just before its own deploy.
 
