@@ -5,6 +5,8 @@
   "plugins": [
     {
       "name": "punaise",
+      "displayName": "Punaise",
+      "author": { "name": "jellycat-io", "url": "https://github.com/jellycat-io" },
       "source": "./plugins/punaise",
       "description": "Connect to Punaise and pick up or hand off its cards"
     }

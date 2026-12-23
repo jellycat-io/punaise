@@ -65,6 +65,8 @@ is in `docs/decisions.md`, "Versioning".
   export adds the person's claims.
 - The Claude Code plugin's `pickup` picks up the next ready card when none is named, and offers to
   claim a card; `handoff` renews or releases the session's claim.
+- The Claude Code plugin (0.2.3) has the display name Punaise and carries the app's mark as its
+  icon.
 
 ### Changed
 

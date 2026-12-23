@@ -1400,7 +1400,7 @@ to pick up and hand off cards.
 
 - **Where:** the marketplace is `.claude-plugin/marketplace.json` at the repository's root, where
   `/plugin marketplace add jellycat-io/punaise` looks for it; the plugin is `plugins/punaise/`,
-  Markdown and JSON only, outside the app's build, type check and lint. Installed as
+  Markdown, JSON and one PNG icon, outside the app's build, type check and lint. Installed as
   `punaise@punaise`. `claude plugin validate plugins/punaise --strict` checks it.
 - **The server** is production's, `https://punaise.jellycat.fr/mcp` over HTTP, named `punaise`;
   Claude Code lists it as `plugin:punaise:punaise`. Claude Code keeps one server per URL, so a
@@ -1421,7 +1421,11 @@ to pick up and hand off cards.
   refusal, and send the person to Connections, Change access. A handoff needs Comment, and
   Manage cards for the checklist, fields and column; a claim needs Claim cards, which a grant
   given before claims existed lacks; Manage the board is never needed.
-- **Brand:** no icon, no Anthropic or Claude mark; "for Claude Code" in words only.
+- **Brand:** the icon is Punaise's own mark (`plugins/punaise/icon.png`, 512×512, transparent,
+  rendered from `public/assets/punaise-v3-mark.svg`), declared in `plugin.json` with a display
+  name so the Claude Desktop app can show the plugin as Punaise by jellycat-io; no Anthropic or
+  Claude mark; "for Claude Code" in words only. Claude Code reads only the display name; the
+  icon is for Anthropic's directory and may show nowhere locally.
 - The repository's `.mcp.json` names the local server `punaise-local`, so it never clashes with
   production's `punaise`.
 - Checked in a scratch folder at project scope: validation, install from the local path, both

@@ -57,7 +57,7 @@ page in the browser: sign in, then tick the workspaces and actions this client g
    `https://punaise.jellycat.fr/mcp`. Not verified: no one has connected Punaise this way yet.
 
 The plugin is `plugins/punaise/` (the `pickup` and `handoff` skills and the server's `.mcp.json`),
-listed by the marketplace in `.claude-plugin/marketplace.json`. It holds only Markdown and JSON,
+listed by the marketplace in `.claude-plugin/marketplace.json`. It holds Markdown, JSON and one PNG icon,
 outside the app's build, type check and lint; `claude plugin validate plugins/punaise --strict`
 checks it.
 
