@@ -1458,3 +1458,31 @@ Desktop register a new OAuth client for each connection. Migration
 - **Order:** last used first, never used last, then the latest connected: the client in use is
   on top, and stale duplicates sink to where they can be revoked.
 - Tests: `tests/integration/client-use.test.ts`, `tests/clients.test.ts`, `tests/when.test.ts`.
+
+## 2026-12-23 · Claims, `next_card` and milestones
+
+The owner's rulings; the build follows `docs/plans/claim-and-milestones.md`, slice by slice, and
+each slice's own entry says what it built.
+
+- **A `claim` grant** covers claiming a card, `next_card`'s claim, and renewing and releasing the
+  client's own claim. The consent page ticks it by default, since a claim changes nothing on the
+  card; Change access lists it. Grants already given do not gain it: the person adds it, as
+  `manage_board`. `next_card` needs `read` and `claim`. Taking over another holder's claim is the
+  web's own.
+- **The lease** is 4 hours; an MCP caller picks 15 minutes to 12 hours, the web takes the default.
+  Why: an agent codes for an hour without touching the board, and a dead session costs at most the
+  lease, which a member can cut short on the web.
+- **`next_card`'s column:** the one named in the call; else the workspace's marked ready column;
+  else a column named "Ready", trimmed and case ignored; else the call is refused with how to fix
+  it. The result says which rule chose the column.
+- **`next_card` skips** blocked cards, claimed cards (the caller's own included) and cards assigned
+  to someone else, in the order priority, due date, manual position.
+- **Done and archive release the claim**, logged with the reason.
+- **Claims notify no one.** Why: for a person working with their own agents, every pickup would
+  ping them, and the move after it again.
+- **Milestone progress** counts the cards in the done column, live or archived, out of the live
+  cards plus those archived from the done column; work archived elsewhere drops out.
+- **Milestones live in a sheet** from the board header, beside Archived. Any member deletes one on
+  the web; over MCP a milestone is closed, never deleted.
+- **The label conversion** is offered when a workspace with no milestone has two or more labels
+  named `M<n>` or `Milestone <n>`; a card carrying several takes the lowest number.
