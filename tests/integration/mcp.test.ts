@@ -709,6 +709,138 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(foreign.content[0]?.text).toContain('no checklist item');
   });
 
+  test('acceptance criteria over MCP: written, read, ticked with evidence, restated, and the done check', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const done = (await board.listColumns(max.db, marrow.id)).at(-1)!;
+    await board.setDoneColumn(max.db, marrow.id, done.id);
+    const agent = await connect(
+      (await grantedClient(max, 'Claude Code', marrow.id, ['read', 'create', 'manage_cards'])).token,
+    );
+    type Criterion = {
+      id: string;
+      text: string;
+      met: boolean;
+      evidence: { note: string | null; url: string | null } | null;
+    };
+    const created = json(
+      await call(agent, 'create_card', {
+        workspace_id: marrow.id,
+        title: 'Login',
+        checklist: ['Write'],
+        criteria: ['Tests pass', 'Docs updated'],
+      }),
+    ) as { id: string };
+    const [listed] = json(await call(agent, 'list_cards', { workspace_id: marrow.id })) as {
+      cards: { criteria?: { met: number; total: number } }[];
+    }[];
+    expect(listed?.cards[0]?.criteria).toEqual({ met: 0, total: 2 });
+    const read = json(await call(agent, 'read_card', { card: created.id })) as {
+      criteria: Criterion[];
+      checklist: { text: string }[];
+    };
+    expect(read.criteria.map((c) => [c.text, c.met, c.evidence])).toEqual([
+      ['Tests pass', false, null],
+      ['Docs updated', false, null],
+    ]);
+    expect(read.checklist.map((i) => i.text)).toEqual(['Write']);
+    const [tests, docs] = read.criteria as [Criterion, Criterion];
+
+    const url = 'https://github.com/jellycat-io/punaise/pull/12';
+    let criteria = json(
+      await call(agent, 'update_checklist_item', {
+        card: created.id,
+        item: tests.id,
+        done: true,
+        evidence: { note: 'CI green', url },
+      }),
+    ) as Criterion[];
+    expect(criteria[0]).toMatchObject({ text: 'Tests pass', met: true, evidence: { note: 'CI green', url } });
+    const both = await call(agent, 'update_checklist_item', {
+      card: created.id,
+      item: tests.id,
+      done: false,
+      evidence: { note: 'x' },
+    });
+    expect(both.content[0]?.text).toContain('tick the criterion to give its evidence');
+    const onTask = await call(agent, 'update_checklist_item', {
+      card: created.id,
+      item: (read.checklist[0] as unknown as { id: string }).id,
+      done: true,
+      evidence: { note: 'x' },
+    });
+    expect(onTask.content[0]?.text).toContain('only an acceptance criterion takes evidence');
+    const http = await call(agent, 'update_checklist_item', {
+      card: created.id,
+      item: tests.id,
+      evidence: { url: 'http://example.com' },
+    });
+    expect(http.isError).toBe(true);
+
+    // Moved first among the criteria, on a card that also has a task.
+    criteria = json(
+      await call(agent, 'update_checklist_item', { card: created.id, item: docs.id, after: null }),
+    ) as Criterion[];
+    expect(criteria.map((c) => c.text)).toEqual(['Docs updated', 'Tests pass']);
+    criteria = json(
+      await call(agent, 'add_checklist_item', { card: created.id, text: 'Reviewed', criterion: true }),
+    ) as Criterion[];
+    expect(criteria.map((c) => c.text)).toEqual(['Docs updated', 'Tests pass', 'Reviewed']);
+
+    // Restating the list changes nothing; a new list keeps the met one with its evidence.
+    const restated = json(
+      await call(agent, 'update_card', { card: created.id, criteria: ['Docs updated', 'Tests pass', 'Reviewed'] }),
+    ) as { criteria: Criterion[] };
+    expect(restated.criteria.map((c) => c.id)).toEqual(criteria.map((c) => c.id));
+    const changed = json(
+      await call(agent, 'update_card', { card: created.id, criteria: ['Tests pass', 'Docs updated'] }),
+    ) as { criteria: Criterion[] };
+    expect(changed.criteria.map((c) => [c.text, c.met])).toEqual([
+      ['Tests pass', true],
+      ['Docs updated', false],
+    ]);
+
+    // `after` naming the other list's item says so, in both tools.
+    const task = (read.checklist[0] as unknown as { id: string }).id;
+    const crossMove = await call(agent, 'update_checklist_item', { card: created.id, item: tests.id, after: task });
+    expect(crossMove.content[0]?.text).toContain('is not in this list');
+    const crossAdd = await call(agent, 'add_checklist_item', {
+      card: created.id,
+      text: 'X',
+      after: task,
+      criterion: true,
+    });
+    expect(crossAdd.content[0]?.text).toContain('not in this list');
+    // Evidence replaces both fields: a note alone clears the link; null clears both.
+    criteria = json(
+      await call(agent, 'update_checklist_item', { card: created.id, item: tests.id, evidence: { note: 'CI 43' } }),
+    ) as Criterion[];
+    expect(criteria[0]?.evidence).toEqual({ note: 'CI 43', url: null });
+    criteria = json(
+      await call(agent, 'update_checklist_item', { card: created.id, item: tests.id, evidence: null }),
+    ) as Criterion[];
+    expect(criteria[0]?.evidence).toBeNull();
+    expect(criteria[0]?.met).toBe(true);
+    const found = json(await call(agent, 'search_cards', { query: 'Login' })) as { criteria?: unknown }[];
+    expect(found[0]?.criteria).toEqual({ met: 1, total: 2 });
+
+    const refused = await call(agent, 'move_card', { card: created.id, column: done.name });
+    expect(refused.content[0]?.text).toContain('1 of 2 acceptance criteria are unmet');
+    expect(refused.content[0]?.text).toContain('Unmet: "Docs updated". `force: true` moves it anyway');
+    const forced = await call(agent, 'move_card', { card: created.id, column: done.name, force: true });
+    expect(forced.isError).toBeFalsy();
+    const card = await board.readCard(max.db, created.id);
+    expect(card.column_id).toBe(done.id);
+    expect(card.activity.find((a) => a.kind === 'card.moved')?.data).toMatchObject({
+      criteria_unmet: 1,
+      criteria_total: 2,
+    });
+    const left = json(
+      await call(agent, 'remove_checklist_item', { card: created.id, item: card.criteria[1]!.id }),
+    ) as Criterion[];
+    expect(left.map((c) => c.text)).toEqual(['Tests pass']);
+  });
+
   test('card management keeps a card in its workspace and its columns', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');

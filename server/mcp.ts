@@ -9,6 +9,7 @@ import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
 import { DUES, EMPTY_VIEW, PRIORITY_ORDER, SORTS, type CardView } from '../src/domain/card-filter.ts';
+import { isEvidenceUrl, unmetCriteria } from '../src/domain/criteria.ts';
 import { openBlockers } from '../src/domain/dependencies.ts';
 import { isIsoDate } from '../src/domain/due.ts';
 import { linkLabel, parseGithubLink, type GithubLink } from '../src/domain/github-link.ts';
@@ -30,6 +31,25 @@ const priorityInput = z.enum(board.PRIORITIES as [board.Priority, ...board.Prior
 const dueInput = z.string().refine(isIsoDate, 'a calendar date, YYYY-MM-DD').describe('A calendar date, YYYY-MM-DD');
 const assigneeInput = z.string().min(1).max(200).describe('`me`, or a member of the workspace by id or name');
 const itemText = z.string().trim().min(1).max(board.CHECKLIST_ITEM_MAX);
+const criteriaInput = z
+  .array(itemText)
+  .max(board.CRITERIA_MAX)
+  .describe('The acceptance criteria, in order: what done means for this card, each one checkable');
+const evidenceInput = z
+  .object({
+    note: z.string().trim().min(1).max(board.EVIDENCE_NOTE_MAX).optional().describe('What shows it is met'),
+    url: z
+      .string()
+      .trim()
+      .max(board.EVIDENCE_URL_MAX)
+      .refine(isEvidenceUrl, 'an evidence link is an https URL')
+      .optional()
+      .describe('A link to it: a commit, a pull request, a CI run'),
+  })
+  .describe(
+    "A met criterion's evidence. It replaces both fields: a field left out is cleared; null clears both. Only on a " +
+      'criterion that is met, or ticked in the same call.',
+  );
 const labelsInput = z
   .array(z.string().min(1).max(100))
   .max(board.LABELS_PER_CARD)
@@ -117,6 +137,19 @@ const checklistCounts = (p: board.ChecklistProgress | undefined) => ({
 });
 /** A checklist item as the tools return it. */
 const itemOut = (i: board.ChecklistItem) => ({ id: i.id, text: i.body, done: i.done_at !== null });
+
+/** An acceptance criterion as the tools return it, with its evidence once met. */
+const criterionOut = (i: board.ChecklistItem) => ({
+  id: i.id,
+  text: i.body,
+  met: i.done_at !== null,
+  met_at: i.done_at,
+  evidence: i.evidence_note || i.evidence_url ? { note: i.evidence_note, url: i.evidence_url } : null,
+});
+
+/** Either list of a card as the tools return it: the checklist's tasks, or the criteria. */
+const listOut = (items: board.ChecklistItem[], kind: board.ChecklistKind) =>
+  kind === 'criterion' ? items.map(criterionOut) : items.map(itemOut);
 
 /** A label as the tools return it. */
 const labelOut = (l: board.Label) => ({ id: l.id, name: l.name, color: l.color });
@@ -383,6 +416,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       column: c.column?.name ?? null,
       archived_at: c.archived_at,
       description: c.description,
+      criteria: c.criteria.map(criterionOut),
       ...fieldsOut(c, await board.listMembers(db, c.workspace_id)),
       milestone: await namedMilestone(c, look),
       claim: claimOut(c.claim),
@@ -436,7 +470,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'The cards of a workspace, grouped by column, with their priority, due date, block, assignee, labels, checklist ' +
-        'progress, `blocked_by` (the cards each waits on) and `blocks` (the cards waiting on it), each `{id, title, ' +
+        'progress, `criteria` (`{met, total}`, when the card has acceptance criteria), `blocked_by` (the cards each waits on) and `blocks` (the cards waiting on it), each `{id, title, ' +
         'open}`. Optional filters narrow them (`q` matches the title or description; `waiting: true` keeps cards with ' +
         'an open blocker) and `sort` orders each column.',
       inputSchema: { workspace_id: z.string().uuid(), q: z.string().max(200).optional(), ...filterInput, ...sortInput },
@@ -499,8 +533,10 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'read_card',
     {
       description:
-        'A card in full: description, column, fields, its claim, `blocked_by` and `blocks` (each `{id, link, title, ' +
-        'open, archived}`; an open blocker holds the card back), GitHub links, comments (handoffs included) and activity. ' +
+        'A card in full: description, `criteria` (its acceptance criteria, each `{id, text, met, met_at, evidence}`: ' +
+        'what done means for the card), column, fields, its claim, `blocked_by` and `blocks` (each `{id, link, title, ' +
+        'open, archived}`; an open blocker holds the card back), the checklist, GitHub links, comments (handoffs ' +
+        'included) and activity. ' +
         'Start here when given a card link as task context: the latest handoff says where to pick up. A claim held ' +
         'through this client shows its `id` (needed to renew and release it) and `mine: true`.',
       inputSchema: { card: cardInput },
@@ -514,8 +550,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'Pins a new card, in the first column unless one is named, with any of its fields: priority, due date, ' +
-        'assignee, labels (existing ones, by name or id), an open milestone, a checklist and a block (`blocked`, or a ' +
-        '`blocked_reason`, which blocks it too).',
+        'assignee, labels (existing ones, by name or id), an open milestone, a checklist, acceptance criteria (at most ' +
+        `${board.CRITERIA_MAX}, each once) and a block (\`blocked\`, or a \`blocked_reason\`, which blocks it too).`,
       inputSchema: {
         workspace_id: z.string().uuid(),
         title: z.string().trim().min(1).max(200),
@@ -528,6 +564,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         blocked_reason: reasonInput.optional(),
         labels: labelsInput.optional(),
         checklist: z.array(itemText).max(board.CHECKLIST_MAX).optional().describe('The checklist, in order'),
+        criteria: criteriaInput.optional(),
         milestone: milestoneInput.optional(),
       },
     },
@@ -545,6 +582,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         blocked_reason?: string | undefined;
         labels?: string[] | undefined;
         checklist?: string[] | undefined;
+        criteria?: string[] | undefined;
         milestone?: string | undefined;
       }) => {
         const columnId = a.column ? await columnByName(db, a.workspace_id, a.column) : undefined;
@@ -568,6 +606,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           ...(a.blocked_reason ? { blockedReason: a.blocked_reason } : {}),
           ...(labelIds.length ? { labelIds } : {}),
           ...(a.checklist?.length ? { checklist: a.checklist } : {}),
+          ...(a.criteria?.length ? { criteria: a.criteria } : {}),
           ...(milestoneId ? { milestoneId } : {}),
         });
         // Labels put on in one call share their time, so they read back by id, as here.
@@ -647,16 +686,38 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   server.registerTool(
     'move_card',
     {
-      description: 'Moves a card to another column of its workspace. Needs the manage_cards grant.',
+      description:
+        'Moves a card to another column of its workspace, last in it. Moving a card into the done column while any ' +
+        'of its acceptance criteria is unmet is refused, with the unmet ones named: tick each with evidence first ' +
+        '(update_checklist_item). `force: true` moves it anyway, and the card records how many were unmet; use it only ' +
+        'when the person asked for it. Needs the manage_cards grant.',
       inputSchema: {
         card: cardInput,
         column: columnInput,
+        force: z.boolean().optional().describe('Move into the done column even with unmet acceptance criteria'),
       },
     },
-    run('move_card', async ({ card, column }: { card: string; column: string }) => {
+    run('move_card', async ({ card, column, force }: { card: string; column: string; force?: boolean | undefined }) => {
       const current = await board.readCard(db, cardRef(card));
-      const moved = await board.moveCard(db, current.id, await columnByName(db, current.workspace_id, column));
-      return summary(moved);
+      const target = await columnByName(db, current.workspace_id, column);
+      try {
+        const moved = await board.moveCardBetween(
+          db,
+          current.id,
+          target,
+          { above: null, below: null },
+          { force: force === true },
+        );
+        return summary(moved);
+      } catch (e) {
+        const unmet = unmetCriteria(current.criteria);
+        if (!(e instanceof board.BoardError) || !e.message.includes('acceptance criteria are unmet') || !unmet.length)
+          throw e;
+        throw new board.BoardError(
+          `${e.message}. Unmet: ${unmet.map((c) => quote(c.body)).join(', ')}. ` +
+            '`force: true` moves it anyway, and the card records the unmet count.',
+        );
+      }
     }),
   );
 
@@ -822,7 +883,11 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       description:
         "Changes a card's title, description or fields; give only what changes, null to clear a due date, an " +
         'assignee, a block reason or a milestone. A reason blocks the card; `blocked: false` unblocks it and clears the ' +
-        'reason. `milestone` takes an open milestone by name or id. `add_labels` and `remove_labels` take existing labels by name or id. Needs the manage_cards ' +
+        'reason. `milestone` takes an open milestone by name or id. `add_labels` and `remove_labels` take existing labels by name or id. ' +
+        '`criteria` is the whole list of acceptance criteria as it should be: a criterion whose text is in it keeps ' +
+        'its tick and evidence, the others go, new texts are added, in that order; restating the list changes nothing, ' +
+        'and an empty list removes them all. ' +
+        'To reword one and keep its tick, use update_checklist_item. Needs the manage_cards ' +
         "grant. Each change is attributed to this client and shows in the card's activity.",
       inputSchema: {
         card: cardInput,
@@ -836,6 +901,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         add_labels: labelsInput.optional(),
         remove_labels: labelsInput.optional(),
         milestone: milestoneInput.nullable().optional(),
+        criteria: criteriaInput.optional(),
       },
     },
     run(
@@ -852,12 +918,14 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         add_labels?: string[] | undefined;
         remove_labels?: string[] | undefined;
         milestone?: string | null | undefined;
+        criteria?: string[] | undefined;
       }) => {
         const id = cardRef(a.card);
-        const { add_labels: adding = [], remove_labels: removing = [], card: _card, ...fields } = a;
+        const { add_labels: adding = [], remove_labels: removing = [], card: _card, criteria, ...fields } = a;
         const labelled = adding.length > 0 || removing.length > 0;
         const hasFields = Object.values(fields).some((v) => v !== undefined);
-        if (!labelled && !hasFields) throw new board.BoardError('update card: nothing to change');
+        if (!labelled && !hasFields && criteria === undefined)
+          throw new board.BoardError('update card: nothing to change');
         const current = await board.readCard(db, id);
         const look = lookup();
         const palette = labelled ? await look.labels(current.workspace_id) : [];
@@ -888,8 +956,13 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
             ...(milestone !== undefined ? { milestoneId: milestone } : {}),
           },
           { add, remove },
+          criteria,
         );
-        return { ...(await withFields(edited, look)), description: edited.description };
+        return {
+          ...(await withFields(edited, look)),
+          description: edited.description,
+          ...(criteria !== undefined ? { criteria: (await board.readCard(db, id)).criteria.map(criterionOut) } : {}),
+        };
       },
     ),
   );
@@ -1131,42 +1204,62 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     ),
   );
 
-  /** An item of the card's checklist, by id; another card's item is refused. */
+  /**
+   * An item of the card's checklist or criteria, by id, with the list it is on; another card's item
+   * is refused.
+   */
   const itemOf = async (card: string, item: string) => {
     const c = await board.readCard(db, cardRef(card));
-    const found = c.checklist.find((i) => i.id === item);
+    const found = [...c.checklist, ...c.criteria].find((i) => i.id === item);
     if (!found) throw new board.BoardError(`no checklist item ${quote(item)} on this card`);
-    return { card: c, item: found };
+    return { card: c, item: found, list: found.kind === 'criterion' ? c.criteria : c.checklist };
   };
-  const checklistOut = async (cardId: string) => (await board.readCard(db, cardId)).checklist.map(itemOut);
+  /** The list of `kind` on the card, as it is now. */
+  const listNow = async (cardId: string, kind: board.ChecklistKind) => {
+    const c = await board.readCard(db, cardId);
+    return listOut(kind === 'criterion' ? c.criteria : c.checklist, kind);
+  };
 
   server.registerTool(
     'add_checklist_item',
     {
       description:
-        "Adds an item to a card's checklist, last or just after `after` (an item id). A card holds at most " +
-        '100 items. Needs the manage_cards grant. Returns the checklist.',
-      inputSchema: { card: cardInput, text: itemText, after: z.string().uuid().optional() },
+        "Adds an item to a card's checklist, or with `criterion: true` an acceptance criterion, last or just after " +
+        '`after` (an item of the same list). A card holds at most 100 checklist items and ' +
+        `${board.CRITERIA_MAX} criteria. Needs the manage_cards grant. Returns the list the item joined.`,
+      inputSchema: {
+        card: cardInput,
+        text: itemText,
+        after: z.string().uuid().optional(),
+        criterion: z.boolean().optional().describe('Add an acceptance criterion rather than a checklist item'),
+      },
     },
-    run('add_checklist_item', async (a: { card: string; text: string; after?: string | undefined }) => {
-      const id = cardRef(a.card);
-      await board.addChecklistItem(db, id, a.text, a.after);
-      return checklistOut(id);
-    }),
+    run(
+      'add_checklist_item',
+      async (a: { card: string; text: string; after?: string | undefined; criterion?: boolean | undefined }) => {
+        const id = cardRef(a.card);
+        const kind = a.criterion ? 'criterion' : 'task';
+        await board.addChecklistItem(db, id, a.text, a.after, kind);
+        return listNow(id, kind);
+      },
+    ),
   );
 
   server.registerTool(
     'update_checklist_item',
     {
       description:
-        'Changes a checklist item: its `text`, `done` (ticks or unticks it), or its place (`after` an item id, ' +
-        'or null for first). Needs the manage_cards grant. Returns the checklist.',
+        'Changes a checklist item or an acceptance criterion: its `text`, `done` (ticks or unticks it), its place ' +
+        '(`after` an item of the same list, or null for first), or on a criterion its `evidence`. Tick a met ' +
+        'criterion with `done: true` and `evidence` in one call; unticking clears the evidence. Needs the manage_cards ' +
+        'grant. Returns the list the item is on.',
       inputSchema: {
         card: cardInput,
         item: z.string().uuid(),
         text: itemText.optional(),
         done: z.boolean().optional(),
         after: z.string().uuid().nullable().optional(),
+        evidence: evidenceInput.nullable().optional(),
       },
     },
     run(
@@ -1177,15 +1270,24 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         text?: string | undefined;
         done?: boolean | undefined;
         after?: string | null | undefined;
+        evidence?: { note?: string | undefined; url?: string | undefined } | null | undefined;
       }) => {
-        if (a.text === undefined && a.done === undefined && a.after === undefined)
+        if (a.text === undefined && a.done === undefined && a.after === undefined && a.evidence === undefined)
           throw new board.BoardError('update checklist item: nothing to change');
-        const { card, item } = await itemOf(a.card, a.item);
+        if (a.done === false && a.evidence)
+          throw new board.BoardError('update checklist item: tick the criterion to give its evidence');
+        const { card, item, list } = await itemOf(a.card, a.item);
         if (a.after !== undefined) {
-          const others = card.checklist.filter((i) => i.id !== item.id);
+          const others = list.filter((i) => i.id !== item.id);
           const at = a.after === null ? 0 : others.findIndex((i) => i.id === a.after) + 1;
-          if (at === 0 && a.after !== null)
-            throw new board.BoardError(`no checklist item ${quote(a.after)} on this card`);
+          if (at === 0 && a.after !== null) {
+            const elsewhere = [...card.checklist, ...card.criteria].some((i) => i.id === a.after);
+            throw new board.BoardError(
+              elsewhere
+                ? `update checklist item: ${quote(a.after)} is not in this list`
+                : `no checklist item ${quote(a.after)} on this card`,
+            );
+          }
           // Two writes, the place first: a refused move (a stale neighbour) changes nothing. The
           // change after it can still fail on its own (the item removed meanwhile), leaving the
           // move done; the error says so, and the checklist a retry reads shows the new place.
@@ -1194,18 +1296,23 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
             below: others[at]?.id ?? null,
           });
         }
-        if (a.text !== undefined || a.done !== undefined) {
+        if (a.text !== undefined || a.done !== undefined || a.evidence !== undefined) {
           try {
             await board.updateChecklistItem(db, item.id, {
               ...(a.text !== undefined ? { body: a.text } : {}),
               ...(a.done !== undefined ? { done: a.done } : {}),
+              ...(a.evidence !== undefined
+                ? { evidence: a.evidence && { note: a.evidence.note ?? null, url: a.evidence.url ?? null } }
+                : {}),
             });
           } catch (e) {
             if (a.after === undefined) throw e;
-            throw new board.BoardError(`the item moved, but its text or tick did not change: ${(e as Error).message}`);
+            throw new board.BoardError(
+              `the item moved, but its text, tick or evidence did not change: ${(e as Error).message}`,
+            );
           }
         }
-        return checklistOut(card.id);
+        return listNow(card.id, item.kind);
       },
     ),
   );
@@ -1213,14 +1320,16 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   server.registerTool(
     'remove_checklist_item',
     {
-      description: "Removes an item from a card's checklist. Needs the manage_cards grant. Returns the checklist.",
+      description:
+        "Removes an item from a card's checklist, or an acceptance criterion. Needs the manage_cards grant. Returns " +
+        'the list it was on.',
       inputSchema: { card: cardInput, item: z.string().uuid() },
       annotations: { destructiveHint: true },
     },
     run('remove_checklist_item', async (a: { card: string; item: string }) => {
       const { card, item } = await itemOf(a.card, a.item);
       await board.removeChecklistItem(db, item.id);
-      return checklistOut(card.id);
+      return listNow(card.id, item.kind);
     }),
   );
 
