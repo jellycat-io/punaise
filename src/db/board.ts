@@ -32,8 +32,11 @@ export type BoardCard = Card & {
   labels: CardLabelRef[];
   checklist: ChecklistProgress[];
 };
+/** A live claim on a card, with its holder's profile (null once the account is gone). */
+export type Claim = Tables['card_claims']['Row'] & { holder: Profile | null };
 export type CardDetail = Card & {
   column: Pick<Column, 'id' | 'name'> | null;
+  claim: Claim | null;
   labels: CardLabelRef[];
   checklist: ChecklistItem[];
   comments: Comment[];
@@ -73,6 +76,9 @@ const REFUSED: Record<string, string> = {
   milestones_name_length: 'a milestone name is 1 to 40 characters',
   milestones_name_not_blank: 'a milestone needs a name',
   cards_milestone_id_fkey: 'that milestone is not in this workspace',
+  columns_one_ready: 'a workspace has one ready column',
+  columns_ready_not_done: "the ready column can't also be the done column",
+  card_claims_lease_bounds: 'a claim lasts 15 minutes to 12 hours',
   card_links_owner_valid: 'not a GitHub account name',
   card_links_repo_valid: 'not a GitHub repository name',
   card_links_kind_supported: 'only pull request links for now',
@@ -339,7 +345,122 @@ export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
     await db.from('activity').select(`*, ${ACTOR}`).eq('card_id', cardId).order('created_at').order('id'),
     'read activity',
   );
-  return { ...card, checklist, comments, links, activity };
+  const [claim] = await listClaims(db, card.workspace_id, cardId);
+  return { ...card, claim: claim ?? null, checklist, comments, links, activity };
+}
+
+/** A workspace's live claims, or the one on `cardId`, with each holder's profile. */
+export async function listClaims(db: Db, workspaceId: string, cardId?: string): Promise<Claim[]> {
+  let query = db.from('live_claims').select('*').eq('workspace_id', workspaceId);
+  if (cardId) query = query.eq('card_id', cardId);
+  const claims = must(await query.order('claimed_at').order('card_id'), 'list claims');
+  const ids = [...new Set(claims.flatMap((k) => (k.user_id ? [k.user_id] : [])))];
+  const profiles =
+    ids.length === 0
+      ? []
+      : must(await db.from('profiles').select('id, display_name, avatar_url').in('id', ids), 'list claims');
+  return claims.flatMap((k) =>
+    k.card_id && k.id && k.workspace_id && k.user_id && k.claimed_at && k.expires_at && k.lease
+      ? [
+          {
+            ...k,
+            card_id: k.card_id,
+            id: k.id,
+            workspace_id: k.workspace_id,
+            user_id: k.user_id,
+            claimed_at: k.claimed_at,
+            expires_at: k.expires_at,
+            lease: k.lease,
+            holder: profiles.find((p) => p.id === k.user_id) ?? null,
+          },
+        ]
+      : [],
+  );
+}
+
+/** The default claim, in minutes: what the web claims for and what `minutes` falls back to. */
+export const CLAIM_MINUTES = 240;
+/** The shortest and longest claim a caller may ask for (`card_claims_lease_bounds`). */
+export const CLAIM_MINUTES_MIN = 15;
+export const CLAIM_MINUTES_MAX = 720;
+
+type ClaimRow = Tables['card_claims']['Row'];
+
+function oneClaim(result: { data: ClaimRow[] | null; error: { message: string } | null }, what: string): ClaimRow {
+  const [row] = must(result, what);
+  if (!row) throw new NotFoundError(`${what}: not found, or not granted`);
+  return row;
+}
+
+/** Claims a live card; refused, with its holder, when someone holds it, the caller included. */
+export async function claimCard(db: Db, cardId: string, minutes?: number): Promise<ClaimRow> {
+  return oneClaim(
+    await db.rpc('claim_card', { card: cardId, ...(minutes === undefined ? {} : { minutes }) }),
+    'claim card',
+  );
+}
+
+/** Extends the caller's own live claim, named by its id, by `minutes` or its own lease. */
+export async function renewClaim(db: Db, cardId: string, claimId: string, minutes?: number): Promise<ClaimRow> {
+  return oneClaim(
+    await db.rpc('renew_claim', { card: cardId, claim: claimId, ...(minutes === undefined ? {} : { minutes }) }),
+    'renew claim',
+  );
+}
+
+/** Releases the caller's own claim, named by its id; on the web, with no id, anyone's. */
+export async function releaseClaim(db: Db, cardId: string, claimId?: string): Promise<ClaimRow> {
+  return oneClaim(
+    await db.rpc('release_claim', { card: cardId, ...(claimId ? { claim: claimId } : {}) }),
+    'release claim',
+  );
+}
+
+/** The web's own: replaces anyone's live claim with the caller's, or claims a free card. */
+export async function takeOverClaim(db: Db, cardId: string): Promise<ClaimRow> {
+  return oneClaim(await db.rpc('take_over_claim', { card: cardId }), 'take over claim');
+}
+
+/** Which rule chose `next_card`'s column: the one named, the marked ready one, or one named Ready. */
+export type ColumnRule = 'named' | 'marked' | 'by_name';
+
+/**
+ * Claims the top card the caller may pick up (`public.next_card`), or null when none is left.
+ * Parallel callers each get a different card.
+ */
+export async function nextCard(
+  db: Db,
+  workspaceId: string,
+  options: { columnId?: string; milestoneId?: string; labelId?: string; mine?: boolean; minutes?: number } = {},
+): Promise<{ cardId: string; claimId: string; expiresAt: string; columnId: string; columnRule: ColumnRule } | null> {
+  const [row] = must(
+    await db.rpc('next_card', {
+      ws: workspaceId,
+      ...(options.columnId ? { col: options.columnId } : {}),
+      ...(options.milestoneId ? { milestone: options.milestoneId } : {}),
+      ...(options.labelId ? { label: options.labelId } : {}),
+      ...(options.mine ? { mine: true } : {}),
+      ...(options.minutes === undefined ? {} : { minutes: options.minutes }),
+    }),
+    'next card',
+  );
+  if (!row) return null;
+  return {
+    cardId: row.card_id,
+    claimId: row.claim_id,
+    expiresAt: row.expires_at,
+    columnId: row.column_id,
+    columnRule: row.column_rule as ColumnRule,
+  };
+}
+
+/** Marks the workspace's ready column, or none for null; board management. */
+export async function setReadyColumn(db: Db, workspaceId: string, columnId: string | null): Promise<Column | null> {
+  const result = await db.rpc('set_ready_column', { ws: workspaceId, ...(columnId ? { target: columnId } : {}) });
+  if (result.error) throw new BoardError(`mark the ready column: ${words(result.error.message)}`);
+  const ready = result.data[0] ?? null;
+  if (columnId && ready?.id !== columnId) throw new NotFoundError('mark the ready column: not found, or not granted');
+  return ready;
 }
 
 /** Priorities from none to urgent, the order the database sorts them in. */

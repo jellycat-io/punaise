@@ -1,0 +1,150 @@
+// The card sheet's claim row: Claim when no one holds the card; the person's own web claim with
+// Release; anyone else's with Release… and Take over…, each behind a confirmation that says what
+// happens to the session working the card.
+import { Hand } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { claimCard, releaseClaim, takeOverClaim, type CardDetail } from '@/db/board.ts';
+import { claimHolder, claimText, ownWebClaim } from '@/domain/claim-words.ts';
+import { moment } from '@/domain/when.ts';
+import { announceSuccess } from '@/lib/notify.ts';
+import { supabase } from '@/lib/supabase.ts';
+import { claimAsk } from './board-bridge.ts';
+import { sentence } from '@/lib/utils.ts';
+
+type Ask = 'release' | 'take-over' | null;
+
+export function CardClaim(props: {
+  card: CardDetail;
+  me: string;
+  onChanged: () => Promise<void>;
+  /** A refusal, said in the sheet's alert. */
+  onError: (message: string | null) => void;
+}) {
+  const { card } = props;
+  const claim = card.claim;
+  const [asked, setAsking] = useState<Ask>(null);
+  // A palette command asks for the same confirmation as the buttons.
+  const palette = claimAsk.use();
+  const asking = asked ?? (palette?.cardId === card.id && card.claim ? palette.ask : null);
+  // An ask left over from a sheet that closed never opens on the next one.
+  useEffect(() => () => claimAsk.set(null), []);
+  const close = () => {
+    setAsking(null);
+    claimAsk.set(null);
+  };
+  const [busy, setBusy] = useState(false);
+  const firstButton = useRef<HTMLButtonElement>(null);
+  const archived = card.archived_at !== null;
+
+  async function act(change: () => Promise<unknown>, said: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await change();
+      props.onError(null);
+      announceSuccess(said);
+      close();
+      await props.onChanged();
+    } catch (e) {
+      close();
+      props.onError(sentence((e as Error).message.replace(/^[a-z ]+: /, '')));
+      await props.onChanged();
+    } finally {
+      setBusy(false);
+      requestAnimationFrame(() => firstButton.current?.focus());
+    }
+  }
+
+  if (!claim) {
+    if (archived) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="text-muted-foreground">Not claimed</span>
+        <Button
+          ref={firstButton}
+          variant="outline"
+          size="sm"
+          disabled={busy}
+          onClick={() => void act(() => claimCard(supabase, card.id), 'Card claimed.')}
+        >
+          <Hand aria-hidden="true" /> Claim
+        </Button>
+      </div>
+    );
+  }
+
+  const text = claimText(claim, props.me);
+  const own = ownWebClaim(claim, props.me);
+  const holder = claimHolder(claim, props.me);
+  const session = claim.client_name ?? `${holder}'s web session`;
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      <p
+        className={`min-w-0 flex-1 basis-60 ${claim.client_name ? 'text-agent' : ''}`}
+        title={`Until ${moment(claim.expires_at)}`}
+      >
+        {text}
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {own ? (
+          <Button
+            ref={firstButton}
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => void act(() => releaseClaim(supabase, card.id), 'Claim released.')}
+          >
+            Release
+          </Button>
+        ) : (
+          <>
+            <Button ref={firstButton} variant="outline" size="sm" onClick={() => setAsking('release')}>
+              Release…
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setAsking('take-over')}>
+              Take over…
+            </Button>
+          </>
+        )}
+      </div>
+      <AlertDialog open={asking !== null} onOpenChange={(open) => !open && close()}>
+        <AlertDialogContent finalFocus={firstButton}>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="break-words">
+              {asking === 'take-over' ? `Take over “${card.title}”?` : `Release “${card.title}”?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {text}. {session} may still be working on this card.{' '}
+              {asking === 'take-over'
+                ? 'The claim becomes yours, and its holder can no longer renew or release it.'
+                : 'Another session may then pick it up.'}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void (asking === 'take-over'
+                  ? act(() => takeOverClaim(supabase, card.id), 'Claim taken over.')
+                  : act(() => releaseClaim(supabase, card.id), 'Claim released.'))
+              }
+            >
+              {asking === 'take-over' ? 'Take over' : 'Release'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

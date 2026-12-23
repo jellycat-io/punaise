@@ -1,6 +1,6 @@
 // A column's heading: its name and count, dragged to reorder, and its menu (rename, done column,
-// move left or right, delete). Alt+Left and Alt+Right on the menu button move the column too.
-import { ArrowLeft, ArrowRight, CircleCheck, Ellipsis, Pencil, Trash2 } from 'lucide-react';
+// ready column, move left or right, delete). Alt+Left and Alt+Right on the menu button move the column too.
+import { ArrowLeft, ArrowRight, CircleCheck, CirclePlay, Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
 import {
   AlertDialog,
@@ -34,6 +34,8 @@ export function ColumnHeader(props: {
   onDragStart: (event: DragEvent<HTMLElement>) => void;
   onRename: (name: string) => Promise<void>;
   onToggleDone: () => void;
+  /** Marks or unmarks the column next_card picks up from. */
+  onToggleReady: () => void;
   onShift: (by: 'left' | 'right') => void;
   /** Deletes the column; throws the database's words when it refuses. */
   onDelete: () => Promise<void>;
@@ -136,6 +138,12 @@ export function ColumnHeader(props: {
               Done column
             </span>
           )}
+          {column.ready && (
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
+              <CirclePlay aria-hidden="true" className="size-3.5" />
+              Ready column
+            </span>
+          )}
           <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">
             {props.shown === undefined ? (
               <>
@@ -190,6 +198,9 @@ export function ColumnHeader(props: {
           </DropdownMenuItem>
           <DropdownMenuItem onClick={props.onToggleDone}>
             <CircleCheck aria-hidden="true" /> {column.done ? 'Unmark as done column' : 'Mark as done column'}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={props.onToggleReady}>
+            <CirclePlay aria-hidden="true" /> {column.ready ? 'Unmark as ready column' : 'Mark as ready column'}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={props.first} onClick={() => props.onShift('left')}>
             <ArrowLeft aria-hidden="true" /> Move left

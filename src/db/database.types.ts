@@ -67,6 +67,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"card_claims": {
+                  Row: {
+                    "card_id": string,"claimed_at": string,"client_id": string | null,"client_name": string | null,"expires_at": string,"id": string,"lease": string,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "card_id": string,"claimed_at"?: string,"client_id"?: string | null,"client_name"?: string | null,"expires_at"?: string,"id"?: string,"lease"?: string,"user_id"?: string,"workspace_id": string
+                  }
+                  Update: {
+                    "card_id"?: string,"claimed_at"?: string,"client_id"?: string | null,"client_name"?: string | null,"expires_at"?: string,"id"?: string,"lease"?: string,"user_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "card_claims_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: true
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_claims_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_claims_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"card_labels": {
                   Row: {
                     "card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"label_id": string,"workspace_id": string
@@ -241,14 +273,14 @@ isOneToOne: false
                   ]
                 },"columns": {
                   Row: {
-                    "done": boolean,"id": string,"name": string,"position": number,"workspace_id": string
+                    "done": boolean,"id": string,"name": string,"position": number,"ready": boolean,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "done"?: boolean,"id"?: string,"name": string,"position": number,"workspace_id": string
+                    "done"?: boolean,"id"?: string,"name": string,"position": number,"ready"?: boolean,"workspace_id": string
                   }
                   Update: {
-                    "done"?: boolean,"id"?: string,"name"?: string,"position"?: number,"workspace_id"?: string
+                    "done"?: boolean,"id"?: string,"name"?: string,"position"?: number,"ready"?: boolean,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -524,6 +556,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"live_claims": {
+                  Row: {
+                    "card_id": string,"claimed_at": string,"client_id": string | null,"client_name": string | null,"expires_at": string,"id": string,"lease": string,"user_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "card_id"?: string | null,"claimed_at"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"expires_at"?: string | null,"id"?: string | null,"lease"?: string | null,"user_id"?: string | null,"workspace_id"?: string | null
+                         }
+                        Update: {
+                           "card_id"?: string | null,"claimed_at"?: string | null,"client_id"?: string | null,"client_name"?: string | null,"expires_at"?: string | null,"id"?: string | null,"lease"?: string | null,"user_id"?: string | null,"workspace_id"?: string | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "card_claims_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: true
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_claims_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_claims_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"milestone_progress": {
                   Row: {
                     "done": number,"milestone_id": string,"total": number,"workspace_id": string
@@ -601,6 +665,24 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"claim_card":
+{ Args: { "card": string,"minutes"?: number }; Returns: {
+              "card_id": string,
+"claimed_at": string,
+"client_id": string | null,
+"client_name": string | null,
+"expires_at": string,
+"id": string,
+"lease": string,
+"user_id": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "card_claims"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "connected_clients":
 { Args: Record<PropertyKey, never>; Returns: {
               "client_id": string,"connected_at": string,"last_used_at": string,"redirect_uris": string
@@ -657,6 +739,7 @@ isOneToOne: false
 "id": string,
 "name": string,
 "position": number,
+"ready": boolean,
 "workspace_id": string
             }[]
                           SetofOptions: {
@@ -750,6 +833,7 @@ isOneToOne: false
 "id": string,
 "name": string,
 "position": number,
+"ready": boolean,
 "workspace_id": string
             }[]
                           SetofOptions: {
@@ -778,6 +862,11 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"next_card":
+{ Args: { "col"?: string,"label"?: string,"milestone"?: string,"mine"?: boolean,"minutes"?: number,"ws": string }; Returns: {
+              "card_id": string,"claim_id": string,"column_id": string,"column_rule": string,"expires_at": string
+            }[]
+                           },
 "read_all_notifications":
 { Args: { "up_to": number }; Returns: undefined
                            },
@@ -787,6 +876,42 @@ isOneToOne: false
 "read_notifications":
 { Args: { "items": (number)[] }; Returns: undefined
                            },
+"release_claim":
+{ Args: { "card": string,"claim"?: string }; Returns: {
+              "card_id": string,
+"claimed_at": string,
+"client_id": string | null,
+"client_name": string | null,
+"expires_at": string,
+"id": string,
+"lease": string,
+"user_id": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "card_claims"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"renew_claim":
+{ Args: { "card": string,"claim": string,"minutes"?: number }; Returns: {
+              "card_id": string,
+"claimed_at": string,
+"client_id": string | null,
+"client_name": string | null,
+"expires_at": string,
+"id": string,
+"lease": string,
+"user_id": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "card_claims"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "set_card_labels":
 { Args: { "add"?: (string)[],"card": string,"remove"?: (string)[] }; Returns: {
               "card_id": string,
@@ -812,11 +937,45 @@ isOneToOne: false
 "id": string,
 "name": string,
 "position": number,
+"ready": boolean,
 "workspace_id": string
             }[]
                           SetofOptions: {
         from: "*"
         to: "columns"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"set_ready_column":
+{ Args: { "target"?: string,"ws": string }; Returns: {
+              "done": boolean,
+"id": string,
+"name": string,
+"position": number,
+"ready": boolean,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "columns"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"take_over_claim":
+{ Args: { "card": string,"minutes"?: number }; Returns: {
+              "card_id": string,
+"claimed_at": string,
+"client_id": string | null,
+"client_name": string | null,
+"expires_at": string,
+"id": string,
+"lease": string,
+"user_id": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "card_claims"
         isOneToOne: false
         isSetofReturn: true
       } },
@@ -853,7 +1012,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "card_priority": "none"|"low"|"medium"|"high"|"urgent","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
+            "card_priority": "none"|"low"|"medium"|"high"|"urgent","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board"|"claim","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -973,7 +1132,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "card_priority": ["none", "low", "medium", "high", "urgent"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
+            "card_priority": ["none", "low", "medium", "high", "urgent"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board", "claim"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
           }
         }
 } as const

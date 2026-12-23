@@ -27,6 +27,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { when } from './activity-words.ts';
 import { CardActivity, Who } from './card-activity.tsx';
 import { CardChecklist } from './card-checklist.tsx';
+import { CardClaim } from './card-claim.tsx';
 import { CardDetails } from './card-details.tsx';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
@@ -63,6 +64,8 @@ export function CardPanel(props: {
   members: Profile[];
   labels: Label[];
   milestones: Milestone[];
+  /** Who is looking: a claim of their own reads "you". */
+  me: string;
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   /** Whether this person may delete the card: its author or a workspace owner (the database decides). */
@@ -299,6 +302,13 @@ export function CardPanel(props: {
                 </Button>
               </div>
             )}
+          </section>
+
+          <section className="space-y-2" aria-labelledby={`${ids.column}-claim`}>
+            <h3 id={`${ids.column}-claim`} className={SECTION_HEADING}>
+              Claim
+            </h3>
+            <CardClaim card={card} me={props.me} onChanged={props.onChanged} onError={setError} />
           </section>
 
           <section className="space-y-2">

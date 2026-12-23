@@ -24,6 +24,8 @@ export type CommandAction =
   | { type: 'set-priority'; priority: FilterPriority }
   | { type: 'set-blocked'; blocked: boolean }
   | { type: 'archive-card' }
+  | { type: 'claim-card'; claim: boolean }
+  | { type: 'confirm-claim'; ask: 'release' | 'take-over' }
   | { type: 'set-view'; view: CardView }
   | { type: 'set-theme'; theme: ThemeChoice }
   | { type: 'open-settings'; workspaceId: string }
@@ -68,6 +70,8 @@ export type CommandContext = {
       priority: FilterPriority;
       blocked: boolean;
       archived: boolean;
+      /** Nobody's, the viewer's own web claim, or anyone else's (released or taken over after a confirmation). */
+      claim: 'none' | 'mine' | 'other';
     } | null;
   } | null;
 };
@@ -114,6 +118,13 @@ export function buildCommands(context: CommandContext): Command[] {
       { type: 'set-blocked', blocked: !card.blocked },
       ['blocked'],
     );
+    if (card.claim === 'none') add('Card', 'claim', 'Claim the card', { type: 'claim-card', claim: true }, ['claim']);
+    if (card.claim === 'mine')
+      add('Card', 'release', 'Release my claim', { type: 'claim-card', claim: false }, ['claim', 'release']);
+    if (card.claim === 'other') {
+      add('Card', 'release', 'Release the claim…', { type: 'confirm-claim', ask: 'release' }, ['claim', 'release']);
+      add('Card', 'take-over', 'Take over the claim…', { type: 'confirm-claim', ask: 'take-over' }, ['claim']);
+    }
     add('Card', 'archive', 'Archive the card', { type: 'archive-card' });
   }
 

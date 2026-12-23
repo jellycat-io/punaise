@@ -1412,10 +1412,15 @@ to pick up and hand off cards.
 - **What the skills may do unasked:** each pre-allows only the read tools it needs (`read_card`,
   `search_cards`, and for pickup `list_workspaces`, `list_cards`). Every write, the handoff
   comment included, goes through Claude Code's own permission prompt and the person's yes in the
-  chat. Pickup changes nothing, the working tree included.
+  chat. Pickup changes nothing, the working tree included, except the claim it asks for: with no
+  card named, it asks before `next_card` (which claims what it returns) in the workspace of this
+  repository; given a card, it offers `claim_card`. Handoff renews the session's claim when the
+  work goes on, or offers `release_card` when it stops. The claim tools stay out of both skills'
+  `allowed-tools`, so each claim also goes through the permission prompt.
 - **Grants:** both skills work within what the client was granted, name the missing grant on a
   refusal, and send the person to Connections, Change access. A handoff needs Comment, and
-  Manage cards for the checklist, fields and column; Manage the board is never needed.
+  Manage cards for the checklist, fields and column; a claim needs Claim cards, which a grant
+  given before claims existed lacks; Manage the board is never needed.
 - **Brand:** no icon, no Anthropic or Claude mark; "for Claude Code" in words only.
 - The repository's `.mcp.json` names the local server `punaise-local`, so it never clashes with
   production's `punaise`.
@@ -1517,3 +1522,45 @@ each slice's own entry says what it built.
   several with the milestone each one takes.
 - Tests: the conversion case in `tests/integration/milestones.test.ts`,
   `tests/milestone-labels.test.ts`.
+
+### Claims, built
+
+- A claim row holds the card, its holder, the client and its name, when it was claimed, its lease
+  and when it ends; a card has at most one. Live claims are read through `live_claims`, which
+  hides the expired. Who may read claims is "claim or read": a client with only the claim grant
+  still gets its own claim back from the insert.
+- A takeover is an update of the row that gives it a new id, so the old holder's id stops working;
+  the triggers stamp the holder and the client from the token, never from the request.
+- The holder's own writes on the card renew its claim, at most once every five minutes; a claim's
+  own rows do not count. A renewal writes no activity row; the board refetches when the first
+  claim it shows runs out, in case it was renewed.
+- An expired claim is noticed, logged as `card.claim_expired` under its holder's name, and removed
+  by the next `next_card` in the workspace, a new claim on the card, or its archive or move to the
+  done column. Released and taken-over rows name the holder; account deletion removes that id.
+- Done and archive release the claim through a trigger of their own on cards, beside the card's
+  log, so the reason (`done`, `archived`) is in the release row.
+- Refusals name the holder and the end in UTC ("already claimed by max through Claude Code, until
+  2026-12-23 18:02 UTC"): the words reach an agent through MCP, with no time zone of its own.
+- `next_card` locks each candidate with a transaction-scoped advisory lock and skips it when it is
+  taken, so parallel calls hand out different cards and none waits. It skips blocked cards itself;
+  `private.card_ready`, true for now, is where card dependencies will plug in.
+- `claim_card` needs the claim grant alone: it finds the card's workspace and whether the card is
+  live through definer helpers, so a client with no read grant can still claim a card it was
+  given. Only a caller who may see the workspace's claims (read or claim) is told who holds one;
+  anyone else's refusal says only that the claim is not theirs.
+- The implicit renewal needs the claim grant still held: a client that loses it keeps writing
+  under its other grants, and its claim runs out.
+- When `next_card` finds nothing, its result counts the cards it passed over in that column:
+  blocked, claimed, assigned to others, and with `assignee: me` the unassigned ones.
+- The board sets a timer for the first claim it shows to run out and refetches then, again at
+  each fetch, at least five seconds apart, so a browser clock ahead of the server's never leaves
+  an expired claim on screen.
+- On the web, a person claims a card and releases their own web claim in one press, from the card
+  sheet or the palette; releasing or taking over anyone else's claim (their own agent's included)
+  goes through the sheet's confirmation, which says the session may still be working, whether
+  asked from the sheet or the palette.
+- A column is marked as the ready column from its menu, at most one per workspace and never the
+  done column; the heading says "Ready column".
+- Tests: `tests/integration/claims.test.ts` (another holder's claim, 50 parallel `next_card`
+  calls, expiry, renewal, done and archive, deletion and export), the claim part of
+  `tests/integration/mcp.test.ts`, `tests/claim-words.test.ts`.

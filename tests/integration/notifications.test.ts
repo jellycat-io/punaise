@@ -130,6 +130,19 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('notifications', () => {
     expect(deleted).toEqual(expect.objectContaining({ kind: 'card.deleted', card_id: null, card_title: 'Doomed' }));
   });
 
+  test('claims notify no one: a claim, a takeover, a release and an expiry on my card', async () => {
+    const { me, other, ws } = await pair();
+    const card = await board.createCard(me.db, { workspaceId: ws.id, title: 'Mine', assigneeId: me.id });
+    expect(await kinds(me)).toEqual([]);
+    await board.claimCard(other.db, card.id);
+    await board.takeOverClaim(me.db, card.id);
+    await board.takeOverClaim(other.db, card.id);
+    await board.releaseClaim(other.db, card.id);
+    const agent = await grantedClient(other, ws.id, ['read', 'claim']);
+    await board.nextCard(agent, ws.id, card.column_id ? { columnId: card.column_id } : {});
+    expect(await kinds(me)).toEqual([]);
+  });
+
   test('read and unread: one card, one by one, and all at once', async () => {
     const { me, other, ws } = await pair();
     const a = await board.createCard(me.db, { workspaceId: ws.id, title: 'A' });

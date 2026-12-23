@@ -94,8 +94,11 @@ async function columnByName(db: board.Db, workspaceId: string, column: string): 
   return findColumn(await board.listColumns(db, workspaceId), column).id;
 }
 
+/** A claim as claim_card and renew_claim return it. */
+const claimResult = (k: { id: string; expires_at: string }) => ({ claim: { id: k.id, until: k.expires_at } });
+
 /** A column as the tools return it. */
-const columnOut = (c: board.Column) => ({ id: c.id, name: c.name, done: c.done });
+const columnOut = (c: board.Column) => ({ id: c.id, name: c.name, done: c.done, ready: c.ready });
 
 /** A member as the tools return it. */
 const memberOut = (m: board.Profile) => ({ id: m.id, name: m.display_name });
@@ -256,14 +259,29 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     members: (ws: string) => Promise<board.Profile[]>;
     labels: (ws: string) => Promise<board.Label[]>;
     milestones: (ws: string) => Promise<board.MilestoneWithProgress[]>;
+    claims: (ws: string) => Promise<board.Claim[]>;
   };
   const lookup = (): Lookup => {
     return {
       members: once((ws) => board.listMembers(db, ws)),
       labels: once((ws) => board.listLabels(db, ws)),
       milestones: once((ws) => board.listMilestones(db, ws)),
+      claims: once((ws) => board.listClaims(db, ws)),
     };
   };
+  /** Whether a claim is this caller's own: the same person through this client. */
+  const ownClaim = (k: board.Claim) => k.user_id === caller.userId && k.client_id === caller.clientId;
+  /** A live claim as tools show it; its id, which renews and releases it, only to its own holder. */
+  const claimOut = (k: board.Claim | null) =>
+    k === null
+      ? null
+      : {
+          holder: { id: k.user_id, name: k.holder?.display_name ?? null },
+          client: k.client_name ?? 'web',
+          since: k.claimed_at,
+          until: k.expires_at,
+          ...(ownClaim(k) ? { id: k.id, mine: true } : {}),
+        };
   /** A card's milestone as `{id, name}`, or null. */
   const namedMilestone = async (c: board.Card, look: Lookup) => {
     if (!c.milestone_id) return null;
@@ -285,6 +303,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       ...summary(c),
       ...fieldsOut(c, members),
       milestone: await namedMilestone(c, look),
+      claim: claimOut((await look.claims(c.workspace_id)).find((k) => k.card_id === c.id) ?? null),
       ...(c.labels ? { labels: await namedLabels({ ...c, labels: c.labels }, look) } : {}),
       // From the board's progress rows: no row, no checklist.
       ...(c.checklist ? { checklist: c.checklist[0] ?? { done: 0, total: 0 } } : {}),
@@ -321,6 +340,40 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         return failure(message);
       }
     };
+
+  /** A card in full, as read_card returns it. */
+  const cardOut = async (cardId: string) => {
+    const c = await board.readCard(db, cardId);
+    const look = lookup();
+    return {
+      id: c.id,
+      link: link(c),
+      title: c.title,
+      // Null for an archived card whose column was deleted.
+      column: c.column?.name ?? null,
+      archived_at: c.archived_at,
+      description: c.description,
+      ...fieldsOut(c, await board.listMembers(db, c.workspace_id)),
+      milestone: await namedMilestone(c, look),
+      claim: claimOut(c.claim),
+      labels: await namedLabels(c, look),
+      checklist: c.checklist.map(itemOut),
+      links: c.links.map(linkOut),
+      comments: c.comments.map((m) => ({
+        at: m.created_at,
+        by: m.author?.display_name,
+        via: m.client_name ?? 'web',
+        kind: m.kind,
+        body: m.body,
+      })),
+      activity: c.activity.map((a) => ({
+        at: a.created_at,
+        by: a.actor?.display_name,
+        via: a.client_name ?? 'web',
+        kind: a.kind,
+      })),
+    };
+  };
 
   server.registerTool(
     'list_workspaces',
@@ -411,42 +464,13 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'read_card',
     {
       description:
-        'A card in full: description, column, fields, GitHub links, comments (handoffs included) and activity. Start here when ' +
-        'given a card link as task context: the latest handoff says where to pick up.',
+        'A card in full: description, column, fields, its claim, GitHub links, comments (handoffs included) and activity. ' +
+        'Start here when given a card link as task context: the latest handoff says where to pick up. A claim held ' +
+        'through this client shows its `id` (needed to renew and release it) and `mine: true`.',
       inputSchema: { card: cardInput },
       annotations: { readOnlyHint: true },
     },
-    run('read_card', async ({ card }: { card: string }) => {
-      const c = await board.readCard(db, cardRef(card));
-      const look = lookup();
-      return {
-        id: c.id,
-        link: link(c),
-        title: c.title,
-        // Null for an archived card whose column was deleted.
-        column: c.column?.name ?? null,
-        archived_at: c.archived_at,
-        description: c.description,
-        ...fieldsOut(c, await board.listMembers(db, c.workspace_id)),
-        milestone: await namedMilestone(c, look),
-        labels: await namedLabels(c, look),
-        checklist: c.checklist.map(itemOut),
-        links: c.links.map(linkOut),
-        comments: c.comments.map((m) => ({
-          at: m.created_at,
-          by: m.author?.display_name,
-          via: m.client_name ?? 'web',
-          kind: m.kind,
-          body: m.body,
-        })),
-        activity: c.activity.map((a) => ({
-          at: a.created_at,
-          by: a.actor?.display_name,
-          via: a.client_name ?? 'web',
-          kind: a.kind,
-        })),
-      };
-    }),
+    run('read_card', async ({ card }: { card: string }) => cardOut(cardRef(card))),
   );
 
   server.registerTool(
@@ -623,22 +647,37 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'Renames a column, or marks it as the done column (`done: true`, which unmarks any other) or unmarks it ' +
-        '(`done: false`). Cards in the done column are never overdue. Needs the manage_board grant.',
+        '(`done: false`); `ready` marks or unmarks the column next_card picks up from, the same way. Cards in the done ' +
+        'column are never overdue; the done column is never the ready one. Needs the manage_board grant.',
       inputSchema: {
         ...workspaceColumn,
         name: z.string().trim().min(1).max(board.COLUMN_NAME_MAX).optional(),
         done: z.boolean().optional(),
+        ready: z.boolean().optional(),
       },
     },
     run(
       'update_column',
-      async (a: { workspace_id: string; column: string; name?: string | undefined; done?: boolean | undefined }) => {
-        if (a.name === undefined && a.done === undefined)
+      async (a: {
+        workspace_id: string;
+        column: string;
+        name?: string | undefined;
+        done?: boolean | undefined;
+        ready?: boolean | undefined;
+      }) => {
+        if (a.name === undefined && a.done === undefined && a.ready === undefined)
           throw new board.BoardError('update column: nothing to change');
         const column = findColumn(await board.listColumns(db, a.workspace_id), a.column);
-        // The mark first: it is the one a race can refuse, and a refused mark changes nothing.
-        if (a.done === true) await board.setDoneColumn(db, a.workspace_id, column.id);
+        // A column can't be both, so that refusal comes before any write.
+        if (a.done === true && a.ready === true)
+          throw new board.BoardError("update column: the ready column can't also be the done column");
+        // Unmarks, then marks, then the name: a column may go from ready to done in one call. A
+        // mark a race refuses leaves the unmark before it done; the error says what failed, and
+        // the column a retry reads shows the rest.
         if (a.done === false && column.done) await board.setDoneColumn(db, a.workspace_id, null);
+        if (a.ready === false && column.ready) await board.setReadyColumn(db, a.workspace_id, null);
+        if (a.done === true) await board.setDoneColumn(db, a.workspace_id, column.id);
+        if (a.ready === true) await board.setReadyColumn(db, a.workspace_id, column.id);
         if (a.name !== undefined) await board.renameColumn(db, column.id, a.name);
         return columnOut(findColumn(await board.listColumns(db, a.workspace_id), column.id));
       },
@@ -817,6 +856,135 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         return { ...(await withFields(edited, look)), description: edited.description };
       },
     ),
+  );
+
+  const minutesInput = z
+    .number()
+    .int()
+    .min(board.CLAIM_MINUTES_MIN)
+    .max(board.CLAIM_MINUTES_MAX)
+    .describe(
+      `How long the claim lasts, in minutes: ${board.CLAIM_MINUTES_MIN} to ${board.CLAIM_MINUTES_MAX}, ${board.CLAIM_MINUTES} by default`,
+    );
+  const claimIdInput = z.string().uuid().describe('The claim id that claim_card or next_card returned');
+
+  server.registerTool(
+    'next_card',
+    {
+      description:
+        'Claims the next card to work on and returns it in full, as read_card does. It picks from `column`, else the ' +
+        "workspace's marked ready column, else a column named Ready (`column_rule` says which: named, marked or " +
+        'by_name), the top card by priority, then due date, then the board order, skipping blocked cards, claimed ' +
+        "cards (this client's own included) and cards assigned to someone else (with `assignee: me`, only the " +
+        "caller's own). Optional `milestone` and `label` narrow it. Keep the returned claim id: renew_claim and " +
+        'release_card need it. With no card left, `card` is null and `skipped` counts why (with `assignee: me`, `unassigned` too). Needs the read and claim grants.',
+      inputSchema: {
+        workspace_id: z.string().uuid(),
+        column: columnInput.optional(),
+        milestone: milestoneInput.optional(),
+        label: z.string().trim().min(1).max(100).optional().describe('A label name or id'),
+        assignee: z.literal('me').optional().describe('`me`: only cards assigned to you'),
+        minutes: minutesInput.optional(),
+      },
+    },
+    run(
+      'next_card',
+      async (a: {
+        workspace_id: string;
+        column?: string | undefined;
+        milestone?: string | undefined;
+        label?: string | undefined;
+        assignee?: 'me' | undefined;
+        minutes?: number | undefined;
+      }) => {
+        const look = lookup();
+        const columns = await board.listColumns(db, a.workspace_id);
+        const named = a.column === undefined ? undefined : findColumn(columns, a.column);
+        const milestone =
+          a.milestone === undefined ? undefined : findMilestone(await look.milestones(a.workspace_id), a.milestone);
+        const label = a.label === undefined ? undefined : findLabel(await look.labels(a.workspace_id), a.label);
+        const picked = await board.nextCard(db, a.workspace_id, {
+          ...(named ? { columnId: named.id } : {}),
+          ...(milestone ? { milestoneId: milestone.id } : {}),
+          ...(label ? { labelId: label.id } : {}),
+          mine: a.assignee === 'me',
+          ...(a.minutes === undefined ? {} : { minutes: a.minutes }),
+        });
+        if (picked) {
+          const column = findColumn(columns, picked.columnId);
+          return {
+            card: await cardOut(picked.cardId),
+            claim: { id: picked.claimId, until: picked.expiresAt },
+            column: { id: column.id, name: column.name },
+            column_rule: picked.columnRule,
+          };
+        }
+        // Nothing left: the same column, by the same rule, to count what was passed over.
+        const column =
+          named ?? columns.find((c) => c.ready) ?? columns.find((c) => c.name.trim().toLowerCase() === 'ready');
+        const claims = await look.claims(a.workspace_id);
+        const cards = (await board.listCards(db, a.workspace_id)).filter(
+          (c) =>
+            c.column_id === column?.id &&
+            (!milestone || c.milestone_id === milestone.id) &&
+            (!label || c.labels.some((l) => l.label_id === label.id)),
+        );
+        const free = cards.filter((c) => c.blocked_at === null && !claims.some((k) => k.card_id === c.id));
+        return {
+          card: null,
+          column: column ? { id: column.id, name: column.name } : null,
+          skipped: {
+            blocked: cards.filter((c) => c.blocked_at !== null).length,
+            claimed: cards.filter((c) => c.blocked_at === null && claims.some((k) => k.card_id === c.id)).length,
+            assigned_to_others: free.filter((c) => c.assignee_id !== null && c.assignee_id !== caller.userId).length,
+            // With `assignee: me`, unassigned cards are passed over too.
+            ...(a.assignee === 'me' ? { unassigned: free.filter((c) => c.assignee_id === null).length } : {}),
+            waiting: 0,
+          },
+        };
+      },
+    ),
+  );
+
+  server.registerTool(
+    'claim_card',
+    {
+      description:
+        'Claims a card so other sessions leave it alone, for `minutes` (4 hours by default). Refused, naming the ' +
+        "holder, when the card is claimed, this client's own claims included. Returns the claim id, which " +
+        'renew_claim and release_card need. Your own writes on the card renew the claim too. Needs the claim grant.',
+      inputSchema: { card: cardInput, minutes: minutesInput.optional() },
+    },
+    run('claim_card', async (a: { card: string; minutes?: number | undefined }) =>
+      claimResult(await board.claimCard(db, cardRef(a.card), a.minutes)),
+    ),
+  );
+
+  server.registerTool(
+    'renew_claim',
+    {
+      description:
+        'Extends your claim on a card from now, by `minutes` or by its own length. Refused when the claim is no ' +
+        'longer yours, naming who holds the card now. Needs the claim grant.',
+      inputSchema: { card: cardInput, claim_id: claimIdInput, minutes: minutesInput.optional() },
+    },
+    run('renew_claim', async (a: { card: string; claim_id: string; minutes?: number | undefined }) =>
+      claimResult(await board.renewClaim(db, cardRef(a.card), a.claim_id, a.minutes)),
+    ),
+  );
+
+  server.registerTool(
+    'release_card',
+    {
+      description:
+        'Releases your claim on a card, so another session may take it. Moving the card to the done column or ' +
+        'archiving it releases it on its own. Needs the claim grant.',
+      inputSchema: { card: cardInput, claim_id: claimIdInput },
+    },
+    run('release_card', async (a: { card: string; claim_id: string }) => {
+      await board.releaseClaim(db, cardRef(a.card), a.claim_id);
+      return { released: true };
+    }),
   );
 
   const workspaceMilestone = { workspace_id: z.string().uuid(), milestone: milestoneInput };

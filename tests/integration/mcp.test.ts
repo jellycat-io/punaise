@@ -184,11 +184,11 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect((await call(otherMcp, 'read_card', { card: card.id })).isError).toBe(true);
   });
 
-  test('the grant actions are read, create, comment and the two management grants', async () => {
+  test('the grant actions are read, create, comment, the two management grants and claim', async () => {
     const db = new SQL(DB_URL);
     try {
       const [row] = await db`select enum_range(null::public.grant_action)::text as actions`;
-      expect(row.actions).toBe('{read,create,comment,manage_cards,manage_board}');
+      expect(row.actions).toBe('{read,create,comment,manage_cards,manage_board,claim}');
     } finally {
       await db.close();
     }
@@ -426,6 +426,89 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(json(await call(cardsOnly, 'update_card', { card: created.id, milestone: null }))).toMatchObject({
       milestone: null,
     });
+  });
+
+  test('claims over MCP: next_card picks and claims, read_card shows the own claim id, renew and release by it', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const [backlog, doing] = await board.listColumns(max.db, marrow.id);
+    if (!backlog || !doing) throw new Error('a new workspace has four columns');
+    const planner = await connect((await grantedClient(max, 'Planner', marrow.id, ['read', 'manage_board'])).token);
+    const agent = await connect((await grantedClient(max, 'Claude Code', marrow.id, ['read', 'claim'])).token);
+    const codex = await connect((await grantedClient(max, 'Codex', marrow.id, ['read', 'claim'])).token);
+
+    const first = await board.createCard(max.db, {
+      workspaceId: marrow.id,
+      title: 'First',
+      columnId: doing.id,
+      priority: 'high',
+    });
+    const second = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Second', columnId: doing.id });
+    await board.createCard(max.db, { workspaceId: marrow.id, title: 'Stuck', columnId: doing.id, blocked: true });
+
+    const none = await call(agent, 'next_card', { workspace_id: marrow.id });
+    expect(none.content[0]?.text).toContain('no ready column');
+    expect(
+      json(await call(planner, 'update_column', { workspace_id: marrow.id, column: doing.name, ready: true })),
+    ).toMatchObject({
+      id: doing.id,
+      ready: true,
+    });
+
+    const picked = json(await call(agent, 'next_card', { workspace_id: marrow.id, minutes: 60 })) as {
+      card: { id: string; claim: { id: string; mine: boolean } };
+      claim: { id: string; until: string };
+      column: { id: string };
+      column_rule: string;
+    };
+    expect(picked).toMatchObject({ card: { id: first.id }, column: { id: doing.id }, column_rule: 'marked' });
+    expect(picked.card.claim).toMatchObject({ id: picked.claim.id, mine: true, client: 'Claude Code' });
+    // Another client sees the claim without its id, and is refused it with the holder.
+    const seen = json(await call(codex, 'read_card', { card: first.id })) as { claim: Record<string, unknown> };
+    expect(seen.claim).toMatchObject({ holder: { id: max.id, name: 'max' }, client: 'Claude Code' });
+    expect(seen.claim.id).toBeUndefined();
+    const refused = await call(codex, 'claim_card', { card: first.id });
+    expect(refused.content[0]?.text).toContain('already claimed by max through Claude Code');
+    const listed = json(await call(codex, 'list_cards', { workspace_id: marrow.id })) as {
+      cards: { id: string; claim: unknown }[];
+    }[];
+    expect(listed.flatMap((c) => c.cards).find((c) => c.id === first.id)?.claim).toMatchObject({
+      client: 'Claude Code',
+    });
+
+    const claimed = json(await call(codex, 'claim_card', { card: second.id, minutes: 15 })) as {
+      claim: { id: string };
+    };
+    const empty = json(await call(agent, 'next_card', { workspace_id: marrow.id })) as Record<string, unknown>;
+    expect(empty).toMatchObject({ card: null, skipped: { blocked: 1, claimed: 2, assigned_to_others: 0, waiting: 0 } });
+
+    const renewed = json(
+      await call(agent, 'renew_claim', { card: first.id, claim_id: picked.claim.id, minutes: 120 }),
+    ) as { claim: { id: string; until: string } };
+    expect(renewed.claim.id).toBe(picked.claim.id);
+    expect(Date.parse(renewed.claim.until)).toBeGreaterThan(Date.parse(picked.claim.until));
+    const wrong = await call(agent, 'release_card', { card: second.id, claim_id: claimed.claim.id });
+    expect(wrong.content[0]?.text).toContain('no longer yours');
+    expect(json(await call(agent, 'release_card', { card: first.id, claim_id: picked.claim.id }))).toEqual({
+      released: true,
+    });
+    expect(json(await call(agent, 'read_card', { card: first.id }))).toMatchObject({ claim: null });
+    expect((await call(agent, 'claim_card', { card: first.id, minutes: 5 })).isError).toBe(true);
+    // Asking for its own work, the agent is told the unassigned card is there, not someone else's.
+    expect(json(await call(agent, 'next_card', { workspace_id: marrow.id, assignee: 'me' }))).toMatchObject({
+      card: null,
+      skipped: { blocked: 1, claimed: 1, assigned_to_others: 0, unassigned: 1 },
+    });
+    expect(
+      (await call(planner, 'update_column', { workspace_id: marrow.id, column: backlog.name, done: true, ready: true }))
+        .content[0]?.text,
+    ).toContain("can't also be the done column");
+    // The ready column becomes the done column in one call.
+    expect(
+      json(
+        await call(planner, 'update_column', { workspace_id: marrow.id, column: doing.name, done: true, ready: false }),
+      ),
+    ).toMatchObject({ id: doing.id, done: true, ready: false });
   });
 
   test('list_cards and search_cards filter and sort as the board does', async () => {

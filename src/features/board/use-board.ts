@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   listCards,
+  listClaims,
   listColumns,
   listLabels,
   listMembers,
@@ -11,6 +12,7 @@ import {
   readCard,
   type BoardCard,
   type CardDetail,
+  type Claim,
   type Column,
   type Label,
   type MilestoneWithProgress,
@@ -36,6 +38,8 @@ export type BoardData = {
   labels: Label[];
   /** The workspace's milestones with their progress: the open ones in order, then the closed. */
   milestones: MilestoneWithProgress[];
+  /** The live claims, one per claimed card. */
+  claims: Claim[];
   open: CardDetail | null;
   /** The card the URL names when it no longer exists, or is no longer this person's to read. */
   missing: string | null;
@@ -47,13 +51,14 @@ async function fetchBoard(workspaceId: string, cardId: string | null): Promise<B
   const { data: session } = await supabase.auth.getSession();
   const userId = session.session?.user.id;
   if (!userId) throw new Error('You are signed out. Sign in to see this board.');
-  const [workspaces, columns, cards, members, labels, milestones, open, role] = await Promise.all([
+  const [workspaces, columns, cards, members, labels, milestones, claims, open, role] = await Promise.all([
     listWorkspaces(supabase),
     listColumns(supabase, workspaceId),
     listCards(supabase, workspaceId),
     listMembers(supabase, workspaceId),
     listLabels(supabase, workspaceId),
     listMilestones(supabase, workspaceId),
+    listClaims(supabase, workspaceId),
     // A card deleted while its URL is open (by someone else, or before a Back) closes the card,
     // not the board.
     cardId
@@ -70,6 +75,7 @@ async function fetchBoard(workspaceId: string, cardId: string | null): Promise<B
     members,
     labels,
     milestones,
+    claims,
     open,
     missing: cardId && !open ? cardId : null,
     me: { id: userId, owner: role === 'owner' },
@@ -171,6 +177,18 @@ export function useBoard(workspaceId: string, cardId: string | null) {
       void supabase.removeChannel(channel);
     };
   }, [workspaceId, cardId]);
+
+  // A renewal writes no activity row, so when the first shown claim runs out the board refetches
+  // rather than hiding it: it may have been renewed. Each fetch sets the timer again, at least 5 s
+  // away, so a browser clock ahead of the server's refetches until the claim is gone.
+  const claims = data?.claims;
+  useEffect(() => {
+    if (!claims?.length) return;
+    const soonest = Math.min(...claims.map((k) => Date.parse(k.expires_at)));
+    const wait = Math.min(Math.max(soonest - Date.now() + 1000, 5000), 2 ** 31 - 1);
+    const timer = setTimeout(() => void reload(), wait);
+    return () => clearTimeout(timer);
+  }, [claims, reload]);
 
   return { data, error, gone, reload, setData };
 }

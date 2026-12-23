@@ -1,9 +1,10 @@
 // What a board tile says under its title: labels, blocked, priority, milestone, due date, checklist
-// progress, assignee and links, each visible text or an avatar named for a screen reader; the tile's button
+// progress, assignee, claim and links, each visible text or an avatar named for a screen reader; the tile's button
 // reads them as its description, after the title.
-import { CalendarDays, Flag, Milestone as MilestoneIcon, OctagonX, SquareCheck } from 'lucide-react';
+import { Bot, CalendarDays, Flag, Hand, Milestone as MilestoneIcon, OctagonX, SquareCheck } from 'lucide-react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
-import type { BoardCard, Label, Milestone, Profile } from '@/db/board.ts';
+import type { BoardCard, Claim, Label, Milestone, Profile } from '@/db/board.ts';
+import { claimHolder, claimText } from '@/domain/claim-words.ts';
 import { formatDue, isOverdue } from '@/domain/due.ts';
 import { TileLinks } from './card-links.tsx';
 import { LabelChip } from './label-chip.tsx';
@@ -20,11 +21,15 @@ export function TileDetails(props: {
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   inDoneColumn: boolean;
+  /** The card's live claim, if any, and who is looking, for "you". */
+  claim: Claim | undefined;
+  me: string;
 }) {
   const { card } = props;
   const assignee = card.assignee_id ? props.members.find((m) => m.id === card.assignee_id) : undefined;
   const overdue = isOverdue(card.due_on, props.today, props.inDoneColumn);
-  if (!showsDetails(card)) return null;
+  const { claim } = props;
+  if (!showsDetails(card, claim !== undefined)) return null;
   const labels = labelsOf(card.labels, props.labels);
   const progress = card.checklist[0];
   const milestone = card.milestone_id ? props.milestones.find((m) => m.id === card.milestone_id) : undefined;
@@ -83,6 +88,22 @@ export function TileDetails(props: {
         <span className="inline-flex items-center">
           <MemberAvatar size="sm" name={assignee.display_name} avatarUrl={assignee.avatar_url} />
           <span className="sr-only">Assigned to {assignee.display_name},</span>
+        </span>
+      )}
+      {claim && (
+        <span
+          className={`inline-flex min-w-0 items-center gap-1 ${claim.client_name ? 'text-agent' : ''}`}
+          title={claimText(claim, props.me)}
+        >
+          {claim.client_name ? (
+            <Bot aria-hidden="true" className="size-3.5 shrink-0" />
+          ) : (
+            <Hand aria-hidden="true" className="size-3.5 shrink-0" />
+          )}
+          <span aria-hidden="true" className="truncate">
+            {claim.client_name ? `Claimed via ${claim.client_name}` : `Claimed by ${claimHolder(claim, props.me)}`}
+          </span>
+          <span className="sr-only">{claimText(claim, props.me)},</span>
         </span>
       )}
       <TileLinks links={card.links} />

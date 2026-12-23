@@ -8,6 +8,14 @@ const members = [{ id: 'ana', display_name: 'Ana' }] as Profile[];
 const say = (kind: string, data?: Record<string, unknown>) =>
   describeActivity(activity(kind, data), columns, members, '2026-12-23');
 
+const row = (kind: string, data: Record<string, unknown>, actor: string, client: string | null = null) =>
+  describeActivity(
+    { kind, data, actor_id: actor, client_name: client } as unknown as Activity,
+    columns,
+    members,
+    '2026-12-23',
+  );
+
 describe('describeActivity', () => {
   test('a note reads as a comment, a handoff as a handoff', () => {
     expect(say('comment.added', { kind: 'note' })).toBe('commented');
@@ -28,6 +36,30 @@ describe('describeActivity', () => {
     expect(say('card.milestone_set', { from: 'm1', to: null, name: 'M1' })).toBe(
       'took the card out of the milestone M1',
     );
+  });
+
+  test('a claim says who held it, why it was released, and from whom it was taken', () => {
+    expect(say('card.claimed', {})).toBe('claimed the card');
+    expect(
+      row(
+        'card.claim_released',
+        { holder: { user_id: 'ana', client_name: 'Codex' }, reason: 'released' },
+        'ana',
+        'Codex',
+      ),
+    ).toBe('released the claim');
+    expect(
+      row('card.claim_released', { holder: { user_id: 'ana', client_name: 'Codex' }, reason: 'released' }, 'max'),
+    ).toBe('released the claim held by Ana via Codex');
+    expect(
+      row('card.claim_released', { holder: { user_id: null, client_name: null }, reason: 'released' }, 'max'),
+    ).toBe('released the claim held by a deleted user');
+    expect(say('card.claim_released', { reason: 'done' })).toBe('released the claim: the card is done');
+    expect(say('card.claim_released', { reason: 'archived' })).toBe('released the claim: the card is archived');
+    expect(say('card.claim_taken_over', { from: { user_id: 'ana', client_name: 'Claude Code' } })).toBe(
+      'took over the claim from Ana via Claude Code',
+    );
+    expect(say('card.claim_expired', {})).toBe('held the claim until it expired');
   });
 
   test('a priority names its label, or says it was cleared', () => {

@@ -27,6 +27,12 @@ export type BoardBridge = {
   reload: () => Promise<void>;
 };
 
+/**
+ * A palette command's ask to release or take over someone else's claim on the open card: its
+ * sheet opens the same confirmation as its own buttons.
+ */
+export const claimAsk = store<{ cardId: string; ask: 'release' | 'take-over' } | null>(null);
+
 /** Null while no board is on screen. */
 export const boardBridge = store<BoardBridge | null>(null);
 

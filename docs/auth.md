@@ -26,10 +26,14 @@ protected resource. The flow on first connect:
    metadata, and registers itself (dynamic client registration). It now has a `client_id`.
 3. It opens your browser on Supabase's authorize endpoint, which sends you to Punaise's own consent
    page (`/oauth/consent`). You sign in if needed, then tick the workspaces and actions (read,
-   comment, manage cards, create) this client gets. Comment also covers adding and removing GitHub
-   links; manage cards covers moving, archiving and editing cards, and no client restores or
-   deletes one. Manage the board covers the columns (add, rename, reorder, delete an empty one,
-   mark the done column); it is a grant of its own and unticked by default.
+   create, comment, claim cards, manage cards) this client gets. Comment also covers adding and
+   removing GitHub links; manage cards covers moving, archiving and editing cards, and no client
+   restores or deletes one. Claim cards covers claiming a card (`claim_card`, and `next_card`, which
+   needs read too) and renewing and releasing the client's own claim; it is ticked by default,
+   since a claim changes nothing on the card, and a grant given before it existed gains it only
+   through Change access. Taking over another holder's claim is done on the web only. Manage the
+   board covers the columns (add, rename, reorder, delete an empty one, mark the done or ready
+   column), the labels and the milestones; it is a grant of its own and unticked by default.
 4. The consent page writes those choices to `mcp_grants`, then approves. The client exchanges the
    code (PKCE) for an access token. That token carries your `sub` **and** the client's
    `client_id`.

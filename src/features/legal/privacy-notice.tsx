@@ -27,6 +27,12 @@ export function PrivacyNotice() {
             activity log of who changed what and through which client. That is the service itself. Same basis.
           </li>
           <li>
+            Your claims: which card you or one of your MCP clients is working on, since when and until when. To keep two
+            sessions off the same card. A claim goes when it is released or taken over, when the card is done or
+            archived, and once it has run out, at the next pickup in its workspace; it also goes with the card or your
+            account. Same basis.
+          </li>
+          <li>
             Your notifications: worked out from the activity log, plus which ones you have read. To show what others,
             and your own MCP clients, did to the cards you created or are assigned. Same basis.
           </li>

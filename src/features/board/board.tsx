@@ -16,10 +16,12 @@ import {
   moveCardBetween,
   positionBetween,
   restoreCard,
+  setReadyColumn,
   type BoardCard,
   type Slot,
   type Card,
   type Column,
+  type Claim,
   type Label,
   type Milestone,
   type Profile,
@@ -458,6 +460,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 members={data.members}
                 labels={data.labels}
                 milestones={data.milestones}
+                claims={data.claims}
+                me={data.me.id}
                 today={today}
                 hidden={columnDrag.drag?.id === column.id}
                 first={column.id === data.columns[0]?.id}
@@ -475,6 +479,19 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                         column.done
                           ? `${column.name} is no longer the done column.`
                           : `${column.name} is now the done column.`,
+                      );
+                      return reload();
+                    },
+                    (e: Error) => notifyError(e.message),
+                  )
+                }
+                onToggleReady={() =>
+                  void setReadyColumn(supabase, workspaceId, column.ready ? null : column.id).then(
+                    () => {
+                      announceSuccess(
+                        column.ready
+                          ? `${column.name} is no longer the ready column.`
+                          : `${column.name} is now the ready column.`,
                       );
                       return reload();
                     },
@@ -544,6 +561,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 milestones={data.milestones}
                 today={today}
                 inDoneColumn={data.columns.some((c) => c.done && c.id === dragged.column_id)}
+                claim={data.claims.find((k) => k.card_id === dragged.id)}
+                me={data.me.id}
               />
             </div>
           </DragOverlay>
@@ -560,6 +579,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           members={data.members}
           labels={data.labels}
           milestones={data.milestones}
+          me={data.me.id}
           today={today}
           canDelete={canDelete}
           failure={failure?.cardId === shown ? failure.message : null}
@@ -598,6 +618,8 @@ function BoardColumn(props: {
   members: Profile[];
   labels: Label[];
   milestones: Milestone[];
+  claims: Claim[];
+  me: string;
   /** The viewer's local date, `YYYY-MM-DD`, for overdue. */
   today: string;
   hidden: boolean;
@@ -606,6 +628,7 @@ function BoardColumn(props: {
   onColumnDragStart: (event: DragEvent<HTMLElement>) => void;
   onRename: (name: string) => Promise<void>;
   onToggleDone: () => void;
+  onToggleReady: () => void;
   onShiftColumn: (by: 'left' | 'right') => void;
   onDeleteColumn: () => Promise<void>;
   /** The cards shown, filtered and sorted. */
@@ -676,6 +699,7 @@ function BoardColumn(props: {
         onDragStart={props.onColumnDragStart}
         onRename={props.onRename}
         onToggleDone={props.onToggleDone}
+        onToggleReady={props.onToggleReady}
         onShift={props.onShiftColumn}
         onDelete={props.onDeleteColumn}
       />
@@ -702,7 +726,14 @@ function BoardColumn(props: {
                 }}
                 onClick={() => props.onOpen(card)}
                 aria-labelledby={`${card.id}-title`}
-                aria-describedby={showsDetails(card) ? `${card.id}-details` : undefined}
+                aria-describedby={
+                  showsDetails(
+                    card,
+                    props.claims.some((k) => k.card_id === card.id),
+                  )
+                    ? `${card.id}-details`
+                    : undefined
+                }
                 className={`${TILE} ${props.reorderable ? 'cursor-grab' : 'cursor-pointer'} shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary`}
               >
                 <span id={`${card.id}-title`}>{card.title}</span>
@@ -714,6 +745,8 @@ function BoardColumn(props: {
                   milestones={props.milestones}
                   today={props.today}
                   inDoneColumn={props.column.done}
+                  claim={props.claims.find((k) => k.card_id === card.id)}
+                  me={props.me}
                 />
               </button>
             </li>

@@ -17,6 +17,7 @@ const card = {
   priority: 'none' as const,
   blocked: false,
   archived: false,
+  claim: 'none' as 'none' | 'mine' | 'other',
 };
 const board: NonNullable<CommandContext['board']> = {
   workspaceId: 'ws1',
@@ -98,6 +99,22 @@ describe('buildCommands', () => {
       action: { type: 'set-blocked', blocked: false },
     });
     expect(byId(c, 'assign:ben')?.action).toEqual({ type: 'assign-card', memberId: 'ben' });
+  });
+
+  test("an unclaimed card offers Claim, an own web claim Release, anyone else's claim neither", () => {
+    expect(byId(context({ board: { ...board, card } }), 'claim')?.action).toEqual({ type: 'claim-card', claim: true });
+    const mine = ids(context({ board: { ...board, card: { ...card, claim: 'mine' } } }));
+    expect(mine).toContain('release');
+    expect(mine).not.toContain('claim');
+    const other = ids(context({ board: { ...board, card: { ...card, claim: 'other' } } }));
+    expect(other).not.toContain('claim');
+    expect(byId(context({ board: { ...board, card: { ...card, claim: 'other' } } }), 'take-over')?.action).toEqual({
+      type: 'confirm-claim',
+      ask: 'take-over',
+    });
+    expect(byId(context({ board: { ...board, card: { ...card, claim: 'other' } } }), 'release')?.label).toBe(
+      'Release the claim…',
+    );
   });
 
   test('an archived card offers no card command', () => {

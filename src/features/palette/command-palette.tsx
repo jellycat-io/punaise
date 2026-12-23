@@ -16,7 +16,7 @@ import { navigate, openCard } from '@/app/navigation.ts';
 import { boardPath, cardPath } from '@/app/routes.ts';
 import { closeOverlay, openOverlay, overlay, overlayReturn } from '@/app/shortcuts.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
-import { searchCards, updateCard, type BoardCard, type CardFields } from '@/db/board.ts';
+import { claimCard, releaseClaim, searchCards, updateCard, type BoardCard, type CardFields } from '@/db/board.ts';
 import {
   buildCommands,
   createCardCommand,
@@ -28,9 +28,10 @@ import {
   type CommandGroup as Group,
 } from '@/domain/commands.ts';
 import { viewSearch } from '@/domain/card-filter.ts';
+import { ownWebClaim } from '@/domain/claim-words.ts';
 import { PRIORITY_LABELS } from '@/domain/card-words.ts';
 import { THEME_LABELS } from '@/domain/theme.ts';
-import { boardBridge, cardFieldSave } from '@/features/board/board-bridge.ts';
+import { boardBridge, cardFieldSave, claimAsk } from '@/features/board/board-bridge.ts';
 import { useToday } from '@/features/board/use-today.ts';
 import { setTheme, useTheme } from '@/features/theme-store.ts';
 import { announceSuccess, notifyError } from '@/lib/notify.ts';
@@ -56,6 +57,7 @@ const MOVES_FOCUS = new Set<CommandAction['type']>([
   'open-card',
   'create-card',
   'archive-card',
+  'confirm-claim',
   'open-settings',
   'show-shortcuts',
   'open-notifications',
@@ -102,6 +104,7 @@ export function CommandPalette({ userId }: { userId: string }) {
         priority: bridge.card.priority,
         blocked: bridge.card.blocked_at !== null,
         archived: bridge.card.archived_at !== null,
+        claim: !bridge.card.claim ? 'none' : ownWebClaim(bridge.card.claim, bridge.me) ? 'mine' : 'other',
       },
     },
   };
@@ -223,6 +226,15 @@ export function CommandPalette({ userId }: { userId: string }) {
         return bridge?.moveCard(action.columnId);
       case 'archive-card':
         return bridge?.archiveCard();
+      case 'claim-card': {
+        if (!bridge || !card) return;
+        await (action.claim ? claimCard(supabase, card.id) : releaseClaim(supabase, card.id));
+        announceSuccess(action.claim ? 'Card claimed.' : 'Claim released.');
+        return bridge.reload();
+      }
+      case 'confirm-claim':
+        if (card) claimAsk.set({ cardId: card.id, ask: action.ask });
+        return;
       case 'set-view':
         return bridge?.changeView(action.view);
       case 'assign-card': {

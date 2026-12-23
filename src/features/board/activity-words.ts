@@ -31,6 +31,7 @@ const ACTIVITY: Record<string, string> = {
   'card.unblocked': 'unblocked the card',
   'card.block_reason_changed': 'changed why the card is blocked',
   'checklist.item_moved': 'reordered the checklist',
+  'card.claimed': 'claimed the card',
 };
 
 /** A field change in words, naming its new value. */
@@ -69,6 +70,28 @@ function fieldChange(activity: Activity, members: Profile[], today: string): str
       // The milestone's name when it changed: the new one's, or the one left when cleared.
       const name = (activity.data as { name?: string | null }).name ?? '';
       return (to ? `set the milestone to ${name}` : `took the card out of the milestone ${name}`).trim();
+    }
+    case 'card.claim_released': {
+      const d = activity.data as { reason?: string; holder?: { user_id?: string | null; client_name?: string | null } };
+      if (d.reason === 'done') return 'released the claim: the card is done';
+      if (d.reason === 'archived') return 'released the claim: the card is archived';
+      const holder = d.holder?.user_id;
+      if (holder === activity.actor_id && (d.holder?.client_name ?? null) === activity.client_name)
+        return 'released the claim';
+      const name = holder ? members.find((m) => m.id === holder)?.display_name : null;
+      const via = d.holder?.client_name ? ` via ${d.holder.client_name}` : '';
+      return `released the claim held by ${name ?? 'a deleted user'}${via}`;
+    }
+    case 'card.claim_taken_over': {
+      const from = (activity.data as { from?: { user_id?: string | null; client_name?: string | null } }).from;
+      const name = from?.user_id ? members.find((m) => m.id === from.user_id)?.display_name : null;
+      const via = from?.client_name ? ` via ${from.client_name}` : '';
+      return `took over the claim from ${name ?? 'a deleted user'}${via}`;
+    }
+    case 'card.claim_expired': {
+      // Written when someone next noticed it; the time it ran out is in the row.
+      const at = (activity.data as { expired_at?: string }).expired_at;
+      return at ? `held the claim until it expired at ${when(at)}` : 'held the claim until it expired';
     }
     case 'card.assigned': {
       // `to_deleted`: the new assignee's account is gone, and its id with it.
