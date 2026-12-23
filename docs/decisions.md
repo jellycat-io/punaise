@@ -1542,8 +1542,8 @@ each slice's own entry says what it built.
 - Refusals name the holder and the end in UTC ("already claimed by max through Claude Code, until
   2026-12-23 18:02 UTC"): the words reach an agent through MCP, with no time zone of its own.
 - `next_card` locks each candidate with a transaction-scoped advisory lock and skips it when it is
-  taken, so parallel calls hand out different cards and none waits. It skips blocked cards itself;
-  `private.card_ready`, true for now, is where card dependencies will plug in.
+  taken, so parallel calls hand out different cards and none waits. It skips blocked cards itself,
+  and cards with an open blocker through `private.card_ready`.
 - `claim_card` needs the claim grant alone: it finds the card's workspace and whether the card is
   live through definer helpers, so a client with no read grant can still claim a card it was
   given. Only a caller who may see the workspace's claims (read or claim) is told who holds one;
@@ -1599,3 +1599,33 @@ The owner's rulings; the build follows `docs/plans/dependencies.md`.
   Adding and removing a link leaves a row on both cards and notifies no one.
 - **"Waiting on others"** joins the board's filters, in the URL as `?waiting=1`, and MCP's filter
   input.
+
+### Card dependencies, built
+
+- A link is a `card_dependencies` row: the waiting card, its blocker, the workspace, the author
+  and the client, stamped from the token. Composite keys on `(workspace_id, card id)` keep both
+  cards in the link's workspace; the board reads links through `card_dependency_state`, which says
+  whether each is open (`private.blocker_open`, the one definition).
+- The loop check takes a lock per workspace, then walks the links in a later statement, so two
+  sessions closing a loop from both ends cannot both pass; it refuses any isolation level but
+  read committed, where that later statement sees the other's commit. A loop refusal names the
+  card only to a caller with read.
+- The ready row is written once per waiter: each waiter's check takes a lock of its own, in id
+  order, so two blockers closing at once write one row. Its reason is `done`, `archived`,
+  `removed` or `deleted`.
+- `move_card_between` and `renumber_column` lock cards `for no key update`: `for update` waited
+  on, and deadlocked with, the key share an activity row's foreign key takes on its card.
+- Deleting a card deletes its links first, under the same waiter locks, and its waiters get the
+  ready row when it was their last open blocker.
+- MCP has `add_dependency` and `remove_dependency`; `read_card` and `list_cards` return
+  `blocked_by` and `blocks`. Both tools need read with manage cards: they read the card, and a
+  remove's delete finds its row through the read policy. On the web, the picker closes once the link
+  is made and stays open on a refusal; its input's description counts the cards that would loop,
+  since the list's arrow keys skip them.
+- The plugin's pickup skill (0.2.1) names the open cards a card waits on and asks before starting.
+- Measured on a seeded board of 220 cards, `card_ready` over every card takes about 160 ms (about
+  0.7 ms a card), mostly the workspace check of each row read (`explain analyze` in
+  `tests/integration/dependencies.test.ts`).
+- Tests: `tests/integration/dependencies.test.ts`, the dependency parts of `mcp.test.ts`,
+  `notifications.test.ts` and `claims.test.ts`, `tests/dependencies.test.ts`,
+  `tests/card-filter.test.ts`.
