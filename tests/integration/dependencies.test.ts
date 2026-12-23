@@ -482,26 +482,30 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('dependencies', () => {
     const sql = new SQL(DB_URL);
     try {
       const plan = await sql.begin(async (tx) => {
+        // Fresh statistics for the rows just seeded: the plan from current counts, not stale ones.
+        await tx`analyze public.cards, public.card_dependencies`;
         await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: max.id, role: 'authenticated' })}, true)`;
         await tx`set local role authenticated`;
-        // The function as next_card calls it, then its body inline, to see the plan inside it.
+        // The function as next_card calls it over the board, then its body for one candidate (what
+        // each call runs), to see the plan inside it.
         const called = await tx.unsafe(
           `explain (analyze, format text) select c.id from public.cards c
            where c.workspace_id = $1 and c.archived_at is null and private.card_ready(c.id)`,
           [ws.id],
         );
         const inline = await tx.unsafe(
-          `explain (analyze, format text) select c.id from public.cards c
-           where c.workspace_id = $1 and c.archived_at is null
-             and not exists (select 1 from public.card_dependency_state s where s.card_id = c.id and s.open)`,
-          [ws.id],
+          `explain (analyze, format text)
+           select not exists (select 1 from public.card_dependency_state s where s.card_id = $1 and s.open)`,
+          [waiters[0]!.id],
         );
         return { called, inline };
       });
       const ms = Number(/Execution Time: ([\d.]+) ms/.exec(planText(plan.called))?.[1]);
       console.log(`card_ready over ${waiters.length + blockers.length} cards: ${ms} ms\n${planText(plan.called)}`);
-      console.log(`its body inline:\n${planText(plan.inline)}`);
+      console.log(`its body for one candidate:\n${planText(plan.inline)}`);
       // The timing is logged, not asserted: a loaded machine would make it flake.
+      // The board query calls the function per row, and each call is one range scan of the links.
+      expect(planText(plan.called)).toContain('private.card_ready(id)');
       expect(planText(plan.inline)).toContain('card_dependencies_pkey');
       expect(Number.isFinite(ms)).toBe(true);
     } finally {
