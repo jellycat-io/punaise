@@ -44,7 +44,15 @@ import { boardBridge, type BoardBridge } from './board-bridge.ts';
 import { CardPanel } from './card-panel.tsx';
 import { useBoard } from './use-board.ts';
 import { useToday } from './use-today.ts';
-import { cardTargetAt, columnTargetAt, useDrag, type ColumnTarget, type DropTarget } from './use-drag.ts';
+import {
+  cardTargetAt,
+  columnTargetAt,
+  DROP_SLOT,
+  useDrag,
+  withSlot,
+  type ColumnTarget,
+  type DropTarget,
+} from './use-drag.ts';
 
 /** Alt with these keys moves a focused tile a step. */
 const SHIFT_KEYS: Partial<Record<string, 'up' | 'down' | 'left' | 'right'>> = {
@@ -412,13 +420,9 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           data-board-lane
           className="relative flex min-h-0 flex-1 gap-4 overflow-x-auto px-6 pb-[calc(1.5rem+var(--toast-clearance,0px))]"
         >
-          {laneSlots(data.columns, columnDrag.drag?.id ?? null, columnDrag.target?.index ?? null).map((column, at) =>
+          {withSlot(data.columns, columnDrag.drag?.id ?? null, columnDrag.target?.index ?? null).map((column) =>
             column === null ? (
-              <div
-                key="column-drop"
-                aria-hidden="true"
-                className="w-70 shrink-0 rounded-xl border-2 border-dashed border-primary bg-primary/10"
-              />
+              <div key="column-drop" aria-hidden="true" className={`w-70 shrink-0 rounded-xl ${DROP_SLOT}`} />
             ) : (
               <BoardColumn
                 key={column.id}
@@ -426,7 +430,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 labels={data.labels}
                 today={today}
                 hidden={columnDrag.drag?.id === column.id}
-                first={at === 0}
+                first={column.id === data.columns[0]?.id}
                 last={column.id === data.columns.at(-1)?.id}
                 onColumnDragStart={(event) => columnDrag.start(event, column.id)}
                 onRename={async (name) => {
@@ -557,14 +561,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
 }
 
 /** The columns in order, with null where the dragged column would land (the dragged one stays, hidden). */
-function laneSlots(columns: Column[], draggedId: string | null, index: number | null): (Column | null)[] {
-  const slots: (Column | null)[] = [...columns];
-  if (index === null) return slots;
-  const next = columns.filter((c) => c.id !== draggedId)[index];
-  slots.splice(next ? slots.indexOf(next) : slots.length, 0, null);
-  return slots;
-}
-
 function BoardColumn(props: {
   column: Column;
   members: Profile[];
@@ -624,13 +620,7 @@ function BoardColumn(props: {
     }
   }
 
-  // The cards, with an empty slot where the dragged card would land. The drop index counts the
-  // other cards only; the hidden dragged tile keeps its place, since moving it would end its drag.
-  const slots: (BoardCard | null)[] = [...props.cards];
-  if (props.dropIndex !== null) {
-    const next = props.cards.filter((c) => c.id !== props.draggedId)[props.dropIndex];
-    slots.splice(next ? slots.indexOf(next) : slots.length, 0, null);
-  }
+  const slots = withSlot(props.cards, props.draggedId, props.dropIndex);
 
   return (
     <section
@@ -697,7 +687,7 @@ function BoardColumn(props: {
             <li
               key="drop"
               aria-hidden="true"
-              className="rounded-lg border-2 border-dashed border-primary bg-primary/10"
+              className={`rounded-lg ${DROP_SLOT}`}
               style={{ height: props.dropHeight }}
             />
           ),

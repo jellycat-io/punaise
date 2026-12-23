@@ -1,6 +1,6 @@
-// Card tiles and columns dragged with native HTML5 drag events. The browser's own drag image is
-// translucent and cannot be styled, so it is replaced by a blank one and the dragged element is
-// drawn in a portal above the page.
+// Card tiles, columns and checklist items dragged with native HTML5 drag events. The browser's
+// own drag image is translucent and cannot be styled, so it is replaced by a blank one and the
+// dragged element is drawn in a portal above the page.
 import { useEffect, useRef, useState, type DragEvent, type RefObject } from 'react';
 
 export type Drag = {
@@ -20,6 +20,9 @@ export type DropTarget = { columnId: string; index: number };
 
 /** Where a column lands: its index among the other columns. */
 export type ColumnTarget = { index: number };
+
+/** Where a checklist item lands: its index among the card's other items. */
+export type ItemTarget = { index: number };
 
 /** The column under the pointer, and how many of its other tiles sit above the pointer. */
 export function cardTargetAt(event: globalThis.DragEvent, cardId: string): DropTarget | null {
@@ -46,6 +49,33 @@ export function columnTargetAt(event: globalThis.DragEvent, columnId: string): C
   return { index };
 }
 
+/** Over a checklist, how many of its other items sit above the pointer. */
+export function itemTargetAt(event: globalThis.DragEvent, itemId: string): ItemTarget | null {
+  const list = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-checklist]') : null;
+  if (!list) return null;
+  const index = [...list.querySelectorAll<HTMLElement>('[data-item-id]')].filter((row) => {
+    if (row.dataset.itemId === itemId) return false;
+    const box = row.getBoundingClientRect();
+    return box.top + box.height / 2 < event.clientY;
+  }).length;
+  return { index };
+}
+
+/** How a slot where a dragged element would land looks, at any size and radius. */
+export const DROP_SLOT = 'border-2 border-dashed border-primary bg-primary/10';
+
+/**
+ * The items with null where the dragged one would land. The drop index counts the other items
+ * only; the dragged one keeps its place, hidden, since taking it out of the page would end its drag.
+ */
+export function withSlot<T extends { id: string }>(items: T[], draggedId: string | null, index: number | null) {
+  const slots: (T | null)[] = [...items];
+  if (index === null) return slots;
+  const next = items.filter((i) => i.id !== draggedId)[index];
+  slots.splice(next ? slots.indexOf(next) : slots.length, 0, null);
+  return slots;
+}
+
 const same = <T extends object>(a: T | null, b: T | null) =>
   a === b || (a !== null && b !== null && Object.keys(a).every((k) => a[k as keyof T] === b[k as keyof T]));
 
@@ -54,14 +84,14 @@ const same = <T extends object>(a: T | null, b: T | null) =>
  * dragged element, or null where it cannot land, and `onDrop` lands it there.
  */
 export function useDrag<T extends object>(
-  kind: 'card' | 'column',
+  kind: 'card' | 'column' | 'checklist-item',
   locate: (event: globalThis.DragEvent, id: string) => T | null,
   onDrop: (id: string, target: T) => void,
 ): {
   drag: Drag | null;
   target: T | null;
   blank: RefObject<HTMLDivElement | null>;
-  start: (event: DragEvent<HTMLElement>, id: string) => void;
+  start: (event: DragEvent<HTMLElement>, id: string, shown?: HTMLElement | null) => void;
 } {
   const [drag, setDrag] = useState<Drag | null>(null);
   const [target, setTarget] = useState<T | null>(null);
@@ -85,10 +115,11 @@ export function useDrag<T extends object>(
     return () => document.removeEventListener('dragend', end);
   }, []);
 
-  function start(event: DragEvent<HTMLElement>, id: string) {
+  /** `shown` is the element the overlay stands for, when the drag starts on a handle inside it. */
+  function start(event: DragEvent<HTMLElement>, id: string, shown?: HTMLElement | null) {
     // A card dragged inside a column must not also start the column's drag.
     event.stopPropagation();
-    const box = event.currentTarget.getBoundingClientRect();
+    const box = (shown ?? event.currentTarget).getBoundingClientRect();
     event.dataTransfer.setData(`text/${kind}-id`, id);
     event.dataTransfer.effectAllowed = 'move';
     if (blank.current) event.dataTransfer.setDragImage(blank.current, 0, 0);

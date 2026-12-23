@@ -1,9 +1,10 @@
-// The dragged card's or column's overlay and the blank image that stands in for the browser's own drag image.
+// The dragged element's overlay (a card, a column or a checklist item) and the blank image that
+// stands in for the browser's own drag image.
 import { useEffect, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { Drag } from './use-drag.ts';
 
-/** The dragged card or column, drawn above everything and following the pointer. */
+/** The dragged card, column or checklist item, drawn above everything and following the pointer. */
 export function DragOverlay({ drag, children }: { drag: Drag; children: ReactNode }) {
   const [at, setAt] = useState({ x: drag.x, y: drag.y });
   useEffect(() => {

@@ -1,10 +1,17 @@
-// The card sheet's Checklist: its items in order, each ticked, edited in place, moved up or down
-// (also Alt+Up and Alt+Down) or removed, and a field to add one. Saves run one at a time and
-// say what changed through the polite live region, as the Details do.
-import { ArrowDown, ArrowUp, X } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+// The card sheet's Checklist: its items in order, each ticked, edited in place, dragged by its grip
+// or moved with Alt+Up and Alt+Down, moved or removed from its menu, and a field to add one. Saves
+// run one at a time and say what changed through the polite live region, as the Details do.
+import { ArrowDown, ArrowUp, Ellipsis, GripVertical, Trash2 } from 'lucide-react';
+import { useId, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   addChecklistItem,
@@ -18,6 +25,8 @@ import {
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { progressWords } from './checklist.ts';
+import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
+import { DROP_SLOT, itemTargetAt, useDrag, withSlot } from './use-drag.ts';
 
 export function CardChecklist(props: {
   cardId: string;
@@ -88,22 +97,48 @@ export function CardChecklist(props: {
     );
   }
 
-  function move(id: string, by: -1 | 1) {
+  /**
+   * Moves an item to the index `to` gives among the others, read from the items as the saves
+   * before it left them; null leaves it where it is.
+   */
+  function place(id: string, to: (at: number, others: ChecklistItem[]) => number | null) {
     let said = '';
     void enqueue(
       (now) => {
         const at = now.findIndex((i) => i.id === id);
-        const to = at + by;
         const item = now[at];
-        if (!item || to < 0 || to >= now.length) return null;
         const others = now.filter((i) => i.id !== id);
-        said = `${item.body} moved to ${to + 1} of ${now.length}.`;
+        const index = item ? to(at, others) : null;
+        if (!item || index === null || index === at || index < 0 || index >= now.length) return null;
+        said = `${item.body} moved to ${index + 1} of ${now.length}.`;
         return () =>
-          moveChecklistItemBetween(supabase, id, { above: others[to - 1]?.id ?? null, below: others[to]?.id ?? null });
+          moveChecklistItemBetween(supabase, id, {
+            above: others[index - 1]?.id ?? null,
+            below: others[index]?.id ?? null,
+          });
       },
       () => said,
     );
   }
+  const move = (id: string, by: -1 | 1) => place(id, (at) => at + by);
+
+  // A drop names the items it landed between, as drawn, so a save still queued ahead of it cannot
+  // shift it: it lands below the same item, or above it, or not at all if both are gone.
+  const itemDrag = useDrag('checklist-item', itemTargetAt, (id, target) => {
+    const drawn = latest.current.filter((i) => i.id !== id);
+    const above = drawn[target.index - 1]?.id;
+    const below = drawn[target.index]?.id;
+    place(id, (_, others) => {
+      const after = others.findIndex((i) => i.id === above);
+      const before = others.findIndex((i) => i.id === below);
+      if (after !== -1) return after + 1;
+      if (before !== -1) return before;
+      if (above === undefined) return 0;
+      if (below === undefined) return others.length;
+      return null;
+    });
+  });
+  const dragged = items.find((i) => i.id === itemDrag.drag?.id);
 
   function remove(id: string) {
     let body = '';
@@ -139,37 +174,52 @@ export function CardChecklist(props: {
         )}
       </h3>
       {items.length > 0 && (
-        <ul ref={list} className="space-y-1">
-          {items.map((item, index) => (
-            <ChecklistRow
-              key={item.id}
-              item={item}
-              first={index === 0}
-              last={index === items.length - 1}
-              onToggle={() => {
-                // From the latest items, so a quick second click puts the tick back.
-                let on = false;
-                void enqueue(
-                  (now) => {
-                    const current = now.find((i) => i.id === item.id);
-                    if (!current) return null;
-                    on = current.done_at === null;
-                    return () => updateChecklistItem(supabase, item.id, { done: on });
-                  },
-                  () => `${item.body} ${on ? 'checked' : 'unchecked'}, ${progress()}.`,
-                );
-              }}
-              onEdit={(body) =>
-                enqueue(
-                  () => () => updateChecklistItem(supabase, item.id, { body }),
-                  () => `Checklist item changed to ${body}.`,
-                )
-              }
-              onMove={(by) => move(item.id, by)}
-              onRemove={() => remove(item.id)}
-            />
-          ))}
+        <ul ref={list} data-checklist className="space-y-1">
+          {/* The dragged row stays in the page, hidden, so its drag goes on. */}
+          {withSlot(items, itemDrag.drag?.id ?? null, itemDrag.target?.index ?? null).map((item) =>
+            item === null ? (
+              <DropSlot key="drop" height={itemDrag.drag?.height} />
+            ) : (
+              <ChecklistRow
+                key={item.id}
+                item={item}
+                first={item.id === items[0]?.id}
+                last={item.id === items.at(-1)?.id}
+                dragged={item.id === itemDrag.drag?.id}
+                onDragStart={(event, row) => itemDrag.start(event, item.id, row)}
+                onToggle={() => {
+                  // From the latest items, so a quick second click puts the tick back.
+                  let on = false;
+                  void enqueue(
+                    (now) => {
+                      const current = now.find((i) => i.id === item.id);
+                      if (!current) return null;
+                      on = current.done_at === null;
+                      return () => updateChecklistItem(supabase, item.id, { done: on });
+                    },
+                    () => `${item.body} ${on ? 'checked' : 'unchecked'}, ${progress()}.`,
+                  );
+                }}
+                onEdit={(body) =>
+                  enqueue(
+                    () => () => updateChecklistItem(supabase, item.id, { body }),
+                    () => `Checklist item changed to ${body}.`,
+                  )
+                }
+                onMove={(by) => move(item.id, by)}
+                onRemove={() => remove(item.id)}
+              />
+            ),
+          )}
         </ul>
+      )}
+      <BlankDragImage ref={itemDrag.blank} />
+      {itemDrag.drag && dragged && (
+        <DragOverlay drag={itemDrag.drag}>
+          <div className="flex rotate-1 items-center gap-2 rounded-md border border-primary bg-popover py-1.5 pr-2 pl-8 text-sm shadow-lg">
+            <span className={dragged.done_at ? 'text-muted-foreground line-through' : ''}>{dragged.body}</span>
+          </div>
+        </DragOverlay>
       )}
       {items.length < CHECKLIST_MAX ? (
         <form className="flex gap-2" onSubmit={(e) => void add(e)}>
@@ -197,10 +247,18 @@ export function CardChecklist(props: {
   );
 }
 
+/** Where a dragged item would land, as tall as the item. */
+const DropSlot = ({ height }: { height: number | undefined }) => (
+  <li aria-hidden="true" className={`rounded-md ${DROP_SLOT}`} style={{ height }} />
+);
+
 function ChecklistRow(props: {
   item: ChecklistItem;
   first: boolean;
   last: boolean;
+  dragged: boolean;
+  /** Starts a drag from the grip; `row` is the item the overlay stands for. */
+  onDragStart: (event: DragEvent<HTMLElement>, row: HTMLElement | null) => void;
   onToggle: () => void;
   onEdit: (body: string) => Promise<void>;
   onMove: (by: -1 | 1) => void;
@@ -209,6 +267,7 @@ function ChecklistRow(props: {
   const { item } = props;
   const [editing, setEditing] = useState<string | null>(null);
   const textButton = useRef<HTMLButtonElement>(null);
+  const row = useRef<HTMLLIElement>(null);
   const ids = { field: useId() };
 
   /** Back to the text button after Enter or Escape; a blur leaves focus where the person went. */
@@ -232,7 +291,23 @@ function ChecklistRow(props: {
   }
 
   return (
-    <li className="group flex items-center gap-2 rounded-md py-0.5 pr-0.5 pl-2 hover:bg-muted/60" onKeyDown={shortcut}>
+    <li
+      ref={row}
+      data-item-id={item.id}
+      hidden={props.dragged}
+      className="group flex items-center gap-2 rounded-md py-0.5 pr-0.5 hover:bg-muted/60"
+      onKeyDown={shortcut}
+    >
+      {/* The pointer's way to reorder; the keyboard's is Alt+Up and Alt+Down, or the menu. */}
+      <span
+        draggable
+        onDragStart={(event) => props.onDragStart(event, row.current)}
+        aria-hidden="true"
+        title="Drag to reorder"
+        className="flex h-7 w-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground"
+      >
+        <GripVertical className="size-4" />
+      </span>
       <Checkbox
         data-item-toggle={item.id}
         // Named by its text directly: the text button that also shows it is gone while editing.
@@ -283,29 +358,39 @@ function ChecklistRow(props: {
           />
         </form>
       )}
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        focusableWhenDisabled
-        disabled={props.first}
-        aria-label={`Move ${item.body} up`}
-        onClick={() => props.onMove(-1)}
-      >
-        <ArrowUp aria-hidden="true" />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        focusableWhenDisabled
-        disabled={props.last}
-        aria-label={`Move ${item.body} down`}
-        onClick={() => props.onMove(1)}
-      >
-        <ArrowDown aria-hidden="true" />
-      </Button>
-      <Button variant="ghost" size="icon-sm" aria-label={`Remove ${item.body}`} onClick={props.onRemove}>
-        <X aria-hidden="true" />
-      </Button>
+      {/* The menu gives focus back to its button, Remove included: once the row is gone, the
+          removal moves it to the item that took its place. */}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          // Alt+Up and Alt+Down move the item (the row's shortcut) rather than open the menu.
+          onKeyDown={(event) => {
+            if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) event.preventBaseUIHandler();
+          }}
+          render={
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="shrink-0 text-muted-foreground"
+              aria-label={`Item actions, ${item.body}`}
+              aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+            />
+          }
+        >
+          <Ellipsis aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-44">
+          <DropdownMenuItem disabled={props.first} onClick={() => props.onMove(-1)}>
+            <ArrowUp aria-hidden="true" /> Move up
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={props.last} onClick={() => props.onMove(1)}>
+            <ArrowDown aria-hidden="true" /> Move down
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem variant="destructive" onClick={props.onRemove}>
+            <Trash2 aria-hidden="true" /> Remove
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </li>
   );
 }

@@ -51,6 +51,9 @@ is in `docs/decisions.md`, "Versioning".
 
 ### Changed
 
+- Checklist items are dragged by a grip to reorder, with the board's drag; Move up, Move down and
+  Remove are in each item's menu instead of three buttons on every row. Alt+Up and Alt+Down still
+  move an item.
 - `list_workspaces` returns each column as `{id, name, done}` instead of its name alone.
 - The `move` grant is now `manage_cards` ("Manage cards"), and it covers editing a card's title
   and description, and now a card's fields too. Grants already given keep working under the new

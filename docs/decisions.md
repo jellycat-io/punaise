@@ -1164,11 +1164,21 @@ Slice 5 of `docs/plans/kanban-v2.md` (`20261223040000_checklists.sql`).
 - **MCP:** three tools of their own, since an item has an id and a place; `update_checklist_item`
   moves first, then changes the text or the tick, as two writes: when the second fails after the
   move, the error says the item moved. Each returns the card's checklist as `{id, text, done}`.
-- **The sheet:** each item is a checkbox named by its text, a button that opens the text for
-  editing (Enter saves, Escape cancels without closing the sheet), Move up, Move down (also
-  Alt+Up and Alt+Down) and Remove; after a removal, focus goes to the next item, the one before, or
-  the add field. Saves run one at a time, each reading the items as the one before left them, and
-  each says what changed and the new count once the sheet has redrawn.
+- **The sheet:** each item is a grip, a checkbox named by its text, a button that opens the text
+  for editing (Enter saves, Escape cancels without closing the sheet), and an "Item actions" menu
+  with Move up and Move down (disabled at the ends) and Remove; the menu gives focus back to its
+  button, and once a removal has redrawn, focus goes to the next item, the one before, or the add
+  field. Alt+Up and
+  Alt+Down move an item from any of its controls, the menu button included, which they do not
+  open. The grip drags the item with the board's native drag (`use-drag.ts`: a blank drag image,
+  the row drawn in a portal, a slot where it lands, Escape cancels) and saves through the same
+  `move_checklist_item_between`; a drop names the items it landed between, so a save still
+  queued ahead of it cannot shift it. The grip is for the pointer only, hidden from screen readers
+  and out of the tab order (the owner's ruling, 2026-12-23: a button that does nothing on Enter
+  would be a dead stop, and the keyboard already has the shortcut and the menu, which is also the
+  single-pointer way to move an item). Saves run one at a
+  time, each reading the items as the one before left them, and each says what changed and the
+  new count once the sheet has redrawn.
 
 ## 2026-12-23 · Filter and sort, built
 
