@@ -1708,6 +1708,10 @@ This is a **known WCAG 2.2 AA exception** (1.4.11 and 1.4.3), the owner's inform
 - A hovered primary button is `bg-primary/80`; its text is held at 3:1 in light, not 4.5:1
   (3.44:1 on a card with the violet).
 
+The exception covers only field edges, the parts' focus rings and the hovered primary button:
+text stays at AA. So the trace's time keeps full `text-muted-foreground`, where the registry's
+`/70` would put it under 4.5:1.
+
 What stays: every behaviour, label, aria and focus change the parts carried, the local `cn`
 import, Geist, the brand tokens, the text contrast of the theme's tokens, and Punaise's own
 components outside `src/components/ui/`. `tests/contrast.test.ts` drops the field-border and
