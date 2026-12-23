@@ -3,6 +3,7 @@
 // pair below its floor fails here.
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { LABEL_COLORS } from '../src/domain/label-palette.ts';
 
 type Rgb = [number, number, number];
 
@@ -146,6 +147,15 @@ for (const [theme, selector] of [
         4.5,
       ]),
     ),
+    // A label chip: its colour's strong shade on its tint, as text, and the tint against the tile.
+    ...LABEL_COLORS.map((l): [string, Rgb, Rgb, number] => [
+      `${l} label text on its tint`,
+      c(`label-${l}`),
+      c(`label-${l}-tint`),
+      4.5,
+    ]),
+    // The chip's dot marks it apart from the tile it sits on (1.4.11).
+    ...LABEL_COLORS.map((l): [string, Rgb, Rgb, number] => [`${l} label dot on a card`, c(`label-${l}`), c('card'), 3]),
     // Dark fields are filled with --input at 30%, 50% on hover (the ui parts' dark:bg-input/30).
     ...(theme === 'dark'
       ? ([

@@ -1,0 +1,276 @@
+// The workspace settings' Labels section: the palette, each label renamed, recoloured or deleted
+// in place, and a form for a new one. Any member may change it on the web (board management);
+// deleting asks first and names how many cards carry the label.
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import {
+  countLabelUses,
+  deleteLabel,
+  LABEL_NAME_MAX,
+  listLabels,
+  updateLabel,
+  type Label as LabelRow,
+  type LabelColor,
+} from '@/db/board.ts';
+import { LABEL_COLOR_NAMES } from '@/domain/label-palette.ts';
+import { LabelChip } from '@/features/board/label-chip.tsx';
+import { ColorMenu, NewLabelForm } from '@/features/board/label-form.tsx';
+import { announceSuccess } from '@/lib/notify.ts';
+import { supabase } from '@/lib/supabase.ts';
+import { sentence } from '@/lib/utils.ts';
+
+export function LabelSettings({ workspaceId }: { workspaceId: string }) {
+  const [labels, setLabels] = useState<LabelRow[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const heading = useId();
+  // Where focus goes once a deleted label's row has gone.
+  const newName = useRef<HTMLInputElement>(null);
+
+  const reload = useCallback(
+    () =>
+      listLabels(supabase, workspaceId).then(setLabels, (e: Error) => {
+        setError(e.message);
+      }),
+    [workspaceId],
+  );
+  useEffect(() => {
+    let live = true;
+    listLabels(supabase, workspaceId).then(
+      (found) => live && setLabels(found),
+      (e: Error) => live && setError(e.message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [workspaceId]);
+
+  return (
+    <section aria-labelledby={heading} className="space-y-3">
+      <h2 id={heading} className="text-sm font-semibold">
+        Labels
+      </h2>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {sentence(error)}
+        </p>
+      )}
+      {labels === null ? (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading…
+        </p>
+      ) : labels.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No labels yet. Cards can carry up to 10.</p>
+      ) : (
+        <ul className="divide-y rounded-xl border">
+          {labels.map((label) => (
+            <LabelRowItem
+              key={label.id}
+              label={label}
+              onChanged={async (said) => {
+                setError(null);
+                announceSuccess(said);
+                await reload();
+              }}
+              onError={setError}
+              onDeleted={() => requestAnimationFrame(() => newName.current?.focus())}
+            />
+          ))}
+        </ul>
+      )}
+      <h3 className="text-sm font-medium">New label</h3>
+      <NewLabelForm
+        workspaceId={workspaceId}
+        nameRef={newName}
+        onCreated={async (label) => {
+          announceSuccess(`Label ${label.name} created.`);
+          await reload();
+        }}
+      />
+    </section>
+  );
+}
+
+function LabelRowItem(props: {
+  label: LabelRow;
+  onChanged: (said: string) => Promise<void>;
+  onError: (message: string) => void;
+  onDeleted: () => void;
+}) {
+  const { label } = props;
+  const [renaming, setRenaming] = useState(false);
+  const [name, setName] = useState(label.name);
+  const [renameError, setRenameError] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [uses, setUses] = useState<number | null>(null);
+  const renameButton = useRef<HTMLButtonElement>(null);
+  // Deleted: the row goes, so the dialog does not hand focus back to it.
+  const deleted = useRef(false);
+  const field = useRef<HTMLInputElement>(null);
+  const ids = { field: useId(), error: useId() };
+
+  async function rename(event: FormEvent) {
+    event.preventDefault();
+    const next = name.trim();
+    if (!next) return setRenameError('A label needs a name.');
+    if (next === label.name) return stopRenaming();
+    try {
+      await updateLabel(supabase, label.id, { name: next });
+      stopRenaming();
+      await props.onChanged(`Label ${label.name} renamed to ${next}.`);
+    } catch (e) {
+      setRenameError(sentence((e as Error).message.replace(/^update label: /, '')));
+    }
+  }
+
+  function stopRenaming() {
+    setRenaming(false);
+    setRenameError(null);
+    requestAnimationFrame(() => renameButton.current?.focus());
+  }
+
+  async function recolour(color: LabelColor) {
+    try {
+      await updateLabel(supabase, label.id, { color });
+      await props.onChanged(`Label ${label.name} is now ${LABEL_COLOR_NAMES[color].toLowerCase()}.`);
+    } catch (e) {
+      props.onError((e as Error).message);
+    }
+  }
+
+  async function askDelete() {
+    setUses(null);
+    setDeleting(true);
+    try {
+      setUses(await countLabelUses(supabase, label.id));
+    } catch (e) {
+      props.onError((e as Error).message);
+    }
+  }
+
+  return (
+    <li className="flex flex-wrap items-center gap-2 p-3">
+      {renaming ? (
+        <form className="flex min-w-0 flex-1 basis-60 flex-wrap gap-2" onSubmit={(e) => void rename(e)}>
+          <Label htmlFor={ids.field} className="sr-only">
+            New name for {label.name}
+          </Label>
+          <Input
+            id={ids.field}
+            ref={field}
+            autoFocus
+            className="min-w-0 flex-1 basis-32"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setRenameError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                setName(label.name);
+                stopRenaming();
+              }
+            }}
+            maxLength={LABEL_NAME_MAX}
+            autoComplete="off"
+            aria-invalid={renameError ? true : undefined}
+            aria-describedby={renameError ? ids.error : undefined}
+          />
+          <Button type="submit">Save</Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              setName(label.name);
+              stopRenaming();
+            }}
+          >
+            Cancel
+          </Button>
+          {renameError && (
+            <p id={ids.error} role="alert" className="w-full text-sm text-destructive">
+              {renameError}
+            </p>
+          )}
+        </form>
+      ) : (
+        <>
+          <span className="min-w-0 flex-1 basis-32">
+            <LabelChip label={label} />
+          </span>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              ref={renameButton}
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setName(label.name);
+                setRenaming(true);
+              }}
+            >
+              Rename<span className="sr-only"> {label.name}</span>
+            </Button>
+            <ColorMenu
+              value={label.color}
+              onChange={(color) => void recolour(color)}
+              name={`Colour of ${label.name}`}
+            />
+            <Button variant="outline" size="sm" onClick={() => void askDelete()}>
+              Delete<span className="sr-only"> {label.name}</span>
+            </Button>
+          </div>
+        </>
+      )}
+      <AlertDialog open={deleting} onOpenChange={setDeleting}>
+        <AlertDialogContent finalFocus={() => !deleted.current}>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="break-words">Delete the label {label.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {uses === null
+                ? 'Counting the cards that carry it…'
+                : uses === 0
+                  ? 'No card carries it.'
+                  : uses === 1
+                    ? 'It comes off the 1 card that carries it.'
+                    : `It comes off the ${uses} cards that carry it.`}{' '}
+              This cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                void (async () => {
+                  try {
+                    await deleteLabel(supabase, label.id);
+                    deleted.current = true;
+                    setDeleting(false);
+                    await props.onChanged(`Label ${label.name} deleted.`);
+                    props.onDeleted();
+                  } catch (e) {
+                    setDeleting(false);
+                    props.onError((e as Error).message);
+                  }
+                })();
+              }}
+            >
+              Delete label
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </li>
+  );
+}

@@ -303,6 +303,61 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(stranger.content[0]?.text).toContain('no member');
   });
 
+  test('labels over MCP: the palette under board management, a card labelled by name', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const cardsOnly = await connect(
+      (await grantedClient(max, 'Codex', marrow.id, ['read', 'create', 'manage_cards'])).token,
+    );
+    expect((await call(cardsOnly, 'create_label', { workspace_id: marrow.id, name: 'bug' })).isError).toBe(true);
+
+    const palette = await connect((await grantedClient(max, 'Claude Code', marrow.id, ['read', 'manage_board'])).token);
+    const bug = json(await call(palette, 'create_label', { workspace_id: marrow.id, name: 'bug', color: 'red' })) as {
+      id: string;
+    };
+    await call(palette, 'create_label', { workspace_id: marrow.id, name: 'ui' });
+    expect(
+      json(await call(palette, 'update_label', { workspace_id: marrow.id, label: 'UI', color: 'blue' })),
+    ).toMatchObject({ name: 'ui', color: 'blue' });
+    expect((await call(palette, 'create_label', { workspace_id: marrow.id, name: 'x', color: 'teal' })).isError).toBe(
+      true,
+    );
+
+    const created = json(
+      await call(cardsOnly, 'create_card', { workspace_id: marrow.id, title: 'Labelled', labels: ['Bug', 'ui'] }),
+    ) as { id: string; labels: { name: string }[] };
+    expect(created.labels.map((l) => l.name).toSorted()).toEqual(['bug', 'ui']);
+    const missing = await call(cardsOnly, 'create_card', { workspace_id: marrow.id, title: 'No', labels: ['nope'] });
+    expect(missing.content[0]?.text).toContain('no label "nope"; the labels are bug, ui');
+
+    const changed = json(
+      await call(cardsOnly, 'update_card', { card: created.id, remove_labels: ['ui'], priority: 'high' }),
+    ) as { labels: { id: string }[]; priority: string };
+    expect(changed).toMatchObject({ labels: [{ id: bug.id }], priority: 'high' });
+    // A label that does not exist changes nothing, the fields given with it included.
+    const refused = await call(cardsOnly, 'update_card', { card: created.id, add_labels: ['nope'], priority: 'low' });
+    expect(refused.isError).toBe(true);
+    const read = json(await call(cardsOnly, 'read_card', { card: created.id })) as {
+      labels: { name: string }[];
+      priority: string;
+    };
+    expect(read).toMatchObject({ labels: [{ name: 'bug' }], priority: 'high' });
+    const [listed] = json(await call(cardsOnly, 'list_cards', { workspace_id: marrow.id })) as {
+      cards: { labels: { name: string }[] }[];
+    }[];
+    expect(listed?.cards[0]?.labels.map((l) => l.name)).toEqual(['bug']);
+    const [found] = json(await call(cardsOnly, 'search_cards', { query: 'Labelled' })) as {
+      labels: { name: string }[];
+    }[];
+    expect(found?.labels.map((l) => l.name)).toEqual(['bug']);
+
+    expect(json(await call(palette, 'delete_label', { workspace_id: marrow.id, label: 'bug' }))).toMatchObject({
+      deleted: { id: bug.id },
+    });
+    const [workspace] = json(await call(cardsOnly, 'list_workspaces')) as { labels: { name: string }[] }[];
+    expect(workspace?.labels.map((l) => l.name)).toEqual(['ui']);
+  });
+
   test('card management keeps a card in its workspace and its columns', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');

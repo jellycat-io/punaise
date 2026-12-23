@@ -10,6 +10,7 @@ import * as board from '../src/db/board.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
 import { isIsoDate } from '../src/domain/due.ts';
 import { linkLabel, parseGithubLink, type GithubLink } from '../src/domain/github-link.ts';
+import { LABEL_COLORS } from '../src/domain/label-palette.ts';
 
 /** The largest JSON-RPC body read; the tools' own limits below keep a real call far under it. */
 const MAX_BODY_BYTES = 256 * 1024;
@@ -26,6 +27,10 @@ const urlInput = z
 const priorityInput = z.enum(board.PRIORITIES as [board.Priority, ...board.Priority[]]);
 const dueInput = z.string().refine(isIsoDate, 'a calendar date, YYYY-MM-DD').describe('A calendar date, YYYY-MM-DD');
 const assigneeInput = z.string().min(1).max(200).describe('`me`, or a member of the workspace by id or name');
+const labelsInput = z
+  .array(z.string().min(1).max(100))
+  .max(board.LABELS_PER_CARD)
+  .describe('Labels of the workspace, by name or id');
 const reasonInput = z.string().trim().min(1).max(board.BLOCKED_REASON_MAX).describe('Why the card is blocked');
 const handoffItems = (what: string) => z.array(z.string().trim().min(1).max(1000)).max(30).describe(what);
 
@@ -94,6 +99,29 @@ const columnOut = (c: board.Column) => ({ id: c.id, name: c.name, done: c.done }
 const memberOut = (m: board.Profile) => ({ id: m.id, name: m.display_name });
 
 /** A card's fields as the tools return them, its assignee named among the workspace's members. */
+/** A label as the tools return it. */
+const labelOut = (l: board.Label) => ({ id: l.id, name: l.name, color: l.color });
+
+/** A label named by id or by name, case ignored (names are unique per workspace, case ignored). */
+function findLabel(labels: board.Label[], label: string): board.Label {
+  const found = labels.find((l) => l.id === label || l.name.toLowerCase() === label.trim().toLowerCase());
+  if (!found)
+    throw new board.BoardError(
+      `no label ${quote(label)}; the labels are ${labels.map((l) => l.name).join(', ') || 'none yet'}`,
+    );
+  return found;
+}
+
+/** `read`, called once per workspace id and remembered: one tool call's lookups. */
+function once<T>(read: (ws: string) => Promise<T>): (ws: string) => Promise<T> {
+  const seen = new Map<string, Promise<T>>();
+  return (ws) => {
+    let found = seen.get(ws);
+    if (!found) seen.set(ws, (found = read(ws)));
+    return found;
+  };
+}
+
 const fieldsOut = (c: board.Card, members: board.Profile[]) => {
   const assignee = c.assignee_id ? members.find((m) => m.id === c.assignee_id) : undefined;
   return {
@@ -109,19 +137,20 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   const { db } = caller;
   const link = (c: { workspace_id: string; id: string }) => cardLink(config.appUrl, c.workspace_id, c.id);
   const summary = (c: board.Card) => ({ id: c.id, title: c.title, column_id: c.column_id, link: link(c) });
-  // Each workspace's members, read once per tool call.
-  const membersOf = () => {
-    const seen = new Map<string, Promise<board.Profile[]>>();
-    return (workspaceId: string) => {
-      let found = seen.get(workspaceId);
-      if (!found) seen.set(workspaceId, (found = board.listMembers(db, workspaceId)));
-      return found;
+  // Each workspace's members and labels, read once per tool call.
+  type Lookup = { members: (ws: string) => Promise<board.Profile[]>; labels: (ws: string) => Promise<board.Label[]> };
+  const lookup = (): Lookup => {
+    return { members: once((ws) => board.listMembers(db, ws)), labels: once((ws) => board.listLabels(db, ws)) };
+  };
+  /** A card with its fields and, when the card carries its label refs, its labels named. */
+  const withFields = async (c: board.Card & { labels?: board.CardLabelRef[] }, look: Lookup) => {
+    const [members, labels] = await Promise.all([look.members(c.workspace_id), look.labels(c.workspace_id)]);
+    return {
+      ...summary(c),
+      ...fieldsOut(c, members),
+      ...(c.labels ? { labels: c.labels.flatMap((k) => labels.filter((l) => l.id === k.label_id)).map(labelOut) } : {}),
     };
   };
-  const withFields = async (c: board.Card, members: (ws: string) => Promise<board.Profile[]>) => ({
-    ...summary(c),
-    ...fieldsOut(c, await members(c.workspace_id)),
-  });
   /** `me`, a member's id, or a member's name, case ignored; a name two members share is refused. */
   const assigneeId = async (workspaceId: string, who: string): Promise<string> => {
     if (who.trim().toLowerCase() === 'me') return caller.userId;
@@ -171,6 +200,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           repository: w.repository,
           columns: (await board.listColumns(db, w.id)).map(columnOut),
           members: (await board.listMembers(db, w.id)).map(memberOut),
+          labels: (await board.listLabels(db, w.id)).map(labelOut),
         })),
       ),
     ),
@@ -179,21 +209,24 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   server.registerTool(
     'list_cards',
     {
-      description: 'Every card of a workspace, grouped by column, with its priority, due date, block and assignee.',
+      description:
+        'Every card of a workspace, grouped by column, with its priority, due date, block, assignee and labels.',
       inputSchema: { workspace_id: z.string().uuid() },
       annotations: { readOnlyHint: true },
     },
     run('list_cards', async ({ workspace_id }: { workspace_id: string }) => {
-      const [columns, cards, members] = await Promise.all([
+      const [columns, cards] = await Promise.all([
         board.listColumns(db, workspace_id),
         board.listCards(db, workspace_id),
-        board.listMembers(db, workspace_id),
       ]);
-      return columns.map((c) => ({
-        column: c.name,
-        done: c.done,
-        cards: cards.filter((k) => k.column_id === c.id).map((k) => ({ ...summary(k), ...fieldsOut(k, members) })),
-      }));
+      const look = lookup();
+      return Promise.all(
+        columns.map(async (c) => ({
+          column: c.name,
+          done: c.done,
+          cards: await Promise.all(cards.filter((k) => k.column_id === c.id).map((k) => withFields(k, look))),
+        })),
+      );
     }),
   );
 
@@ -205,8 +238,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       annotations: { readOnlyHint: true },
     },
     run('search_cards', async ({ query, workspace_id }: { query: string; workspace_id?: string | undefined }) => {
-      const members = membersOf();
-      return Promise.all((await board.searchCards(db, query, workspace_id)).map((c) => withFields(c, members)));
+      const look = lookup();
+      return Promise.all((await board.searchCards(db, query, workspace_id)).map((c) => withFields(c, look)));
     }),
   );
 
@@ -230,6 +263,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         archived_at: c.archived_at,
         description: c.description,
         ...fieldsOut(c, await board.listMembers(db, c.workspace_id)),
+        labels: (await withFields(c, lookup())).labels ?? [],
         links: c.links.map(linkOut),
         comments: c.comments.map((m) => ({
           at: m.created_at,
@@ -253,7 +287,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'Pins a new card, in the first column unless one is named, with any of its fields: priority, due date, ' +
-        'assignee, and a block (`blocked`, or a `blocked_reason`, which blocks it too).',
+        'assignee, labels (existing ones, by name or id) and a block (`blocked`, or a `blocked_reason`, which ' +
+        'blocks it too).',
       inputSchema: {
         workspace_id: z.string().uuid(),
         title: z.string().trim().min(1).max(200),
@@ -264,6 +299,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         assignee: assigneeInput.optional(),
         blocked: z.boolean().optional(),
         blocked_reason: reasonInput.optional(),
+        labels: labelsInput.optional(),
       },
     },
     run(
@@ -278,8 +314,12 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         assignee?: string | undefined;
         blocked?: boolean | undefined;
         blocked_reason?: string | undefined;
+        labels?: string[] | undefined;
       }) => {
         const columnId = a.column ? await columnByName(db, a.workspace_id, a.column) : undefined;
+        const look = lookup();
+        const palette = a.labels?.length ? await look.labels(a.workspace_id) : [];
+        const labelIds = [...new Set((a.labels ?? []).map((l) => findLabel(palette, l).id))];
         const assignee = a.assignee ? await assigneeId(a.workspace_id, a.assignee) : undefined;
         const created = await board.createCard(db, {
           workspaceId: a.workspace_id,
@@ -292,8 +332,11 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           // Passed as given, so `blocked: false` with a reason meets the contradiction's refusal.
           ...(a.blocked !== undefined ? { blocked: a.blocked } : {}),
           ...(a.blocked_reason ? { blockedReason: a.blocked_reason } : {}),
+          ...(labelIds.length ? { labelIds } : {}),
         });
-        return withFields(created, membersOf());
+        // Labels put on in one call share their time, so they read back by id, as here.
+        const labels = labelIds.toSorted().map((label_id) => ({ label_id }));
+        return withFields({ ...created, labels }, look);
       },
     ),
   );
@@ -458,13 +501,77 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     }),
   );
 
+  const workspaceLabel = { workspace_id: z.string().uuid(), label: z.string().trim().min(1).max(100) };
+  const labelColor = z.enum(LABEL_COLORS).describe(`One of ${LABEL_COLORS.join(', ')}`);
+
+  server.registerTool(
+    'create_label',
+    {
+      description:
+        "Adds a label to the workspace's palette, for cards to carry. Names are unique per workspace, case " +
+        'ignored, up to 30 characters. Needs the manage_board grant.',
+      inputSchema: {
+        workspace_id: z.string().uuid(),
+        name: z.string().trim().min(1).max(board.LABEL_NAME_MAX),
+        color: labelColor.default('gray'),
+      },
+    },
+    run('create_label', async (a: { workspace_id: string; name: string; color: board.LabelColor }) =>
+      labelOut(await board.createLabel(db, a.workspace_id, { name: a.name, color: a.color })),
+    ),
+  );
+
+  server.registerTool(
+    'update_label',
+    {
+      description: 'Renames or recolours a label, named by id or by name. Needs the manage_board grant.',
+      inputSchema: {
+        ...workspaceLabel,
+        name: z.string().trim().min(1).max(board.LABEL_NAME_MAX).optional(),
+        color: labelColor.optional(),
+      },
+    },
+    run(
+      'update_label',
+      async (a: {
+        workspace_id: string;
+        label: string;
+        name?: string | undefined;
+        color?: board.LabelColor | undefined;
+      }) => {
+        const label = findLabel(await board.listLabels(db, a.workspace_id), a.label);
+        return labelOut(
+          await board.updateLabel(db, label.id, {
+            ...(a.name !== undefined ? { name: a.name } : {}),
+            ...(a.color !== undefined ? { color: a.color } : {}),
+          }),
+        );
+      },
+    ),
+  );
+
+  server.registerTool(
+    'delete_label',
+    {
+      description:
+        'Deletes a label, named by id or by name, and takes it off every card that carries it. Needs the ' +
+        'manage_board grant.',
+      inputSchema: workspaceLabel,
+      annotations: { destructiveHint: true },
+    },
+    run('delete_label', async (a: { workspace_id: string; label: string }) => {
+      const label = findLabel(await board.listLabels(db, a.workspace_id), a.label);
+      return { deleted: labelOut(await board.deleteLabel(db, label.id)) };
+    }),
+  );
+
   server.registerTool(
     'update_card',
     {
       description:
         "Changes a card's title, description or fields; give only what changes, null to clear a due date, an " +
         'assignee or a block reason. A reason blocks the card; `blocked: false` unblocks it and clears the ' +
-        'reason. Needs the manage_cards ' +
+        'reason. `add_labels` and `remove_labels` take existing labels by name or id. Needs the manage_cards ' +
         "grant. Each change is attributed to this client and shows in the card's activity.",
       inputSchema: {
         card: cardInput,
@@ -475,6 +582,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         assignee: assigneeInput.nullable().optional(),
         blocked: z.boolean().optional(),
         blocked_reason: reasonInput.nullable().optional(),
+        add_labels: labelsInput.optional(),
+        remove_labels: labelsInput.optional(),
       },
     },
     run(
@@ -488,21 +597,39 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         assignee?: string | null | undefined;
         blocked?: boolean | undefined;
         blocked_reason?: string | null | undefined;
+        add_labels?: string[] | undefined;
+        remove_labels?: string[] | undefined;
       }) => {
         const id = cardRef(a.card);
+        const { add_labels: adding = [], remove_labels: removing = [], card: _card, ...fields } = a;
+        const labelled = adding.length > 0 || removing.length > 0;
+        const hasFields = Object.values(fields).some((v) => v !== undefined);
+        if (!labelled && !hasFields) throw new board.BoardError('update card: nothing to change');
+        const current = await board.readCard(db, id);
+        const look = lookup();
+        const palette = labelled ? await look.labels(current.workspace_id) : [];
+        // Resolved before any write, so a label that does not exist changes nothing.
+        const add = adding.map((l) => findLabel(palette, l).id);
+        const remove = removing.map((l) => findLabel(palette, l).id);
         let assignee: string | null | undefined = a.assignee === null ? null : undefined;
-        if (a.assignee) assignee = await assigneeId((await board.readCard(db, id)).workspace_id, a.assignee);
-        const edited = await board.updateCard(db, id, {
-          ...(a.title !== undefined ? { title: a.title } : {}),
-          ...(a.description !== undefined ? { description: a.description } : {}),
-          ...(a.priority !== undefined ? { priority: a.priority } : {}),
-          ...(a.due !== undefined ? { dueOn: a.due } : {}),
-          ...(assignee !== undefined ? { assigneeId: assignee } : {}),
-          // A reason given alone blocks the card, as it does at creation.
-          ...(a.blocked !== undefined ? { blocked: a.blocked } : a.blocked_reason ? { blocked: true } : {}),
-          ...(a.blocked_reason !== undefined ? { blockedReason: a.blocked_reason } : {}),
-        });
-        return { ...(await withFields(edited, membersOf())), description: edited.description };
+        if (a.assignee) assignee = await assigneeId(current.workspace_id, a.assignee);
+        // One transaction: the fields and the labels land together, or none of it does.
+        const edited = await board.updateCard(
+          db,
+          id,
+          {
+            ...(a.title !== undefined ? { title: a.title } : {}),
+            ...(a.description !== undefined ? { description: a.description } : {}),
+            ...(a.priority !== undefined ? { priority: a.priority } : {}),
+            ...(a.due !== undefined ? { dueOn: a.due } : {}),
+            ...(assignee !== undefined ? { assigneeId: assignee } : {}),
+            // A reason given alone blocks the card, as it does at creation.
+            ...(a.blocked !== undefined ? { blocked: a.blocked } : a.blocked_reason ? { blocked: true } : {}),
+            ...(a.blocked_reason !== undefined ? { blockedReason: a.blocked_reason } : {}),
+          },
+          { add, remove },
+        );
+        return { ...(await withFields(edited, look)), description: edited.description };
       },
     ),
   );

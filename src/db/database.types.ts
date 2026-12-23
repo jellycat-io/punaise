@@ -55,6 +55,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"card_labels": {
+                  Row: {
+                    "card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"label_id": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"label_id": string,"workspace_id": string
+                  }
+                  Update: {
+                    "card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"label_id"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "card_labels_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_labels_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_labels_label_id_fkey"
+      columns: ["label_id"]
+isOneToOne: false
+      referencedRelation: "labels"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_labels_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"card_links": {
                   Row: {
                     "card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"id": string,"kind": Database["public"]['Enums']["link_kind"],"owner": string,"ref": string,"repo": string,"url": string,"workspace_id": string
@@ -171,6 +209,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "comments_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"labels": {
+                  Row: {
+                    "client_id": string | null,"client_name": string | null,"color": Database["public"]['Enums']["label_color"],"created_at": string,"created_by": string | null,"id": string,"name": string,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id"?: string | null,"client_name"?: string | null,"color"?: Database["public"]['Enums']["label_color"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"workspace_id": string
+                  }
+                  Update: {
+                    "client_id"?: string | null,"client_name"?: string | null,"color"?: Database["public"]['Enums']["label_color"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "labels_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "labels_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
@@ -310,7 +374,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "create_card":
-{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"col"?: string,"description"?: string,"due_on"?: string,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
+{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"col"?: string,"description"?: string,"due_on"?: string,"labels"?: (string)[],"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
               "archived_at": string | null,
 "assignee_id": string | null,
 "blocked_at": string | null,
@@ -391,6 +455,22 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"set_card_labels":
+{ Args: { "add"?: (string)[],"card": string,"remove"?: (string)[] }; Returns: {
+              "card_id": string,
+"client_id": string | null,
+"client_name": string | null,
+"created_at": string,
+"created_by": string | null,
+"label_id": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "card_labels"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "set_client_grants":
 { Args: { "actions": (Database["public"]['Enums']["grant_action"])[],"client": string,"client_name": string,"workspaces": (string)[] }; Returns: undefined
                            },
@@ -407,10 +487,34 @@ isOneToOne: false
         to: "columns"
         isOneToOne: false
         isSetofReturn: true
+      } },
+"update_card":
+{ Args: { "add_labels"?: (string)[],"card": string,"fields"?: Json,"remove_labels"?: (string)[] }; Returns: {
+              "archived_at": string | null,
+"assignee_id": string | null,
+"blocked_at": string | null,
+"blocked_reason": string | null,
+"column_id": string | null,
+"created_at": string,
+"created_by": string | null,
+"description": string,
+"due_on": string | null,
+"id": string,
+"position": number,
+"priority": Database["public"]['Enums']["card_priority"],
+"title": string,
+"updated_at": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "cards"
+        isOneToOne: false
+        isSetofReturn: true
       } }
           }
           Enums: {
-            "card_priority": "none"|"low"|"medium"|"high"|"urgent","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
+            "card_priority": "none"|"low"|"medium"|"high"|"urgent","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -530,7 +634,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "card_priority": ["none", "low", "medium", "high", "urgent"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
+            "card_priority": ["none", "low", "medium", "high", "urgent"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
           }
         }
 } as const

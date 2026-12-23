@@ -16,9 +16,14 @@ export type Comment = Tables['comments']['Row'] & { author: Profile | null };
 export type Activity = Tables['activity']['Row'] & { actor: Profile | null };
 export type CardLink = Tables['card_links']['Row'] & { author: Profile | null };
 /** A card as the board draws it: with its links' refs, for the tile's badge. */
-export type BoardCard = Card & { links: Pick<CardLink, 'ref'>[] };
+export type Label = Tables['labels']['Row'];
+export type LabelColor = Database['public']['Enums']['label_color'];
+/** The labels a card carries, by id; the workspace's palette names and paints them. */
+export type CardLabelRef = { label_id: string };
+export type BoardCard = Card & { links: Pick<CardLink, 'ref'>[]; labels: CardLabelRef[] };
 export type CardDetail = Card & {
   column: Pick<Column, 'id' | 'name'> | null;
+  labels: CardLabelRef[];
   comments: Comment[];
   links: CardLink[];
   activity: Activity[];
@@ -46,6 +51,10 @@ const REFUSED: Record<string, string> = {
   cards_blocked_reason_not_blank: 'a block reason needs some text',
   cards_blocked_reason_needs_block: 'only a blocked card has a block reason',
   cards_assignee_id_fkey: 'that person no longer has an account',
+  labels_name_unique: 'a label with that name is already in this workspace',
+  labels_name_length: 'a label name is 1 to 30 characters',
+  labels_name_not_blank: 'a label needs a name',
+  card_labels_pkey: 'the card already carries that label',
   card_links_owner_valid: 'not a GitHub account name',
   card_links_repo_valid: 'not a GitHub repository name',
   card_links_kind_supported: 'only pull request links for now',
@@ -213,13 +222,15 @@ export async function listCards(db: Db, workspaceId: string): Promise<BoardCard[
   return must(
     await db
       .from('cards')
-      .select('*, links:card_links(ref)')
+      .select('*, links:card_links(ref), labels:card_labels(label_id)')
       .eq('workspace_id', workspaceId)
       .is('archived_at', null)
       .order('position')
       // Ties, if any, in the order the column's renumber keeps them.
       .order('id')
-      .order('created_at', { referencedTable: 'card_links' }),
+      .order('created_at', { referencedTable: 'card_links' })
+      .order('created_at', { referencedTable: 'card_labels' })
+      .order('label_id', { referencedTable: 'card_labels' }),
     'list cards',
   );
 }
@@ -238,20 +249,37 @@ export async function listArchivedCards(db: Db, workspaceId: string): Promise<Ca
 }
 
 /** Title and description, case-insensitive; `%` and `_` in the query are literal. Archived cards are left out. */
-export async function searchCards(db: Db, query: string, workspaceId?: string): Promise<Card[]> {
+export async function searchCards(
+  db: Db,
+  query: string,
+  workspaceId?: string,
+): Promise<(Card & { labels: CardLabelRef[] })[]> {
   const term = `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
   let q = db
     .from('cards')
-    .select('*')
+    .select('*, labels:card_labels(label_id)')
     .or(`title.ilike.${JSON.stringify(term)},description.ilike.${JSON.stringify(term)}`)
     .is('archived_at', null);
   if (workspaceId) q = q.eq('workspace_id', workspaceId);
-  return must(await q.order('updated_at', { ascending: false }).limit(50), 'search cards');
+  return must(
+    await q
+      .order('updated_at', { ascending: false })
+      .order('created_at', { referencedTable: 'card_labels' })
+      .order('label_id', { referencedTable: 'card_labels' })
+      .limit(50),
+    'search cards',
+  );
 }
 
 export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
-  const card: Card & { column: CardDetail['column'] } = must(
-    await db.from('cards').select('*, column:columns(id, name)').eq('id', cardId).maybeSingle(),
+  const card: Card & { column: CardDetail['column']; labels: CardLabelRef[] } = must(
+    await db
+      .from('cards')
+      .select('*, column:columns(id, name), labels:card_labels(label_id)')
+      .eq('id', cardId)
+      .order('created_at', { referencedTable: 'card_labels' })
+      .order('label_id', { referencedTable: 'card_labels' })
+      .maybeSingle(),
     'read card',
   );
   const comments = must(
@@ -293,9 +321,17 @@ export type CardFields = {
  */
 export async function createCard(
   db: Db,
-  card: { workspaceId: string; title: string; description?: string; columnId?: string } & CardFields,
+  card: {
+    workspaceId: string;
+    title: string;
+    description?: string;
+    columnId?: string;
+    labelIds?: string[];
+  } & CardFields,
 ): Promise<Card> {
   refuseContradiction('create card', card);
+  if (card.labelIds && new Set(card.labelIds).size > LABELS_PER_CARD)
+    throw new BoardError(`create card: a card carries at most ${LABELS_PER_CARD} labels`);
   return must(
     await db
       .rpc('create_card', {
@@ -308,6 +344,7 @@ export async function createCard(
         ...(card.assigneeId ? { assignee: card.assigneeId } : {}),
         ...(card.blocked ? { blocked: true } : {}),
         ...(card.blockedReason ? { blocked_reason: card.blockedReason } : {}),
+        ...(card.labelIds?.length ? { labels: card.labelIds } : {}),
       })
       .maybeSingle(),
     'create card',
@@ -457,26 +494,43 @@ export const DESCRIPTION_MAX = 20000;
  * Changes a card's title, description or fields; only what is given changes. An MCP client needs
  * `manage_cards`. Each change leaves its own activity row.
  */
+/**
+ * Changes a card's title, description, fields and labels in one transaction (`public.update_card`):
+ * all of it lands or none of it does. Only what `patch` and `labels` name changes; null clears.
+ */
 export async function updateCard(
   db: Db,
   cardId: string,
   patch: { title?: string; description?: string } & CardFields,
-): Promise<Card> {
+  labels: { add?: string[]; remove?: string[] } = {},
+): Promise<Card & { labels: CardLabelRef[] }> {
   refuseContradiction('update card', patch);
   if (patch.description !== undefined && [...patch.description].length > DESCRIPTION_MAX)
     throw new BoardError(`update card: the description is over the ${DESCRIPTION_MAX} character limit`);
-  const row: Tables['cards']['Update'] = {
+  const fields = {
     ...(patch.title !== undefined ? { title: patch.title } : {}),
     ...(patch.description !== undefined ? { description: patch.description } : {}),
     ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
     ...(patch.dueOn !== undefined ? { due_on: patch.dueOn } : {}),
     ...(patch.assigneeId !== undefined ? { assignee_id: patch.assigneeId } : {}),
-    // Any time marks it blocked: the guard keeps the first block's time or stamps its own clock.
-    ...(patch.blocked !== undefined ? { blocked_at: patch.blocked ? new Date().toISOString() : null } : {}),
+    // The guard keeps the first block's time, or stamps its own clock.
+    ...(patch.blocked !== undefined ? { blocked: patch.blocked } : {}),
     ...(patch.blockedReason !== undefined ? { blocked_reason: patch.blockedReason } : {}),
   };
-  if (Object.keys(row).length === 0) throw new BoardError('update card: nothing to change');
-  return must(await db.from('cards').update(row).eq('id', cardId).select().maybeSingle(), 'update card');
+  const add = labels.add ?? [];
+  const remove = labels.remove ?? [];
+  if (Object.keys(fields).length === 0 && add.length === 0 && remove.length === 0)
+    throw new BoardError('update card: nothing to change');
+  const card: Card = must(
+    await db.rpc('update_card', { card: cardId, fields, add_labels: add, remove_labels: remove }).maybeSingle(),
+    'update card',
+  );
+  // Read after the call: an embedded select would see the statement's snapshot, from before it.
+  const carried = must(
+    await db.from('card_labels').select('label_id').eq('card_id', cardId).order('created_at').order('label_id'),
+    'update card',
+  );
+  return { ...card, labels: carried };
 }
 
 /** Hides a card from the board; the database stamps the time. An MCP client needs `manage_cards`. */
@@ -506,4 +560,76 @@ export async function restoreCard(db: Db, cardId: string, columnId?: string): Pr
 /** Deletes a card for good, with its comments and links: the web's own, by its author or an owner. */
 export async function deleteCard(db: Db, cardId: string): Promise<Card> {
   return must(await db.from('cards').delete().eq('id', cardId).select().maybeSingle(), 'delete card');
+}
+
+/** The longest label name the database accepts (`labels_name_length`). */
+export const LABEL_NAME_MAX = 30;
+/** The most labels one card carries (`private.guard_card_label_insert`). */
+export const LABELS_PER_CARD = 10;
+
+/** A workspace's labels, by name. */
+export async function listLabels(db: Db, workspaceId: string): Promise<Label[]> {
+  return must(
+    await db.from('labels').select('*').eq('workspace_id', workspaceId).order('name').order('id'),
+    'list labels',
+  );
+}
+
+/** A new label in the workspace's palette; board management. */
+export async function createLabel(
+  db: Db,
+  workspaceId: string,
+  label: { name: string; color: LabelColor },
+): Promise<Label> {
+  return must(
+    await db
+      .from('labels')
+      .insert({ workspace_id: workspaceId, name: label.name.trim(), color: label.color })
+      .select()
+      .maybeSingle(),
+    'create label',
+  );
+}
+
+/** Renames or recolours a label; board management. */
+export async function updateLabel(
+  db: Db,
+  labelId: string,
+  change: { name?: string; color?: LabelColor },
+): Promise<Label> {
+  const row = {
+    ...(change.name !== undefined ? { name: change.name.trim() } : {}),
+    ...(change.color !== undefined ? { color: change.color } : {}),
+  };
+  if (Object.keys(row).length === 0) throw new BoardError('update label: nothing to change');
+  return must(await db.from('labels').update(row).eq('id', labelId).select().maybeSingle(), 'update label');
+}
+
+/** Deletes a label and takes it off every card; board management. */
+export async function deleteLabel(db: Db, labelId: string): Promise<Label> {
+  return must(await db.from('labels').delete().eq('id', labelId).select().maybeSingle(), 'delete label');
+}
+
+/**
+ * Puts labels on a card and takes others off, in one transaction; card management. A label
+ * already there, or not there to take off, is left as it is. Returns the labels the card carries.
+ */
+export async function setCardLabels(
+  db: Db,
+  cardId: string,
+  change: { add?: string[]; remove?: string[] },
+): Promise<CardLabelRef[]> {
+  const result = await db.rpc('set_card_labels', { card: cardId, add: change.add ?? [], remove: change.remove ?? [] });
+  if (result.error) throw new BoardError(`set labels: ${words(result.error.message)}`);
+  return result.data.map((k) => ({ label_id: k.label_id }));
+}
+
+/** How many cards carry the label, archived ones included. */
+export async function countLabelUses(db: Db, labelId: string): Promise<number> {
+  const { count, error } = await db
+    .from('card_labels')
+    .select('card_id', { count: 'exact', head: true })
+    .eq('label_id', labelId);
+  if (error) throw new BoardError(`count label uses: ${words(error.message)}`);
+  return count ?? 0;
 }

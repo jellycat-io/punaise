@@ -27,8 +27,8 @@
  * shadcn/ui theme (docs/decisions.md, "A neutral theme"): shadcn's neutral greys for the page,
  * cards, muted, secondary and accent surfaces and borders; the brand's violet (light) and
  * lavender (dark) only for primary and ring, which also paint the checked checkbox and the mark.
- * Hex so tests/contrast.test.ts can measure every pair. --column, --agent and the --client-*
- * colours of known MCP clients are Punaise's own.
+ * Hex so tests/contrast.test.ts can measure every pair. --column, --agent, the --client-*
+ * colours of known MCP clients and the --label-* palette are Punaise's own.
  */
 :root {
   color-scheme: light;
@@ -71,6 +71,23 @@
   --client-claude-foreground: #0a0a0a;
   --client-codex: #0a0a0a;
   --client-codex-foreground: #ffffff;
+  /* Labels: Tailwind's 800 on its 100 here, 200 on 950 in dark (src/domain/label-palette.ts). */
+  --label-gray: #1f2937;
+  --label-gray-tint: #f3f4f6;
+  --label-red: #991b1b;
+  --label-red-tint: #fee2e2;
+  --label-orange: #9a3412;
+  --label-orange-tint: #ffedd5;
+  --label-yellow: #854d0e;
+  --label-yellow-tint: #fef9c3;
+  --label-green: #166534;
+  --label-green-tint: #dcfce7;
+  --label-blue: #1e40af;
+  --label-blue-tint: #dbeafe;
+  --label-purple: #6b21a8;
+  --label-purple-tint: #f3e8ff;
+  --label-pink: #9d174d;
+  --label-pink-tint: #fce7f3;
 }
 .dark {
   color-scheme: dark;
@@ -112,6 +129,22 @@
   --client-claude-foreground: #0a0a0a;
   --client-codex: #fafafa;
   --client-codex-foreground: #0a0a0a;
+  --label-gray: #e5e7eb;
+  --label-gray-tint: #030712;
+  --label-red: #fecaca;
+  --label-red-tint: #450a0a;
+  --label-orange: #fed7aa;
+  --label-orange-tint: #431407;
+  --label-yellow: #fef08a;
+  --label-yellow-tint: #422006;
+  --label-green: #bbf7d0;
+  --label-green-tint: #052e16;
+  --label-blue: #bfdbfe;
+  --label-blue-tint: #172554;
+  --label-purple: #e9d5ff;
+  --label-purple-tint: #3b0764;
+  --label-pink: #fbcfe8;
+  --label-pink-tint: #500724;
 }
 
 @theme inline {
@@ -158,6 +191,22 @@
   --color-client-claude-foreground: var(--client-claude-foreground);
   --color-client-codex: var(--client-codex);
   --color-client-codex-foreground: var(--client-codex-foreground);
+  --color-label-gray: var(--label-gray);
+  --color-label-gray-tint: var(--label-gray-tint);
+  --color-label-red: var(--label-red);
+  --color-label-red-tint: var(--label-red-tint);
+  --color-label-orange: var(--label-orange);
+  --color-label-orange-tint: var(--label-orange-tint);
+  --color-label-yellow: var(--label-yellow);
+  --color-label-yellow-tint: var(--label-yellow-tint);
+  --color-label-green: var(--label-green);
+  --color-label-green-tint: var(--label-green-tint);
+  --color-label-blue: var(--label-blue);
+  --color-label-blue-tint: var(--label-blue-tint);
+  --color-label-purple: var(--label-purple);
+  --color-label-purple-tint: var(--label-purple-tint);
+  --color-label-pink: var(--label-pink);
+  --color-label-pink-tint: var(--label-pink-tint);
 }
 
 @layer base {

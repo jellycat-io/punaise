@@ -1,6 +1,7 @@
 // A workspace's settings page (`/w/<id>/settings`): its name and GitHub repository, changed in
-// place, and a danger zone that deletes it behind a dialog asking for the name. All are for a
-// workspace owner on the web; the database refuses anyone else (docs/decisions.md).
+// place, its labels, and a danger zone that deletes it behind a dialog asking for the name. The
+// labels are any member's; the rest is a workspace owner's, and the database refuses anyone else
+// (docs/decisions.md).
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
@@ -34,6 +35,7 @@ import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { sentence } from '@/lib/utils.ts';
 import { useLeaveGoneWorkspace } from './gone.ts';
+import { LabelSettings } from './label-settings.tsx';
 
 type Loaded = { workspace: Workspace | null; owner: boolean };
 
@@ -106,10 +108,14 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
         <>
           <RenameForm workspace={workspace} onRenamed={renamed} onVanished={vanished} />
           <RepositoryForm workspace={workspace} onSaved={renamed} onVanished={vanished} />
+          <LabelSettings workspaceId={workspace.id} />
           <DangerZone workspace={workspace} onVanished={vanished} />
         </>
       ) : (
-        <p className="text-sm text-muted-foreground">Only a workspace owner can change or delete it.</p>
+        <>
+          <p className="text-sm text-muted-foreground">Only a workspace owner can rename or delete it.</p>
+          <LabelSettings workspaceId={workspace.id} />
+        </>
       )}
     </div>
   );

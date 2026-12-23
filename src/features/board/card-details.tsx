@@ -1,25 +1,53 @@
-// The card sheet's Details: priority, assignee, due date and the block with its reason. Each
+// The card sheet's Details: priority, assignee, due date, the block with its reason, and labels. Each
 // field saves on its own (the date and the reason when they lose focus) and says what changed
 // through the polite live region, as reorders do, with no toast.
+import { Plus, Tags } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { BLOCKED_REASON_MAX, PRIORITIES, updateCard, type Card, type CardFields, type Profile } from '@/db/board.ts';
+import {
+  BLOCKED_REASON_MAX,
+  LABELS_PER_CARD,
+  PRIORITIES,
+  setCardLabels,
+  updateCard,
+  type Card,
+  type CardFields,
+  type CardLabelRef,
+  type Label,
+  type Profile,
+} from '@/db/board.ts';
 import { formatDue } from '@/domain/due.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { LabelChip } from './label-chip.tsx';
+import { labelsOf } from './labels.ts';
+import { NewLabelForm } from './label-form.tsx';
 import { PRIORITY_LABELS } from './priority.ts';
 
 const NOBODY = 'nobody';
 const FIELD_LABEL = 'text-sm font-medium';
 
 export function CardDetails(props: {
-  card: Card;
+  card: Card & { labels: CardLabelRef[] };
   members: Profile[];
+  /** The workspace's label palette. */
+  labels: Label[];
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   onChanged: () => Promise<void>;
@@ -34,7 +62,16 @@ export function CardDetails(props: {
     due: useId(),
     blocked: useId(),
     reason: useId(),
+    labels: useId(),
+    cap: useId(),
   };
+  const [creating, setCreating] = useState(false);
+  // Toggles still saving, by label id: the menu shows them at once and a second toggle reads them.
+  const [pending, setPending] = useState<Record<string, boolean>>({});
+  // "Create label…" hands focus to the form it opens, not back to the menu's button.
+  const toCreate = useRef(false);
+  const labelsButton = useRef<HTMLButtonElement>(null);
+  const labelName = useRef<HTMLInputElement>(null);
   const [due, setDue] = useState<string | null>(null);
   const [reason, setReason] = useState<string | null>(null);
 
@@ -42,14 +79,18 @@ export function CardDetails(props: {
   // blur (the reason before the unblock, the typed date before Clear).
   const queue = useRef(Promise.resolve());
   function save(patch: CardFields, said: string): Promise<void> {
-    const run = queue.current.then(() => write(patch, said));
+    return enqueue(() => updateCard(supabase, card.id, patch), said);
+  }
+
+  function enqueue(change: () => Promise<unknown>, said: string): Promise<void> {
+    const run = queue.current.then(() => write(change, said));
     queue.current = run;
     return run;
   }
 
-  async function write(patch: CardFields, said: string) {
+  async function write(change: () => Promise<unknown>, said: string) {
     try {
-      await updateCard(supabase, card.id, patch);
+      await change();
       props.onError(null);
       announceSuccess(said);
       await props.onChanged();
@@ -77,6 +118,23 @@ export function CardDetails(props: {
   }
 
   const people = props.members.map((m) => ({ value: m.id, label: m.display_name }));
+  const chosen = labelsOf(card.labels, props.labels);
+  const carries = (id: string) => pending[id] ?? card.labels.some((k) => k.label_id === id);
+  const full = props.labels.filter((l) => carries(l.id)).length >= LABELS_PER_CARD;
+  function toggle(label: Label, on: boolean) {
+    setPending((p) => ({ ...p, [label.id]: on }));
+    void enqueue(
+      () => setCardLabels(supabase, card.id, on ? { add: [label.id] } : { remove: [label.id] }),
+      on ? `Label ${label.name} added.` : `Label ${label.name} removed.`,
+    ).then(() =>
+      // A later toggle of the same label keeps its own pending value.
+      setPending((p) => {
+        if (p[label.id] !== on) return p;
+        const { [label.id]: _done, ...rest } = p;
+        return rest;
+      }),
+    );
+  }
   return (
     <section className="space-y-3" aria-labelledby={ids.heading}>
       <h3 id={ids.heading} className="text-xs font-semibold text-muted-foreground uppercase">
@@ -201,6 +259,93 @@ export function CardDetails(props: {
               />
             </div>
           )}
+        </div>
+
+        <div className="space-y-1.5 sm:col-span-2">
+          <span id={ids.labels} className={`block ${FIELD_LABEL}`}>
+            Labels
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {chosen.length === 0 ? (
+              <span className="text-sm text-muted-foreground">None</span>
+            ) : (
+              <ul aria-labelledby={ids.labels} className="contents">
+                {chosen.map((l) => (
+                  <li key={l.id} className="contents">
+                    <LabelChip label={l} />
+                  </li>
+                ))}
+              </ul>
+            )}
+            <DropdownMenu
+              onOpenChange={(open) => {
+                if (open) toCreate.current = false;
+              }}
+            >
+              <DropdownMenuTrigger render={<Button ref={labelsButton} variant="outline" size="sm" />}>
+                <Tags aria-hidden="true" /> Edit labels
+              </DropdownMenuTrigger>
+              <DropdownMenuContent className="w-56" finalFocus={() => !toCreate.current}>
+                {full && (
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel id={ids.cap} className="font-normal text-muted-foreground">
+                      A card carries at most {LABELS_PER_CARD} labels.
+                    </DropdownMenuLabel>
+                  </DropdownMenuGroup>
+                )}
+                {props.labels.length === 0 ? (
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel>No labels yet</DropdownMenuLabel>
+                  </DropdownMenuGroup>
+                ) : (
+                  props.labels.map((l) => (
+                    <DropdownMenuCheckboxItem
+                      key={l.id}
+                      checked={carries(l.id)}
+                      // At the cap, a label not on the card waits until one comes off.
+                      disabled={full && !carries(l.id)}
+                      // The note is not an item, so arrowing never reaches it: each item it explains says it.
+                      aria-describedby={full && !carries(l.id) ? ids.cap : undefined}
+                      onCheckedChange={(on) => toggle(l, on)}
+                    >
+                      <LabelChip label={l} />
+                    </DropdownMenuCheckboxItem>
+                  ))
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  disabled={full}
+                  onClick={() => {
+                    toCreate.current = true;
+                    setCreating(true);
+                    // The form is in the page once React has rendered it; no animation is waited on.
+                    requestAnimationFrame(() => labelName.current?.focus());
+                  }}
+                >
+                  <Plus aria-hidden="true" /> Create label…
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Popover open={creating} onOpenChange={setCreating}>
+              <PopoverContent anchor={labelsButton} align="start" initialFocus={labelName} finalFocus={labelsButton}>
+                <PopoverHeader>
+                  <PopoverTitle>Create a label</PopoverTitle>
+                </PopoverHeader>
+                <NewLabelForm
+                  compact
+                  workspaceId={card.workspace_id}
+                  nameRef={labelName}
+                  onCreated={async (label) => {
+                    setCreating(false);
+                    await enqueue(
+                      () => setCardLabels(supabase, card.id, { add: [label.id] }),
+                      `Label ${label.name} created and added.`,
+                    );
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          </div>
         </div>
       </div>
     </section>

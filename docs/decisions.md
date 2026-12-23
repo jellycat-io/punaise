@@ -1090,6 +1090,51 @@ Slice 3 of `docs/plans/kanban-v2.md` (`20261223020000_card_fields.sql`).
   375 px: priority, assignee, due date and the overdue tile, block and reason, the activity
   wording, and focus kept on each field.
 
+## 2026-12-23 · Labels, built
+
+Slice 4 of `docs/plans/kanban-v2.md` (`20261223030000_labels.sql`).
+
+- **The palette** is `labels` (a name of 1 to 30 characters, unique per workspace with case
+  ignored, and a `label_color`), at most 50 per workspace; a card carries at most 10
+  (`card_labels`). Both caps count under a lock on the workspace or the card row.
+- **One write path** for a card's own fields and labels: `public.update_card(card, fields,
+  add_labels, remove_labels)`, one transaction as the caller, so all of it lands or none of it
+  does; `fields` names only what changes and any other key is refused. `updateCard` and MCP's
+  `update_card` both call it. The sheet's label picker calls `public.set_card_labels(card, add,
+  remove)`, which `update_card` uses for its labels. `set_card_labels` says "you may not change
+  this card's labels" before writing when the caller holds
+  neither `manage_cards` nor `create` on a card it pinned in the same call, since a removal the
+  policy refuses would otherwise do nothing quietly. `create_card` gains `labels`, written in its
+  own transaction under `private.created_here`.
+- **The log:** `label.created`, `label.changed` and `label.deleted` (with how many cards carried
+  it), `card.label_added` and `card.label_removed` with the label's name at the time. A label taken
+  off with its label or its card is not logged on the card.
+- **MCP:** `create_label`, `update_label` and `delete_label` resolve a label by id or by name, case
+  ignored; `create_card` takes `labels` and `update_card` takes `add_labels` and `remove_labels`.
+  A label that does not exist is refused, never created. The reading tools return labels as
+  `{id, name, color}`, in the order they were put on (one call's labels by id).
+- **Authorship:** a label keeps its `created_by`, which only an account deletion clears (the
+  guard checks the author's profile is gone), as cards do. `log_card_label` returns early when the
+  workspace is gone, so a workspace delete never depends on the order of its cascades.
+- **Settings:** the Labels section is shown to every member, since the palette is board
+  management, which every member holds on the web; the name, repository and danger zone stay the
+  owner's. Each row renames in place, recolours through a menu and deletes behind an
+  `AlertDialog` that names how many cards carry the label; after a delete, focus goes to the new
+  label's name field.
+- **Colours** are picked from `DropdownMenu`'s radio items, each named in words with its swatch;
+  there is no radio group part. An item closes the menu on its pick.
+- **The card sheet's picker** is a menu of checkbox items, which stays open while labels are put on
+  and taken off, each toggle shown at once while it saves, and at the cap says why the rest are
+  off, with "Create label…" opening `popover` (pulled from the registry, its `cn`
+  import rewritten to Punaise's own, and an `anchor` passed through). The popover has no trigger,
+  so the menu does not return focus to its button and the name field is focused on the next frame;
+  focus goes back to "Edit labels" when the popover closes.
+- **Contrast:** each colour's text on its tint is pinned at 4.5:1 and its dot on the card at 3:1,
+  in both themes, in `tests/contrast.test.ts`.
+- Checked in the browser pane on a throwaway workspace, by keyboard, in light and dark and at
+  375 px: creating, renaming, recolouring and the delete dialog in the settings; putting a label on,
+  creating one from the sheet, the announcements, focus, the tile chips and the activity wording.
+
 ## 2026-12-23 · Production migrations run from a clean clone
 
 Production migrations run only from a clean clone of the commit being shipped, never from the

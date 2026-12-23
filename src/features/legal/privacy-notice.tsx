@@ -23,8 +23,8 @@ export function PrivacyNotice() {
           </li>
           <li>
             What you write: workspaces, cards and their details (priority, due date, why one is blocked, who it is
-            assigned to), comments, handoffs and GitHub links, and the activity log of who changed what and through
-            which client. That is the service itself. Same basis.
+            assigned to, labels), comments, handoffs and GitHub links, and the activity log of who changed what and
+            through which client. That is the service itself. Same basis.
           </li>
           <li>The MCP clients you authorize and what you allowed each to do. To enforce those limits. Same basis.</li>
           <li>

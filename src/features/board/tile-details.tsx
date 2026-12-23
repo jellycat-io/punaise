@@ -1,11 +1,13 @@
-// What a board tile says under its title: blocked, priority, due date, assignee and links. Each
+// What a board tile says under its title: labels, blocked, priority, due date, assignee and links. Each
 // has visible text or an avatar named for a screen reader; the tile's button reads them as its
 // description, after the title.
 import { CalendarDays, Flag, OctagonX } from 'lucide-react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
-import type { BoardCard, Profile } from '@/db/board.ts';
+import type { BoardCard, Label, Profile } from '@/db/board.ts';
 import { formatDue, isOverdue } from '@/domain/due.ts';
 import { TileLinks } from './card-links.tsx';
+import { LabelChip } from './label-chip.tsx';
+import { labelsOf } from './labels.ts';
 import { PRIORITY_LABELS } from './priority.ts';
 import { showsDetails } from './tile.ts';
 
@@ -13,6 +15,7 @@ export function TileDetails(props: {
   id: string;
   card: BoardCard;
   members: Profile[];
+  labels: Label[];
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   inDoneColumn: boolean;
@@ -21,8 +24,19 @@ export function TileDetails(props: {
   const assignee = card.assignee_id ? props.members.find((m) => m.id === card.assignee_id) : undefined;
   const overdue = isOverdue(card.due_on, props.today, props.inDoneColumn);
   if (!showsDetails(card)) return null;
+  const labels = labelsOf(card.labels, props.labels);
   return (
     <span id={props.id} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      {labels.length > 0 && (
+        <span className="flex w-full flex-wrap gap-1">
+          <span className="sr-only">Labels: </span>
+          {labels.map((l, i) => (
+            <LabelChip key={l.id} label={l}>
+              <span className="sr-only">{i === labels.length - 1 ? ',' : ', '}</span>
+            </LabelChip>
+          ))}
+        </span>
+      )}
       {card.blocked_at && (
         <span className="inline-flex items-center gap-1 rounded-sm bg-destructive/10 px-1 font-medium text-destructive dark:bg-destructive/20">
           <OctagonX aria-hidden="true" className="size-3.5" />

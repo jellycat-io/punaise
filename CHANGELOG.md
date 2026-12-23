@@ -27,6 +27,12 @@ is in `docs/decisions.md`, "Versioning".
   takes them, `update_card` changes them, and `list_workspaces` lists each workspace's members.
   The data export adds the cards assigned to the person and the activity rows that name them;
   deleting an account unassigns them and removes their id from those rows.
+- Labels: a palette per workspace (a name and one of eight colours), kept in the workspace's
+  settings by any member, and up to 10 on a card, chosen in the card sheet, where a new one can be
+  made too; the tile shows them as chips. MCP tools `create_label`, `update_label` and
+  `delete_label` under `manage_board`; `create_card` takes labels, `update_card` adds and removes
+  them, and the reading tools return them. The data export adds the labels the person made and put
+  on cards.
 
 ### Changed
 

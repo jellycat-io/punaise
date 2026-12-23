@@ -19,6 +19,7 @@ import {
   type Slot,
   type Card,
   type Column,
+  type Label,
   type Profile,
 } from '@/db/board.ts';
 import { AppLink } from '@/app/link.tsx';
@@ -318,6 +319,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
               <BoardColumn
                 key={column.id}
                 members={data.members}
+                labels={data.labels}
                 today={today}
                 hidden={columnDrag.drag?.id === column.id}
                 first={at === 0}
@@ -403,6 +405,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 id={`${dragged.id}-drag-details`}
                 card={dragged}
                 members={data.members}
+                labels={data.labels}
                 today={today}
                 inDoneColumn={data.columns.some((c) => c.done && c.id === dragged.column_id)}
               />
@@ -419,6 +422,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           card={shownCard}
           columns={data.columns}
           members={data.members}
+          labels={data.labels}
           today={today}
           canDelete={canDelete}
           failure={failure?.cardId === shown ? failure.message : null}
@@ -463,6 +467,7 @@ function laneSlots(columns: Column[], draggedId: string | null, index: number | 
 function BoardColumn(props: {
   column: Column;
   members: Profile[];
+  labels: Label[];
   /** The viewer's local date, `YYYY-MM-DD`, for overdue. */
   today: string;
   hidden: boolean;
@@ -573,6 +578,7 @@ function BoardColumn(props: {
                   id={`${card.id}-details`}
                   card={card}
                   members={props.members}
+                  labels={props.labels}
                   today={props.today}
                   inDoneColumn={props.column.done}
                 />

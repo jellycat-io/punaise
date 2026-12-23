@@ -18,6 +18,7 @@ import {
   type CardDetail,
   type Column,
   type Comment,
+  type Label,
   type Priority,
   type Profile,
 } from '@/db/board.ts';
@@ -88,6 +89,7 @@ export function CardPanel(props: {
   columns: Column[];
   /** The workspace's members, for the assignee field. */
   members: Profile[];
+  labels: Label[];
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
   /** Whether this person may delete the card: its author or a workspace owner (the database decides). */
@@ -336,6 +338,7 @@ export function CardPanel(props: {
           <CardDetails
             card={card}
             members={props.members}
+            labels={props.labels}
             today={props.today}
             onChanged={props.onChanged}
             onError={setError}
@@ -486,6 +489,12 @@ function fieldChange(activity: Activity, members: Profile[], today: string): str
       return to && to !== 'none' ? `set the priority to ${PRIORITY_LABELS[to as Priority]}` : 'cleared the priority';
     case 'card.due_changed':
       return to ? `set the due date to ${formatDue(to, today)}` : 'cleared the due date';
+    case 'card.label_added':
+    case 'card.label_removed': {
+      // The label's name when it changed, kept in the row: a later rename does not rewrite it.
+      const name = (activity.data as { name?: string }).name;
+      return `${activity.kind === 'card.label_added' ? 'added' : 'removed'} the label ${name ?? ''}`.trim();
+    }
     case 'card.assigned': {
       // `to_deleted`: the new assignee's account is gone, and its id with it.
       if ((activity.data as { to_deleted?: boolean }).to_deleted) return 'assigned the card to a deleted user';

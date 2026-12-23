@@ -1,0 +1,137 @@
+// The label palette's controls, shared by the workspace settings and the card sheet: a colour
+// menu (each colour named in words with its swatch) and the new-label form.
+import { ChevronDown } from 'lucide-react';
+import { useId, useState, type FormEvent, type Ref } from 'react';
+import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { createLabel, LABEL_NAME_MAX, type Label as LabelRow, type LabelColor } from '@/db/board.ts';
+import { LABEL_CLASSES, LABEL_COLOR_NAMES, LABEL_COLORS } from '@/domain/label-palette.ts';
+import { supabase } from '@/lib/supabase.ts';
+import { cn, sentence } from '@/lib/utils.ts';
+
+const Swatch = ({ color }: { color: LabelColor }) => (
+  <span aria-hidden="true" className={cn('size-3 shrink-0 rounded-full', LABEL_CLASSES[color].dot)} />
+);
+
+/** A button naming the colour; its menu picks another. `name` is what the colour belongs to. */
+export function ColorMenu(props: {
+  value: LabelColor;
+  onChange: (color: LabelColor) => void;
+  /** The button's accessible name, e.g. "Colour of bug". */
+  name: string;
+  id?: string;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            id={props.id}
+            type="button"
+            variant="outline"
+            aria-label={`${props.name}: ${LABEL_COLOR_NAMES[props.value]}`}
+          />
+        }
+      >
+        <Swatch color={props.value} />
+        {LABEL_COLOR_NAMES[props.value]}
+        <ChevronDown aria-hidden="true" className="text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent className="w-40">
+        <DropdownMenuRadioGroup
+          value={props.value}
+          onValueChange={(value: LabelColor) => {
+            if (value !== props.value) props.onChange(value);
+          }}
+        >
+          {LABEL_COLORS.map((color) => (
+            <DropdownMenuRadioItem key={color} value={color} closeOnClick>
+              <Swatch color={color} />
+              {LABEL_COLOR_NAMES[color]}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Name and colour, then Create; the database's refusal shows under the fields. */
+export function NewLabelForm(props: {
+  workspaceId: string;
+  onCreated: (label: LabelRow) => Promise<void> | void;
+  nameRef?: Ref<HTMLInputElement>;
+  /** Stacked, for the card sheet's popover; side by side in the settings. */
+  compact?: boolean;
+}) {
+  const [name, setName] = useState('');
+  const [color, setColor] = useState<LabelColor>('gray');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const ids = { name: useId(), color: useId(), error: useId() };
+
+  async function create(event: FormEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (busy) return;
+    if (!name.trim()) return setError('A label needs a name.');
+    setBusy(true);
+    try {
+      const label = await createLabel(supabase, props.workspaceId, { name, color });
+      setName('');
+      setColor('gray');
+      setError(null);
+      await props.onCreated(label);
+    } catch (e) {
+      setError(sentence((e as Error).message.replace(/^create label: /, '')));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="space-y-2" onSubmit={(e) => void create(e)}>
+      <div className={cn('flex gap-2', props.compact ? 'flex-col' : 'flex-wrap items-end')}>
+        <div className={cn('min-w-0 space-y-1.5', !props.compact && 'flex-1 basis-40')}>
+          <Label htmlFor={ids.name}>Label name</Label>
+          <Input
+            id={ids.name}
+            ref={props.nameRef}
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              setError(null);
+            }}
+            maxLength={LABEL_NAME_MAX}
+            autoComplete="off"
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? ids.error : undefined}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <span id={ids.color} className="block text-sm font-medium">
+            Colour
+          </span>
+          <ColorMenu value={color} onChange={setColor} name="Colour" />
+        </div>
+        {/* Kept enabled while saving, so focus never drops to the page. */}
+        <Button type="submit" className={props.compact ? 'self-start' : undefined}>
+          Create label
+        </Button>
+      </div>
+      {error && (
+        <p id={ids.error} role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+    </form>
+  );
+}
