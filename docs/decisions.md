@@ -1365,3 +1365,61 @@ Migration `20261223050000_notifications.sql`.
   script: the count and list updating live, one announcement per burst, a card the person is not
   involved in staying silent, opening by keyboard, Escape over the card sheet, Mark all read, light,
   dark and 375 px. Not verified with VoiceOver or NVDA themselves: the probe is a pass with each.
+
+## 2026-12-23 · Editing a client's grants in place
+
+The owner asked to change a connected client's grants from Connections instead of revoking and
+reconnecting. Migration `20261223070000_edit_client_grants.sql`.
+
+- **The editor:** Change access on each client opens one fieldset per workspace of the person's,
+  its legend the workspace's name, with the consent page's five action checkboxes
+  (`src/features/oauth/action-checkboxes.tsx`, the one part both pages use). A workspace with
+  nothing ticked is removed; at least one action somewhere must stay, and dropping every one is
+  Revoke's job, since only Revoke also ends Supabase's consent. Saving shows a toast and puts focus
+  back on Change access, as Cancel does.
+- **The rules, in Postgres:** `edit_client_grants(client, grants)` runs as the caller, refuses an
+  MCP client's token, edits only a client that already holds a grant of the caller's (a new client
+  goes through consent), and refuses a workspace the caller does not belong to; the update policy
+  checks membership too. `private.guard_grant` keeps a grant row's person, client and workspace
+  fixed, refuses a null action, and stamps the client's name from `auth.oauth_clients`, on every
+  path, the consent page's included.
+- **Grant history is private** (the owner's ruling, 2026-12-23: "Private audit, mine only"). Each
+  grant given, changed or removed, from consent, the editor or revoking, writes a row of
+  `grant_audit`, which only its person reads, on the web. It is in the data export and goes with
+  the account. Why: in the workspace's activity log, co-members and their MCP clients would learn
+  which tools someone connected and what each may do. Nothing about grants is workspace activity.
+  A deleted workspace keeps its name in the rows that named it; the grants a workspace's or an
+  account's deletion takes log nothing.
+- Tests: `tests/integration/grants.test.ts`. Checked in the browser pane with a throwaway user and
+  client: by keyboard, the toast, focus after save and cancel, light, dark and 375 px.
+
+## 2026-12-23 · The Claude Code plugin
+
+The owner asked for one install that connects a fresh Claude Code session to Punaise and teaches it
+to pick up and hand off cards.
+
+- **Where:** the marketplace is `.claude-plugin/marketplace.json` at the repository's root, where
+  `/plugin marketplace add jellycat-io/punaise` looks for it; the plugin is `plugins/punaise/`,
+  Markdown and JSON only, outside the app's build, type check and lint. Installed as
+  `punaise@punaise`. `claude plugin validate plugins/punaise --strict` checks it.
+- **The server** is production's, `https://punaise.jellycat.fr/mcp` over HTTP, named `punaise`;
+  Claude Code lists it as `plugin:punaise:punaise`. Claude Code keeps one server per URL, so a
+  `punaise` added by hand at the same address wins and the plugin's copy is skipped; the skills
+  allow both tool name forms (`mcp__plugin_punaise_punaise__*` and `mcp__punaise__*`).
+- **Skills, no commands:** `pickup` and `handoff` are `/punaise:pickup` and `/punaise:handoff`.
+  Claude Code merged commands into skills, so a `commands/` folder would only repeat them, and a
+  command and a skill of the same name is undocumented.
+- **What the skills may do unasked:** each pre-allows only the read tools it needs (`read_card`,
+  `search_cards`, and for pickup `list_workspaces`, `list_cards`). Every write, the handoff
+  comment included, goes through Claude Code's own permission prompt and the person's yes in the
+  chat. Pickup changes nothing, the working tree included.
+- **Grants:** both skills work within what the client was granted, name the missing grant on a
+  refusal, and send the person to Connections, Change access. A handoff needs Comment, and
+  Manage cards for the checklist, fields and column; Manage the board is never needed.
+- **Brand:** no icon, no Anthropic or Claude mark; "for Claude Code" in words only.
+- The repository's `.mcp.json` names the local server `punaise-local`, so it never clashes with
+  production's `punaise`.
+- Checked in a scratch folder at project scope: validation, install from the local path, both
+  skills loaded as slash commands, the server listed as needing authentication. Not verified: the
+  sign-in from the plugin against production, which is the owner's to do; Claude.ai and Claude
+  Desktop as a custom connector.

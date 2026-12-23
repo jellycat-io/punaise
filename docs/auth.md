@@ -38,9 +38,16 @@ Every query then runs with that token, and `private.can(workspace, action)` requ
 are a member and that this client holds a grant for this workspace and action. Each client is
 authorized separately: Claude Code and Codex each get their own `client_id` and their own grants.
 
+Connections also changes a client's grants in place (`edit_client_grants`): per workspace, the
+actions ticked, and which workspaces it keeps. Only on the web session, only the person's own
+grants, only workspaces they belong to; a grant row never changes its person, client or workspace,
+and its client name is Supabase's record of the client, never the request's. An action or a
+workspace taken away stops working at the client's next query, as revoking does.
+
 Revoking (Connections page) deletes the grant rows, which cuts the client off at its very next
 query whatever tokens it still holds, then revokes Supabase's consent so its refresh token dies
-too. The MCP server refuses a web-session token outright, so every MCP change is attributable to a
+too. Every grant given (consent), changed or removed (Connections, revoking) leaves a row in the
+person's private `grant_audit`, which only they read, on the web, and which goes with the account. The MCP server refuses a web-session token outright, so every MCP change is attributable to a
 client.
 
 An MCP token is also a token Supabase's Auth API recognizes. Supabase Auth refuses it at the user

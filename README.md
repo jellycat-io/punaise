@@ -21,24 +21,54 @@ extra scopes) with its id and secret in `supabase/.env` (see `supabase/.env.exam
 `supabase stop && supabase start`. Without it, use the magic link; the emails land in Mailpit at
 http://127.0.0.1:54324.
 
-## Connect a client
+## Connect your agent
 
-Claude Code reads `.mcp.json` in this folder; run `/mcp` and pick `punaise` to authorize it.
-Elsewhere:
+Punaise's MCP server is `https://punaise.jellycat.fr/mcp`. The first call opens Punaise's consent
+page in the browser: sign in, then tick the workspaces and actions this client gets.
 
-```bash
-claude mcp add --transport http punaise http://127.0.0.1:8787/mcp
-```
+1. **The plugin, for Claude Code.** It connects the server and adds two skills,
+   `/punaise:pickup <card link or id>` (read the card and say where to start) and
+   `/punaise:handoff` (post a handoff, and update the checklist and fields the grants allow):
 
-Codex, in `~/.codex/config.toml`, then `codex mcp login punaise`:
+   ```text
+   /plugin marketplace add jellycat-io/punaise
+   /plugin install punaise@punaise
+   ```
 
-```toml
-[mcp_servers.punaise]
-url = "http://127.0.0.1:8787/mcp"
-```
+   Then run `/mcp`, pick `plugin:punaise:punaise` and sign in. Claude Code keeps one server per
+   URL: when a `punaise` server is already added by hand at the same address, that one is used and
+   the plugin's copy is skipped, and the skills work with either.
+
+2. **The server alone, for Claude Code**, without the skills:
+
+   ```bash
+   claude mcp add --transport http punaise https://punaise.jellycat.fr/mcp
+   ```
+
+3. **Codex**, in `~/.codex/config.toml`, then `codex mcp login punaise`:
+
+   ```toml
+   [mcp_servers.punaise]
+   url = "https://punaise.jellycat.fr/mcp"
+   ```
+
+4. **Claude.ai and Claude Desktop**, as a custom connector added by its URL,
+   `https://punaise.jellycat.fr/mcp`. Not verified: no one has connected Punaise this way yet.
+
+The plugin is `plugins/punaise/` (the `pickup` and `handoff` skills and the server's `.mcp.json`),
+listed by the marketplace in `.claude-plugin/marketplace.json`. It holds only Markdown and JSON,
+outside the app's build, type check and lint; `claude plugin validate plugins/punaise --strict`
+checks it.
+
+### The local server
+
+This folder's `.mcp.json` names the local MCP server `punaise-local` (`http://127.0.0.1:8787/mcp`,
+from `bun run mcp`), so it never clashes with the production `punaise`. In Claude Code, run `/mcp`
+and pick `punaise-local` to authorize it. Codex takes the block above as
+`[mcp_servers.punaise-local]` with the local URL.
 
 Each client opens the consent page once: tick the workspaces and actions it gets. Connections in
-the app lists and revokes them. How the three kinds of access differ: `docs/auth.md`. How to follow
+the app lists them, changes what each one may do per workspace in place, and revokes them. How the three kinds of access differ: `docs/auth.md`. How to follow
 one request through every hop: `docs/debugging.md`.
 
 Tools: `list_workspaces` (with each workspace's GitHub repository, when its owner named one), `list_cards` and `search_cards` (both with the board's filters and sort), `read_card` (with the card's pull request
@@ -79,4 +109,5 @@ shows both clients' changes, and neither client can reach a workspace it was not
 | `scripts/` | `mcp-client.ts`, the debugging MCP client |
 | `tests/` | unit tests; `integration/` needs local Supabase |
 | `docs/` | auth model, personal data (`privacy.md`), debugging guide, decisions |
+| `plugins/punaise/` | the Claude Code plugin: the production MCP server and the `pickup` and `handoff` skills; `.claude-plugin/marketplace.json` lists it |
 | `harness/` | vendored harness tools (edited in the harness repository) |
