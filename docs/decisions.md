@@ -1650,3 +1650,40 @@ The owner's rulings, all as `docs/plans/acceptance-criteria.md` recommended; the
 - **The plugin (0.2.2):** pickup leads with the criteria as the definition of done; handoff ticks a
   criterion only with evidence, lists the unmet ones as the next step, and never forces a move into
   Done without the person's yes.
+
+### Acceptance criteria, built
+
+- `checklist_items.kind` (`task` or `criterion`) is set at insert and never changes;
+  `evidence_note` (up to 500 characters) and `evidence_url` (`https`, up to 2048) are checked on the
+  table, which refuses evidence on a task or on an unmet criterion. A criterion's text is trimmed
+  (`private.trimmed`, the same whitespace as JavaScript's `trim`), since restating matches by it.
+  Evidence sent with an untick is refused rather than dropped.
+- `checklist_progress` keeps `security_invoker` and counts tasks in `done` and `total`, criteria in
+  `criteria_met` and `criteria_total`. Order, the caps, completion and `item_moved` all count
+  within a kind.
+- `private.set_criteria` restates a card's criteria as a whole list: the same text keeps its id,
+  tick and evidence (of duplicates, the first by position), the rest go, new texts are added, and
+  the order follows the list. It needs `manage_cards` before it reads anything, and locks the card
+  row, then its items in id order, before any write, the order a tick takes, so a restate racing
+  ticks neither deadlocks nor half-applies.
+- The done check is in `private.guard_card_update`, under the card's checklist lock: a caller with an
+  OAuth client is refused while a criterion is unmet, unless `move_card_between(..., force)` set the
+  transaction's `punaise.force_done` for that card. The web's session has no client, so its
+  confirmation is the web's own. `card.moved` carries `criteria_unmet` and `criteria_total`.
+- `checklist.evidence_changed` records a met criterion's evidence changing without its tick, from
+  and to; the activity reads it as given, changed or cleared.
+- MCP: `read_card` returns `criteria` (`id`, `text`, `met`, `met_at`, `evidence`); `create_card`
+  and `update_card` take `criteria`, and an empty list removes them all; the checklist tools work on
+  either list and refuse an `after` from the other one; `move_card` names the unmet criteria in its
+  refusal and takes `force`. `list_cards` and `search_cards` count them.
+- Web: the sheet's Acceptance criteria section, after the description, is the checklist part with
+  `kind="criterion"`; evidence is edited in a popover from the row menu, once the criterion is met,
+  and shown under it, the link opening in a new tab. The question before Done is an alert dialog
+  with Cancel focused; while a card is open it renders inside the sheet, so Escape closes the
+  question and not the card. From the palette, a move runs once the palette has closed and given
+  focus back, so the question opens from there. A drag never moves an item between the two lists.
+- Migration: `supabase/migrations/20261223150000_acceptance_criteria.sql`.
+- Tests: `tests/integration/criteria.test.ts` (grants, caps, order, evidence, restating, the done
+  check, a direct PostgREST update, `security_invoker`, races, renumbering per kind, the export),
+  the criteria parts of `mcp.test.ts`, `notifications.test.ts` and `checklists.test.ts`,
+  `tests/criteria.test.ts`, `tests/activity-words.test.ts`, `tests/notification-words.test.ts`.

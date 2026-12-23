@@ -27,8 +27,9 @@ Punaise's MCP server is `https://punaise.jellycat.fr/mcp`. The first call opens 
 page in the browser: sign in, then tick the workspaces and actions this client gets.
 
 1. **The plugin, for Claude Code.** It connects the server and adds two skills,
-   `/punaise:pickup <card link or id>` (read the card and say where to start) and
-   `/punaise:handoff` (post a handoff, and update the checklist and fields the grants allow):
+   `/punaise:pickup <card link or id>` (read the card, say what done means and where to start) and
+   `/punaise:handoff` (tick the acceptance criteria the work meets, with evidence, post a handoff,
+   and update the checklist and fields the grants allow):
 
    ```text
    /plugin marketplace add jellycat-io/punaise
