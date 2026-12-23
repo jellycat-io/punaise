@@ -39,7 +39,16 @@ for its link).
    - the column with `move_card`, when the work moves it on (for example to review).
      Propose these with the draft and make them only once the person agrees to them too; never mark
      work done that is not.
-6. Report what was posted and changed, and what was refused.
+6. **The claim.** If this session holds the card's claim (`read_card` shows `claim.mine`, or the
+   pickup kept its id):
+   - the work goes on in this session: renew it with `renew_claim` (the card and the claim id) at
+     each handoff, so it does not run out mid-work; the session's own writes on the card renew it
+     too;
+   - the work stops here: offer to release it with `release_card`, so another session may pick the
+     card up. Moving the card to the done column or archiving it releases the claim by itself.
+   A refusal that the claim "is no longer yours" means it ran out or someone took it over on the
+   web: say who holds it now, and do not claim it back without asking.
+7. Report what was posted and changed, and what was refused.
 
 ## Grants
 
@@ -49,6 +58,7 @@ Punaise gives this client only what the person ticked, per workspace:
 | ----------------------------------------- | ---------------- |
 | post the handoff, add pull request links  | Comment          |
 | checklist, fields, moving the card        | Manage cards     |
+| renew or release this session's claim     | Claim cards      |
 | columns and labels themselves             | Manage the board |
 
 Manage the board is off by default, and a handoff never needs it.

@@ -1,7 +1,7 @@
 ---
 name: pickup
-description: Pick up a Punaise card as the brief for this session. Use when given a Punaise card link or id, or asked to pick up, resume or continue a card. Reads the card, its handoffs, pull request links, checklist and fields, then says where to start and what is open.
-argument-hint: <card link or id>
+description: Pick up a Punaise card as the brief for this session. Use when given a Punaise card link or id, or asked to pick up, resume or continue a card, or to pick up the next card. Finds the next ready card when none is named, offers to claim it, reads the card, its handoffs, pull request links, checklist and fields, then says where to start and what is open.
+argument-hint: [card link or id, or "next"]
 allowed-tools: mcp__plugin_punaise_punaise__read_card mcp__plugin_punaise_punaise__list_workspaces mcp__plugin_punaise_punaise__search_cards mcp__plugin_punaise_punaise__list_cards mcp__punaise__read_card mcp__punaise__list_workspaces mcp__punaise__search_cards mcp__punaise__list_cards
 ---
 
@@ -15,7 +15,17 @@ The card: $ARGUMENTS
 
 1. **Find the card.** A board link (`…/w/<workspace>/c/<card>`) or a card id goes straight to
    `read_card`. A title or a few words go to `search_cards` first; if more than one card matches,
-   list them and ask which one. With no card given, ask for its link.
+   list them and ask which one.
+
+   With no card given, or "the next card": find the workspace whose `repository` (from
+   `list_workspaces`) is this session's repository (`git remote get-url origin`); with none or
+   several, ask which workspace. Then ask the person before calling `next_card`, because it claims
+   the card it returns: "Claim the next ready card in <workspace>?". On their yes, call it with the
+   `workspace_id` (and a `milestone`, `label` or `column` they named). Its `card` is the card in
+   full, as `read_card` returns it; keep `claim.id`, which renewing and releasing need, and say
+   which column it took the card from (`column_rule`: named, marked, or by the name Ready). With
+   `card: null`, say so with its `skipped` counts (blocked, claimed, assigned to others) and stop. A
+   refusal that there is no ready column says how to fix it: pass that on.
 2. **Read it in full** with `read_card`: the description, the column, the fields (priority, due
    date, assignee, blocked and why, labels), the checklist, the pull request links, the comments
    and the activity.
@@ -34,12 +44,25 @@ The card: $ARGUMENTS
      or past;
    - **where to start**: the handoff's next step, or your reading of it, as the first concrete
      action.
-6. Then ask whether to start on that step. Change nothing on the board while picking up.
+6. **The claim.** A card named by its link may already be claimed: `read_card`'s `claim` says by
+   whom, through which client and until when; with `mine: true` it is this client's own (picked by
+   `next_card`, or by an earlier session), and its `id` is the one to keep. Claimed by someone else, say so and ask before
+   going on; never take it over (that is done on the web). Unclaimed, offer to claim it with
+   `claim_card`, so another session leaves it alone; keep the claim id it returns. The person's
+   own writes on the card through this client renew the claim; a claim nobody renews ends after
+   its lease (4 hours unless `minutes` says otherwise).
+7. Then ask whether to start on that step. Change nothing else on the board while picking up.
 
 ## Grants
 
 Punaise gives this client only what the person ticked on its consent page, per workspace: Read,
-Comment, Manage cards, Create, Manage the board. Picking up needs Read only.
+Comment, Claim cards, Manage cards, Create, Manage the board. Reading a card needs Read; claiming
+one, by `claim_card` or `next_card`, needs Claim cards too.
+
+- A claim refused with "you may not claim cards in this workspace", or `next_card` refused for
+  "the read and claim grants", means Claim cards is not ticked for this client. A grant given
+  before claims existed does not have it. Name the fix: the person ticks Claim cards for this
+  client in Punaise, under Connections, Change access. Read the card anyway, unclaimed.
 
 - A card that is "not found, or not granted" is either the wrong id or a workspace this client was
   not granted. Say both possibilities plainly and name the fix: the person adds the workspace to

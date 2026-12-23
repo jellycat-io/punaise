@@ -48,6 +48,23 @@ is in `docs/decisions.md`, "Versioning".
   handoffs, assignments, moves, blocks, due dates, priorities, archiving, deletion, a finished
   checklist), newest first, live. Opening one opens its card and reads its card's items;
   Mark all read. Also on the ⌘K palette. Web only; the data export adds them.
+- Milestones: per workspace, a name, an optional due date, an order and an open or closed state,
+  kept in a sheet from the board header with each one's progress; a card carries one, set in its
+  sheet and shown on its tile, and the board filters by it. MCP tools `list_milestones`,
+  `create_milestone` and `update_milestone` (under `manage_board`); `create_card`, `update_card`
+  and the reading tools take and return a card's milestone. A workspace with no milestone and two
+  or more labels named like `M1` or `Milestone 2` is offered to convert them.
+- Claims: a person or an MCP client claims a card so two sessions never take the same one, for 4
+  hours (15 minutes to 12 hours over MCP), renewed by the holder's own writes and released when
+  the card reaches the done column or is archived. The tile and the card sheet say who holds it,
+  through which client and until when; a member releases or takes over a claim on the web, after
+  a confirmation. A workspace may mark one ready column. MCP tools `next_card` (claims the top
+  ready card by priority, due date and board order, skipping blocked, claimed and others' cards),
+  `claim_card`, `renew_claim` and `release_card`, under the new `claim` grant, which the consent
+  page ticks by default; grants given before it gain it only through Change access. The data
+  export adds the person's claims.
+- The Claude Code plugin's `pickup` picks up the next ready card when none is named, and offers to
+  claim a card; `handoff` renews or releases the session's claim.
 
 ### Changed
 
