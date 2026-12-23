@@ -259,6 +259,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"grant_audit": {
+                  Row: {
+                    "actions": (Database["public"]['Enums']["grant_action"])[],"client_id": string,"client_name": string,"created_at": string,"id": number,"kind": string,"previous": (Database["public"]['Enums']["grant_action"])[],"user_id": string,"workspace_id": string | null,"workspace_name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actions"?: (Database["public"]['Enums']["grant_action"])[],"client_id": string,"client_name": string,"created_at"?: string,"id"?: never,"kind": string,"previous"?: (Database["public"]['Enums']["grant_action"])[],"user_id": string,"workspace_id"?: string | null,"workspace_name": string
+                  }
+                  Update: {
+                    "actions"?: (Database["public"]['Enums']["grant_action"])[],"client_id"?: string,"client_name"?: string,"created_at"?: string,"id"?: never,"kind"?: string,"previous"?: (Database["public"]['Enums']["grant_action"])[],"user_id"?: string,"workspace_id"?: string | null,"workspace_name"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "grant_audit_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "grant_audit_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"labels": {
                   Row: {
                     "client_id": string | null,"client_name": string | null,"color": Database["public"]['Enums']["label_color"],"created_at": string,"created_by": string | null,"id": string,"name": string,"workspace_id": string
@@ -543,6 +569,9 @@ isOneToOne: false
       } },
 "delete_my_account":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"edit_client_grants":
+{ Args: { "client": string,"grants": Json }; Returns: undefined
                            },
 "export_my_data":
 { Args: Record<PropertyKey, never>; Returns: Json

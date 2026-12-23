@@ -32,6 +32,10 @@ export function PrivacyNotice() {
           </li>
           <li>The MCP clients you authorize and what you allowed each to do. To enforce those limits. Same basis.</li>
           <li>
+            Your grant history: each time you gave, changed or removed a client&apos;s access to a workspace. Only you
+            see it, and it goes with your account. To keep a record of what you allowed. Same basis.
+          </li>
+          <li>
             Technical logs: sign-in events and IP addresses at the authentication service, and one line per request to
             the MCP server with your user id and the client&apos;s id. To keep the service secure and find faults. Legal
             basis: legitimate interest in a secure service.

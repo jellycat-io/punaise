@@ -43,3 +43,19 @@ export async function revokeClient(db: Db, clientId: string): Promise<void> {
   const revoked = await db.auth.oauth.revokeGrant({ clientId });
   if (revoked.error) throw new BoardError(`revoke: ${revoked.error.message}`);
 }
+
+/**
+ * Connections' edit: the client keeps exactly these workspaces, each with its own actions, and
+ * loses the rest. A removed action stops working at the client's next query, as revoking does.
+ */
+export async function editClientGrants(
+  db: Db,
+  clientId: string,
+  grants: { workspaceId: string; actions: GrantAction[] }[],
+): Promise<void> {
+  const { error } = await db.rpc('edit_client_grants', {
+    client: clientId,
+    grants: grants.map((g) => ({ workspace: g.workspaceId, actions: g.actions })),
+  });
+  if (error) throw new BoardError(`change grants: ${error.message}`);
+}

@@ -6,14 +6,9 @@ import { useTitle } from '@/app/title.ts';
 import { listWorkspaces, type Workspace } from '@/db/board.ts';
 import { setClientGrants, type GrantAction } from '@/db/grants.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { ACTIONS, DEFAULT_ACTIONS } from './actions.ts';
-
-function toggle<T>(set: Set<T>, value: T): Set<T> {
-  const next = new Set(set);
-  if (next.has(value)) next.delete(value);
-  else next.add(value);
-  return next;
-}
+import { toggle } from '@/lib/toggle.ts';
+import { ActionCheckboxes } from './action-checkboxes.tsx';
+import { DEFAULT_ACTIONS } from './actions.ts';
 
 type Details = { authorizationId: string; clientId: string; clientName: string; redirectUri: string };
 
@@ -146,26 +141,12 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
         ))}
       </fieldset>
 
-      <fieldset className="space-y-2">
-        <legend className="mb-2 text-xs font-semibold text-muted-foreground uppercase">Actions</legend>
-        {ACTIONS.map((a) => (
-          <div key={a.value} className="flex items-center gap-2 text-sm">
-            <Checkbox
-              id={`${id}-action-${a.value}`}
-              aria-labelledby={`${id}-action-${a.value}-label`}
-              aria-describedby={`${id}-hint-${a.value}`}
-              checked={actions.has(a.value)}
-              onCheckedChange={() => setActions(toggle(actions, a.value))}
-            />
-            <label id={`${id}-action-${a.value}-label`} htmlFor={`${id}-action-${a.value}`} className="font-medium">
-              {a.label}
-            </label>
-            <span id={`${id}-hint-${a.value}`} className="text-muted-foreground">
-              {a.hint}
-            </span>
-          </div>
-        ))}
-      </fieldset>
+      <ActionCheckboxes
+        idPrefix={id}
+        legend="Actions"
+        selected={actions}
+        onToggle={(a) => setActions(toggle(actions, a))}
+      />
 
       <p className="text-xs break-all text-muted-foreground">Returns to {details.redirectUri}</p>
       {error && (

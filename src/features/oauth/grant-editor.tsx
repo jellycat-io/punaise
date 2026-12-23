@@ -1,0 +1,123 @@
+// Connections' in-place edit of one client's grants: every workspace of the person's, each a
+// group of the consent page's action checkboxes. A workspace with nothing ticked is removed.
+import { useEffect, useId, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { listWorkspaces, type Workspace } from '@/db/board.ts';
+import { editClientGrants, type Grant, type GrantAction } from '@/db/grants.ts';
+import { supabase } from '@/lib/supabase.ts';
+import { toggle } from '@/lib/toggle.ts';
+import { ActionCheckboxes } from './action-checkboxes.tsx';
+import { ACTIONS } from './actions.ts';
+
+export function GrantEditor({
+  clientId,
+  clientName,
+  grants,
+  onSaved,
+  onCancel,
+}: {
+  clientId: string;
+  clientName: string;
+  grants: Grant[];
+  onSaved: () => void;
+  onCancel: () => void;
+}) {
+  const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
+  const [chosen, setChosen] = useState<Map<string, Set<GrantAction>>>(
+    () => new Map(grants.map((g) => [g.workspace_id, new Set(g.actions)])),
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const id = useId();
+  const cancel = useRef<HTMLButtonElement>(null);
+
+  // Without the workspaces there is nothing to tick, so focus goes to Cancel.
+  useEffect(() => {
+    listWorkspaces(supabase).then(setWorkspaces, (e: Error) => {
+      setError(e.message);
+      cancel.current?.focus();
+    });
+  }, []);
+
+  // Opening the editor moves focus to its first checkbox once the workspaces are there, or to
+  // Cancel when there are none.
+  const first = workspaces?.[0]?.id;
+  useEffect(() => {
+    if (workspaces === null) return;
+    if (first) document.getElementById(`${id}-${first}-action-${ACTIONS[0]?.value}`)?.focus();
+    else cancel.current?.focus();
+  }, [workspaces, first, id]);
+
+  const kept = (workspaces ?? [])
+    .map((w) => ({ workspaceId: w.id, actions: [...(chosen.get(w.id) ?? [])] }))
+    .filter((g) => g.actions.length > 0);
+  const empty = workspaces !== null && kept.length === 0;
+
+  async function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (empty || busy) return;
+    setBusy(true);
+    try {
+      await editClientGrants(supabase, clientId, kept);
+      onSaved();
+    } catch (e) {
+      setBusy(false);
+      setError((e as Error).message);
+    }
+  }
+
+  return (
+    <form onSubmit={(e) => void save(e)} aria-label={`Access for ${clientName}`} className="space-y-4">
+      {workspaces === null && !error && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading…
+        </p>
+      )}
+      {workspaces?.map((w) => {
+        const actions = chosen.get(w.id) ?? new Set<GrantAction>();
+        return (
+          <ActionCheckboxes
+            key={w.id}
+            idPrefix={`${id}-${w.id}`}
+            className="space-y-2 rounded-lg border p-3"
+            legend={
+              <>
+                {w.name}
+                {actions.size === 0 && <span className="font-normal normal-case"> · no access</span>}
+              </>
+            }
+            selected={actions}
+            onToggle={(a) => setChosen(new Map(chosen).set(w.id, toggle(actions, a)))}
+          />
+        );
+      })}
+      {workspaces !== null && (
+        <p id={`${id}-note`} aria-live="polite" className="text-sm text-muted-foreground">
+          {empty
+            ? 'Tick at least one action, or revoke the client.'
+            : 'A workspace with no action ticked is removed. A removed action stops working at the client’s next call.'}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Button ref={cancel} type="button" variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          size="sm"
+          // Not disabled while saving: a focused button that turns disabled drops focus to the page.
+          disabled={empty || workspaces === null}
+          aria-busy={busy}
+          aria-describedby={empty ? `${id}-note` : undefined}
+        >
+          Save<span className="sr-only"> access for {clientName}</span>
+        </Button>
+      </div>
+    </form>
+  );
+}
