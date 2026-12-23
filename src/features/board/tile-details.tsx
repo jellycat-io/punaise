@@ -8,7 +8,7 @@ import { formatDue, isOverdue } from '@/domain/due.ts';
 import { TileLinks } from './card-links.tsx';
 import { LabelChip } from './label-chip.tsx';
 import { labelsOf } from './labels.ts';
-import { PRIORITY_LABELS } from './priority.ts';
+import { PRIORITY_LABELS } from '@/domain/card-words.ts';
 import { showsDetails } from './tile.ts';
 
 export function TileDetails(props: {

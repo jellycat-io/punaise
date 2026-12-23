@@ -9,6 +9,8 @@ import { Connections } from '@/features/oauth/connections.tsx';
 import { Consent } from '@/features/oauth/consent.tsx';
 import { LegalNotice } from '@/features/legal/legal-notice.tsx';
 import { PrivacyNotice } from '@/features/legal/privacy-notice.tsx';
+import { CommandPalette } from '@/features/palette/command-palette.tsx';
+import { GlobalKeys, ShortcutsSheet } from '@/features/palette/shortcuts-sheet.tsx';
 import { ThemeControl } from '@/features/theme.tsx';
 import { WorkspaceList } from '@/features/workspaces/workspace-list.tsx';
 import { WorkspaceSettings } from '@/features/workspaces/workspace-settings.tsx';
@@ -149,6 +151,9 @@ export function App() {
             />
             {content}
           </SidebarProvider>
+          <GlobalKeys />
+          <CommandPalette userId={shell.user.id} />
+          <ShortcutsSheet />
         </WorkspacesProvider>
       ) : (
         <div className="flex min-h-dvh">{content}</div>

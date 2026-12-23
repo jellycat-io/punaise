@@ -2,7 +2,7 @@
 // field saves on its own (the date and the reason when they lose focus) and says what changed
 // through the polite live region, as reorders do, with no toast.
 import { Plus, Tags } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -38,7 +38,8 @@ import { supabase } from '@/lib/supabase.ts';
 import { LabelChip } from './label-chip.tsx';
 import { labelsOf } from './labels.ts';
 import { NewLabelForm } from './label-form.tsx';
-import { PRIORITY_LABELS } from './priority.ts';
+import { cardFieldSave } from './board-bridge.ts';
+import { PRIORITY_LABELS } from '@/domain/card-words.ts';
 
 const NOBODY = 'nobody';
 const FIELD_LABEL = 'text-sm font-medium';
@@ -81,6 +82,11 @@ export function CardDetails(props: {
   function save(patch: CardFields, said: string): Promise<void> {
     return enqueue(() => updateCard(supabase, card.id, patch), said);
   }
+
+  useEffect(() => {
+    cardFieldSave.set({ cardId: card.id, save });
+    return () => cardFieldSave.set(null);
+  });
 
   function enqueue(change: () => Promise<unknown>, said: string): Promise<void> {
     const run = queue.current.then(() => write(change, said));

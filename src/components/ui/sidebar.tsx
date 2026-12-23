@@ -10,13 +10,12 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sh
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { PanelLeftIcon } from 'lucide-react';
+import { MAC } from '@/lib/platform';
 
 const SIDEBAR_WIDTH = '16rem';
 const SIDEBAR_WIDTH_MOBILE = '18rem';
 const SIDEBAR_WIDTH_ICON = '3rem';
 const SIDEBAR_KEYBOARD_SHORTCUT = 'b';
-/** Whether the shortcut is Cmd (Mac and iPad keyboards) rather than Ctrl. */
-const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent);
 /** The shortcut as the trigger's tooltip shows it. */
 const SIDEBAR_SHORTCUT_LABEL = MAC ? '⌘B' : 'Ctrl+B';
 /** An open popup other than the sidebar's own sheet. */

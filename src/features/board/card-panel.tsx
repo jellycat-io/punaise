@@ -1,11 +1,11 @@
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ClientBadge } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { onToast } from '@/components/ui/sonner';
+import { overlayOwns } from '@/app/shortcuts.ts';
 import { Textarea } from '@/components/ui/textarea';
 import {
   addComment,
@@ -14,52 +14,21 @@ import {
   COMMENT_MAX,
   DESCRIPTION_MAX,
   updateCard,
-  type Activity,
   type CardDetail,
   type Column,
   type Comment,
   type Label,
-  type Priority,
   type Profile,
 } from '@/db/board.ts';
-import { formatDue } from '@/domain/due.ts';
 import { handoffSummary, isHandoff } from '@/domain/handoff.ts';
-import { linkLabel } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { when } from './activity-words.ts';
+import { CardActivity, Who } from './card-activity.tsx';
 import { CardChecklist } from './card-checklist.tsx';
 import { CardDetails } from './card-details.tsx';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
-import { PRIORITY_LABELS } from './priority.ts';
-
-const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-
-function Who({ name, client }: { name: string | undefined; client: string | null }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className="font-medium">{name ?? 'a deleted user'}</span>
-      {client && <ClientBadge name={client} />}
-    </span>
-  );
-}
-
-const ACTIVITY: Record<string, string> = {
-  'card.created': 'pinned the card',
-  'card.moved': 'moved the card',
-  'card.edited': 'edited the card',
-  'card.reordered': 'reordered the card',
-  'comment.added': 'commented',
-  'link.added': 'added the link',
-  'link.removed': 'removed the link',
-  'card.archived': 'archived the card',
-  'card.restored': 'restored the card',
-  'card.blocked': 'marked the card blocked',
-  'card.unblocked': 'unblocked the card',
-  'card.block_reason_changed': 'changed why the card is blocked',
-  'checklist.item_moved': 'reordered the checklist',
-};
 
 const SECTION_HEADING = 'text-xs font-semibold text-muted-foreground uppercase';
 
@@ -234,6 +203,8 @@ export function CardPanel(props: {
         if (open) return;
         if (details.reason === 'escape-key' && (details.event as KeyboardEvent).isComposing) return details.cancel();
         if (details.reason === 'outside-press' && onToast(details.event)) return details.cancel();
+        // The palette or the shortcuts sheet, open above the card, owns its own clicks and Escape.
+        if (overlayOwns(details.event)) return details.cancel();
         blurActive();
         props.onClose();
       }}
@@ -379,17 +350,12 @@ export function CardPanel(props: {
 
           <section className="space-y-2">
             <h3 className={SECTION_HEADING}>Activity</h3>
-            <ul className="space-y-1.5 text-sm">
-              {card.activity.map((a) => (
-                <ActivityItem
-                  key={a.id}
-                  activity={a}
-                  columns={props.columns}
-                  members={props.members}
-                  today={props.today}
-                />
-              ))}
-            </ul>
+            <CardActivity
+              activity={card.activity}
+              columns={props.columns}
+              members={props.members}
+              today={props.today}
+            />
           </section>
 
           <section className="flex flex-wrap gap-2 border-t pt-4" aria-label="Card actions">
@@ -480,72 +446,6 @@ function CommentItem({ comment }: { comment: Comment }) {
       ) : (
         <p className="break-words whitespace-pre-wrap">{comment.body}</p>
       )}
-    </li>
-  );
-}
-
-/** A field change in words, naming its new value. */
-function fieldChange(activity: Activity, members: Profile[], today: string): string | undefined {
-  const data = activity.data as { to?: string | null };
-  const to = data.to ?? null;
-  switch (activity.kind) {
-    case 'card.priority_changed':
-      return to && to !== 'none' ? `set the priority to ${PRIORITY_LABELS[to as Priority]}` : 'cleared the priority';
-    case 'card.due_changed':
-      return to ? `set the due date to ${formatDue(to, today)}` : 'cleared the due date';
-    case 'checklist.item_added':
-    case 'checklist.item_removed':
-    case 'checklist.item_checked':
-    case 'checklist.item_unchecked': {
-      const body = (activity.data as { body?: string }).body ?? '';
-      const verb = {
-        'checklist.item_added': 'added',
-        'checklist.item_removed': 'removed',
-        'checklist.item_checked': 'checked',
-        'checklist.item_unchecked': 'unchecked',
-      }[activity.kind];
-      return `${verb} the checklist item ${body}`.trim();
-    }
-    case 'checklist.item_edited':
-      return `changed a checklist item to ${(activity.data as { to?: string }).to ?? ''}`.trim();
-    case 'card.label_added':
-    case 'card.label_removed': {
-      // The label's name when it changed, kept in the row: a later rename does not rewrite it.
-      const name = (activity.data as { name?: string }).name;
-      return `${activity.kind === 'card.label_added' ? 'added' : 'removed'} the label ${name ?? ''}`.trim();
-    }
-    case 'card.assigned': {
-      // `to_deleted`: the new assignee's account is gone, and its id with it.
-      if ((activity.data as { to_deleted?: boolean }).to_deleted) return 'assigned the card to a deleted user';
-      if (!to) return 'unassigned the card';
-      const name = members.find((m) => m.id === to)?.display_name;
-      return name ? `assigned the card to ${name}` : 'assigned the card';
-    }
-    default:
-      return undefined;
-  }
-}
-
-function ActivityItem(props: { activity: Activity; columns: Column[]; members: Profile[]; today: string }) {
-  const { activity, columns } = props;
-  const data = activity.data as { to?: string; owner?: string; repo?: string; ref?: string };
-  const change = fieldChange(activity, props.members, props.today);
-  const target =
-    activity.kind === 'card.moved'
-      ? columns.find((c) => c.id === data.to)?.name
-      : activity.kind.startsWith('link.') && data.owner && data.repo && data.ref
-        ? linkLabel({ owner: data.owner, repo: data.repo, ref: data.ref })
-        : undefined;
-  return (
-    <li className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
-      <Who name={activity.actor?.display_name} client={activity.client_name} />
-      <span>
-        {change ?? ACTIVITY[activity.kind] ?? activity.kind}
-        {target ? `${activity.kind === 'card.moved' ? ' to' : ''} ${target}` : ''}
-      </span>
-      <time dateTime={activity.created_at} className="text-xs">
-        · {when(activity.created_at)}
-      </time>
     </li>
   );
 }

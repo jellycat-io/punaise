@@ -1,0 +1,44 @@
+import { describe, expect, test } from 'bun:test';
+import type { Activity, Column, Profile } from '../src/db/board.ts';
+import { describeActivity, span } from '../src/features/board/activity-words.ts';
+
+const activity = (kind: string, data: Record<string, unknown> = {}) => ({ kind, data }) as unknown as Activity;
+const columns = [{ id: 'col-doing', name: 'Doing' }] as Column[];
+const members = [{ id: 'ana', display_name: 'Ana' }] as Profile[];
+const say = (kind: string, data?: Record<string, unknown>) =>
+  describeActivity(activity(kind, data), columns, members, '2026-12-23');
+
+describe('describeActivity', () => {
+  test('a note reads as a comment, a handoff as a handoff', () => {
+    expect(say('comment.added', { kind: 'note' })).toBe('commented');
+    expect(say('comment.added', { kind: 'handoff' })).toBe('handed off');
+  });
+
+  test('a move names the column it went to', () => {
+    expect(say('card.moved', { to: 'col-doing' })).toBe('moved the card to Doing');
+  });
+
+  test('an assignment names the member, or says it was cleared', () => {
+    expect(say('card.assigned', { to: 'ana' })).toBe('assigned the card to Ana');
+    expect(say('card.assigned', { to: null })).toBe('unassigned the card');
+  });
+
+  test('a priority names its label, or says it was cleared', () => {
+    expect(say('card.priority_changed', { to: 'high' })).toBe('set the priority to High');
+    expect(say('card.priority_changed', { to: 'none' })).toBe('cleared the priority');
+  });
+
+  test('an unknown kind reads as itself', () => {
+    expect(say('card.teleported')).toBe('card.teleported');
+  });
+});
+
+describe('span', () => {
+  test('one moment reads once', () => {
+    expect(span('2026-12-23T10:00:00Z', '2026-12-23T10:00:00Z')).not.toContain(' to ');
+  });
+
+  test('a span reads from one moment to the other', () => {
+    expect(span('2026-12-23T10:00:00Z', '2026-12-23T10:30:00Z')).toContain(' to ');
+  });
+});

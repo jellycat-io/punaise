@@ -1,0 +1,289 @@
+// The command palette (Cmd+K, Ctrl+K elsewhere): jump to a workspace or a card, pin a card, act on
+// the open card, filter and sort the board, switch the theme. Commands come from
+// `src/domain/commands.ts`; each runs through the board's own handlers or `src/db/board.ts`.
+import { FileText } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import {
+  Command,
+  CommandDialog,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import { navigate, openCard } from '@/app/navigation.ts';
+import { boardPath, cardPath } from '@/app/routes.ts';
+import { closeOverlay, openOverlay, overlay, overlayReturn } from '@/app/shortcuts.ts';
+import { useWorkspaces } from '@/app/workspaces.ts';
+import { searchCards, updateCard, type BoardCard, type CardFields } from '@/db/board.ts';
+import {
+  buildCommands,
+  createCardCommand,
+  matchCommands,
+  resultCount,
+  type Command as PaletteCommand,
+  type CommandAction,
+  type CommandContext,
+  type CommandGroup as Group,
+} from '@/domain/commands.ts';
+import { viewSearch } from '@/domain/card-filter.ts';
+import { PRIORITY_LABELS } from '@/domain/card-words.ts';
+import { THEME_LABELS } from '@/domain/theme.ts';
+import { boardBridge, cardFieldSave } from '@/features/board/board-bridge.ts';
+import { useToday } from '@/features/board/use-today.ts';
+import { setTheme, useTheme } from '@/features/theme-store.ts';
+import { announceSuccess, notifyError } from '@/lib/notify.ts';
+import { supabase } from '@/lib/supabase.ts';
+
+/** How long typing pauses before cards are searched, and before the count is said. */
+const SEARCH_DELAY = 250;
+const ANNOUNCE_DELAY = 500;
+
+const GROUP_HEADINGS: Record<Group, string> = {
+  Card: 'This card',
+  Board: 'This board',
+  Filter: 'Filter',
+  Cards: 'Cards',
+  'Go to': 'Workspaces',
+  App: 'App',
+  Create: 'Create',
+};
+
+/** Commands that hand focus to what they open, rather than back to where the palette opened. */
+const MOVES_FOCUS = new Set<CommandAction['type']>([
+  'open-workspace',
+  'open-card',
+  'create-card',
+  'archive-card',
+  'open-settings',
+  'show-shortcuts',
+]);
+
+type Found = { query: string; cards: (BoardCard & { workspace: string })[] };
+
+export function CommandPalette({ userId }: { userId: string }) {
+  const open = overlay.use() === 'palette';
+  const bridge = boardBridge.use();
+  const theme = useTheme();
+  const { workspaces } = useWorkspaces();
+  const today = useToday();
+  const [query, setQuery] = useState('');
+  const [found, setFound] = useState<Found | null>(null);
+  // A closed palette starts empty next time.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) {
+      setQuery('');
+      setFound(null);
+    }
+  }
+  // Whether closing gives focus back to where the palette opened; a command that opens something
+  // else lets that take focus.
+  const returnFocus = useRef(true);
+
+  const context: CommandContext = {
+    workspaces: (workspaces ?? []).map((w) => ({ id: w.id, name: w.name })),
+    theme,
+    board: bridge && {
+      workspaceId: bridge.workspaceId,
+      owner: bridge.owner,
+      columns: bridge.columns,
+      members: bridge.members.map((m) => ({ id: m.id, name: m.display_name, me: m.id === bridge.me })),
+      labels: bridge.labels,
+      view: bridge.view,
+      card: bridge.card && {
+        title: bridge.card.title,
+        columnId: bridge.card.column_id,
+        assigneeId: bridge.card.assignee_id,
+        priority: bridge.card.priority,
+        blocked: bridge.card.blocked_at !== null,
+        archived: bridge.card.archived_at !== null,
+      },
+    },
+  };
+
+  // Cards are searched across every workspace once typing pauses; a stale answer is dropped.
+  const term = query.trim();
+  useEffect(() => {
+    if (!open || term.length < 2) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      searchCards(supabase, term, { me: userId, today }).then(
+        (cards) =>
+          current &&
+          setFound({
+            query: term,
+            cards: cards.map((c) => ({
+              ...c,
+              workspace: workspaces?.find((w) => w.id === c.workspace_id)?.name ?? '',
+            })),
+          }),
+        (e: Error) => current && notifyError(e.message),
+      );
+    }, SEARCH_DELAY);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [open, term, userId, today, workspaces]);
+
+  const cards = found?.query === term && term.length >= 2 ? found.cards : [];
+  const create = createCardCommand(context, query);
+  // Best match first; the groups follow, each where its best command ranks, and Create comes last
+  // so Enter never pins a card when a command matches.
+  const commands: PaletteCommand[] = [
+    ...matchCommands(buildCommands(context), query),
+    ...cards.map((c): PaletteCommand => ({
+      id: `card:${c.id}`,
+      group: 'Cards',
+      label: c.title,
+      keywords: [c.workspace],
+      action: { type: 'open-card', workspaceId: c.workspace_id, cardId: c.id },
+    })),
+    ...(create ? [create] : []),
+  ];
+  const groups = [...new Set(commands.map((c) => c.group))];
+  // Whenever the list changes (a key typed, cards found, the palette opened), the best match is
+  // highlighted again, so Enter never runs a command that was first only because the rest had not
+  // arrived. A closed palette has no list.
+  const list = open ? commands.map((c) => c.id).join('\n') : '';
+  const [shownList, setShownList] = useState(list);
+  const [selected, setSelected] = useState(commands[0]?.id ?? '');
+  if (list !== shownList) {
+    setShownList(list);
+    setSelected(commands[0]?.id ?? '');
+  }
+  const workspaceOf = new Map(cards.map((c) => [`card:${c.id}`, c.workspace]));
+
+  // The count is said once typing pauses, so a screen reader hears how many commands match.
+  const count = commands.length;
+  const said = useRef('');
+  useEffect(() => {
+    if (!open) {
+      said.current = '';
+      return;
+    }
+    if (!query) return;
+    const timer = setTimeout(() => {
+      const words = resultCount(count);
+      if (said.current === `${query}\n${words}`) return;
+      said.current = `${query}\n${words}`;
+      announceSuccess(`${words}.`);
+    }, ANNOUNCE_DELAY);
+    return () => clearTimeout(timer);
+  }, [open, query, count]);
+
+  function setOpen(next: boolean, event?: Event) {
+    if (next) {
+      returnFocus.current = true;
+      openOverlay('palette');
+    } else closeOverlay('palette', event);
+  }
+
+  async function run(action: CommandAction) {
+    returnFocus.current = !MOVES_FOCUS.has(action.type);
+    if (action.type === 'show-shortcuts') return openOverlay('shortcuts');
+    setOpen(false);
+    try {
+      await perform(action);
+    } catch (e) {
+      notifyError((e as Error).message);
+    }
+  }
+
+  async function perform(action: CommandAction) {
+    const card = bridge?.card;
+    /** A field of the open card, saved and said as the card sheet's own field says it. */
+    const save = async (fields: CardFields, words: string) => {
+      if (!bridge || !card) return;
+      const sheet = cardFieldSave.get();
+      if (sheet?.cardId === card.id) return sheet.save(fields, words);
+      await updateCard(supabase, card.id, fields);
+      announceSuccess(words);
+      await bridge.reload();
+    };
+    switch (action.type) {
+      case 'open-workspace':
+        return navigate(boardPath(action.workspaceId));
+      case 'open-card': {
+        // On the board on screen, the card opens over it with the board's filter kept.
+        const search = bridge?.workspaceId === action.workspaceId ? viewSearch(bridge.view) : '';
+        return openCard(boardPath(action.workspaceId, search), cardPath(action.workspaceId, action.cardId, search));
+      }
+      case 'open-settings':
+        return navigate(`/w/${action.workspaceId}/settings`);
+      case 'create-card':
+        return bridge?.createCard(action.title);
+      case 'move-card':
+        return bridge?.moveCard(action.columnId);
+      case 'archive-card':
+        return bridge?.archiveCard();
+      case 'set-view':
+        return bridge?.changeView(action.view);
+      case 'assign-card': {
+        const member = bridge?.members.find((m) => m.id === action.memberId);
+        return save({ assigneeId: action.memberId }, member ? `Assigned to ${member.display_name}.` : 'Unassigned.');
+      }
+      case 'set-priority':
+        return save({ priority: action.priority }, `Priority set to ${PRIORITY_LABELS[action.priority]}.`);
+      case 'set-blocked':
+        return save({ blocked: action.blocked }, action.blocked ? 'Card marked blocked.' : 'Card unblocked.');
+      case 'set-theme':
+        setTheme(action.theme);
+        return announceSuccess(`Theme set to ${THEME_LABELS[action.theme]}.`);
+      case 'show-shortcuts':
+        return;
+    }
+  }
+
+  const where = bridge?.card ? `on “${bridge.card.title}”` : bridge ? 'on this board' : '';
+  return (
+    <CommandDialog
+      open={open}
+      onOpenChange={(next, details) => setOpen(next, details.event)}
+      title="Command palette"
+      description={`Search commands, workspaces and cards${where ? `, or act ${where}` : ''}. Arrow keys choose, Enter runs.`}
+      finalFocus={() => (returnFocus.current ? overlayReturn() : false)}
+      className="sm:max-w-lg"
+    >
+      <Command
+        shouldFilter={false}
+        loop
+        vimBindings={false}
+        label="Commands"
+        value={selected}
+        onValueChange={setSelected}
+      >
+        <CommandInput
+          // Focused as it mounts, so keys typed straight after Cmd+K land in it.
+          autoFocus
+          value={query}
+          onValueChange={setQuery}
+          placeholder="Type a command or search…"
+        />
+        <CommandList>
+          <CommandEmpty>No results.</CommandEmpty>
+          {groups.map((group) => {
+            const items = commands.filter((c) => c.group === group);
+            if (!items.length) return null;
+            return (
+              <CommandGroup key={group} heading={GROUP_HEADINGS[group]}>
+                {items.map((command) => (
+                  <CommandItem key={command.id} value={command.id} onSelect={() => void run(command.action)}>
+                    {command.group === 'Cards' ? <FileText aria-hidden="true" /> : null}
+                    <span className="min-w-0 flex-1 wrap-anywhere">{command.label}</span>
+                    {workspaceOf.has(command.id) && (
+                      <span className="shrink-0 text-xs text-muted-foreground">{workspaceOf.get(command.id)}</span>
+                    )}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            );
+          })}
+        </CommandList>
+      </Command>
+    </CommandDialog>
+  );
+}

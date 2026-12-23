@@ -2,8 +2,8 @@
 // Connections and Sign out. The theme control stays in the header (docs/decisions.md,
 // "The account menu").
 import type { Session } from '@supabase/supabase-js';
-import { ChevronsUpDown, LogOut, Plug, UserRound } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronsUpDown, Keyboard, LogOut, Plug, UserRound } from 'lucide-react';
+import { useRef, useState } from 'react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import {
   DropdownMenu,
@@ -21,11 +21,13 @@ import type { Profile } from '@/db/board.ts';
 import { notifyError } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { AppLink } from './link.tsx';
+import { openOverlay } from './shortcuts.ts';
 
 export function AccountMenu({ session, profile }: { session: Session; profile: Profile | null }) {
   const { isMobile, state, setOpenMobile } = useSidebar();
   // Controlled so a link item closes the menu in its own click, before the new page takes focus.
   const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
   const close = () => {
     setOpen(false);
     setOpenMobile(false);
@@ -44,7 +46,7 @@ export function AccountMenu({ session, profile }: { session: Session; profile: P
             <TooltipTrigger
               render={
                 <DropdownMenuTrigger
-                  render={<SidebarMenuButton size="lg" className="data-popup-open:bg-sidebar-accent" />}
+                  render={<SidebarMenuButton ref={trigger} size="lg" className="data-popup-open:bg-sidebar-accent" />}
                 />
               }
             >
@@ -74,6 +76,15 @@ export function AccountMenu({ session, profile }: { session: Session; profile: P
               <DropdownMenuLinkItem render={<AppLink to="/connections" onClick={close} />}>
                 <Plug aria-hidden="true" /> Connections
               </DropdownMenuLinkItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  close();
+                  // The item goes with the menu: the sheet gives focus back to the menu's button.
+                  openOverlay('shortcuts', trigger.current);
+                }}
+              >
+                <Keyboard aria-hidden="true" /> Keyboard shortcuts
+              </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem

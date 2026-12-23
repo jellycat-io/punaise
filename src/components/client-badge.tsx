@@ -12,8 +12,11 @@ const LOOK = {
   other: 'border-agent/40 text-agent',
 } as const;
 
-/** Only for work a granted client did: a registered name alone must not earn a colour. */
-export function ClientBadge({ name }: { name: string }) {
+/**
+ * Only for work a granted client did: a registered name alone must not earn a colour. Without
+ * `via`, the badge is the client's name alone, as a trace run's heading shows it.
+ */
+export function ClientBadge({ name, via = true }: { name: string; via?: boolean }) {
   const known = knownClient(name);
   return (
     <Badge
@@ -22,7 +25,7 @@ export function ClientBadge({ name }: { name: string }) {
       title="Through an authorized MCP client"
     >
       <Bot aria-hidden="true" />
-      via {name}
+      {via ? `via ${name}` : name}
     </Badge>
   );
 }

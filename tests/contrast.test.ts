@@ -156,6 +156,20 @@ for (const [theme, selector] of [
     ]),
     // The chip's dot marks it apart from the tile it sits on (1.4.11).
     ...LABEL_COLORS.map((l): [string, Rgb, Rgb, number] => [`${l} label dot on a card`, c(`label-${l}`), c('card'), 3]),
+    // The command palette sits on --popover: its group headings and a card's workspace in muted
+    // text, the chosen command on --muted with its workspace, the search field's border and ring.
+    ['palette group heading', c('muted-foreground'), c('popover'), 4.5],
+    ['palette chosen command', c('foreground'), c('muted'), 4.5],
+    ['palette workspace on the chosen command', c('muted-foreground'), c('muted'), 4.5],
+    ['palette search field border', c('input'), c('popover'), 3],
+    ['palette search field focus ring', c('ring'), c('popover'), 3],
+    // The Kbd part: its text on --muted.
+    ['shortcut key text', c('muted-foreground'), c('muted'), 4.5],
+    // The card's activity trace, on the card sheet: lines and times in muted text, a run's step
+    // count and a hovered line in full text, its disclosure's focus ring.
+    ['trace line on card', c('muted-foreground'), c('card'), 4.5],
+    ['trace step count and hovered line on card', c('foreground'), c('card'), 4.5],
+    ['trace disclosure focus ring on card', c('ring'), c('card'), 3],
     // Dark fields are filled with --input at 30%, 50% on hover (the ui parts' dark:bg-input/30).
     ...(theme === 'dark'
       ? ([
@@ -164,6 +178,8 @@ for (const [theme, selector] of [
           ['placeholder in a field on a column', c('muted-foreground'), over(c('input'), 0.3, c('column')), 4.5],
           ['placeholder in a hovered select on card', c('muted-foreground'), over(c('input'), 0.5, c('card')), 4.5],
           ['text in a hovered field on card', c('foreground'), over(c('input'), 0.5, c('card')), 4.5],
+          ['placeholder in the palette search field', c('muted-foreground'), over(c('input'), 0.3, c('popover')), 4.5],
+          ['text in the palette search field', c('foreground'), over(c('input'), 0.3, c('popover')), 4.5],
         ] as [string, Rgb, Rgb, number][])
       : []),
   ];

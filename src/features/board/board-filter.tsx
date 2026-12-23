@@ -21,10 +21,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { Label, Profile } from '@/db/board.ts';
 import { EMPTY_VIEW, PRIORITY_ORDER, SORTS, type CardView, type DueFilter } from '@/domain/card-filter.ts';
 import { LABEL_CLASSES } from '@/domain/label-palette.ts';
-import { PRIORITY_LABELS } from './priority.ts';
-import { SORT_LABELS } from './sort.ts';
+import { DUE_LABELS, PRIORITY_LABELS, SORT_LABELS } from '@/domain/card-words.ts';
 
-const DUE_LABELS: Record<DueFilter, string> = { overdue: 'Overdue', week: 'Due this week', none: 'No due date' };
 const ANY = 'any';
 
 /** How a change reaches the URL: `replace` for the keystrokes after a search's first. */

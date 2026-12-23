@@ -4,6 +4,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
+  archiveCard,
   createCard,
   createColumn,
   deleteColumn,
@@ -33,12 +34,13 @@ import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
 import { BoardFilter } from './board-filter.tsx';
-import { SORT_LABELS } from './sort.ts';
+import { SORT_LABELS } from '@/domain/card-words.ts';
 import { AddColumn } from './add-column.tsx';
 import { ColumnHeader } from './column-header.tsx';
 import { TileDetails } from './tile-details.tsx';
 import { showsDetails } from './tile.ts';
 import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
+import { boardBridge, type BoardBridge } from './board-bridge.ts';
 import { CardPanel } from './card-panel.tsx';
 import { useBoard } from './use-board.ts';
 import { useToday } from './use-today.ts';
@@ -275,6 +277,49 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   );
   const draggedColumn = columnDrag.drag && data?.columns.find((c) => c.id === columnDrag.drag?.id);
 
+  /** Pins a card in `column` and opens it. */
+  async function pin(column: Column, title: string) {
+    const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
+    notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
+    await reload();
+    openCard(board, cardPath(workspaceId, card.id, query));
+  }
+
+  // The command palette acts on this board through the same handlers as its controls; none while
+  // the data on screen still belongs to the workspace left behind.
+  const bridge: BoardBridge | null =
+    data && data.workspace.id === workspaceId
+      ? {
+          workspaceId,
+          me: data.me.id,
+          owner: data.me.owner,
+          columns: data.columns,
+          members: data.members,
+          labels: data.labels,
+          view,
+          card: open,
+          moveCard: (columnId) => {
+            const card = open && data.cards.find((c) => c.id === open.id);
+            const column = data.columns.find((c) => c.id === columnId);
+            if (card && column) void move(card, column);
+          },
+          archiveCard: async () => {
+            if (!open) return;
+            await archiveCard(supabase, open.id);
+            archived(open);
+          },
+          createCard: async (title) => {
+            const column = data.columns[0];
+            if (!column) throw new Error('Add a column before pinning a card.');
+            await pin(column, title);
+          },
+          changeView,
+          reload,
+        }
+      : null;
+  useEffect(() => boardBridge.set(bridge));
+  useEffect(() => () => boardBridge.set(null), []);
+
   if (error)
     return (
       <p role="alert" className="p-8 text-sm text-destructive">
@@ -427,12 +472,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 dropHeight={cardDrag.drag?.height ?? 0}
                 onDragStart={cardDrag.start}
                 onShift={shift}
-                onCreate={async (title) => {
-                  const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
-                  notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
-                  await reload();
-                  openCard(board, cardPath(workspaceId, card.id, query));
-                }}
+                onCreate={(title) => pin(column, title)}
               />
             ),
           )}
