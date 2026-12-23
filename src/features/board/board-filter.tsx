@@ -2,8 +2,9 @@
 // waiting on others, assignee, due) and the Sort select, then a chip for each filter on, each removable, and Clear
 // filters; with a milestone filter on, that milestone's progress.
 // The view lives in the URL; this only reads it and asks for a new one.
-import { ListFilter, X } from 'lucide-react';
+import { ArrowDownUp, ListFilter, X } from 'lucide-react';
 import { useId, useRef, type RefObject } from 'react';
+import { Tip } from '@/components/tip';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -117,7 +118,8 @@ export function BoardFilter(props: {
 
   return (
     <div className="space-y-2 px-6 pb-3">
-      <div className="flex flex-wrap items-center gap-2">
+      {/* One row that never wraps: the field takes the room, filter and sort are icons. */}
+      <div className="flex items-center gap-2">
         <label htmlFor={ids.search} className="sr-only">
           Filter cards
         </label>
@@ -126,7 +128,7 @@ export function BoardFilter(props: {
           ref={props.searchField}
           type="search"
           placeholder="Filter cards"
-          className="w-full sm:w-64"
+          className="min-w-0 flex-1 sm:max-w-64"
           value={view.q}
           autoComplete="off"
           onChange={(e) => {
@@ -139,16 +141,31 @@ export function BoardFilter(props: {
           }}
         />
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="outline" size="sm" />}>
-            <ListFilter aria-hidden="true" /> Filter
+          <Tip
+            label="Filter"
+            render={
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="icon"
+                    className="relative shrink-0"
+                    aria-label={chips.length ? `Filter, ${chips.length} on` : 'Filter'}
+                  />
+                }
+              />
+            }
+          >
+            <ListFilter aria-hidden="true" />
             {chips.length > 0 && (
-              <span className="text-muted-foreground">
-                <span aria-hidden="true">· </span>
+              <span
+                aria-hidden="true"
+                className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.625rem] leading-none font-medium text-primary-foreground"
+              >
                 {chips.length}
-                <span className="sr-only"> on</span>
               </span>
             )}
-          </DropdownMenuTrigger>
+          </Tip>
           <DropdownMenuContent className="max-h-[min(32rem,var(--available-height))] w-60">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Labels</DropdownMenuLabel>
@@ -256,12 +273,13 @@ export function BoardFilter(props: {
             if (value && value !== view.sort) onChange({ ...view, sort: value });
           }}
         >
-          <SelectTrigger id={ids.sort} size="sm" className="w-36">
-            <span className="text-muted-foreground" aria-hidden="true">
-              Sort:
-            </span>
-            <SelectValue />
-          </SelectTrigger>
+          <Tip
+            label={`Sort cards: ${SORT_LABELS[view.sort]}`}
+            render={<SelectTrigger id={ids.sort} className="shrink-0 px-2" />}
+          >
+            <ArrowDownUp aria-hidden="true" />
+            <SelectValue className="sr-only" />
+          </Tip>
           <SelectContent>
             {SORTS.map((s) => (
               <SelectItem key={s} value={s}>

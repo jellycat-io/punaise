@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { SIDEBAR_SHORTCUT_LABEL, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tip } from '@/components/tip';
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { Account } from '@/features/account/account.tsx';
 import { SignIn } from '@/features/auth/sign-in.tsx';
 import { Board } from '@/features/board/board.tsx';
@@ -29,12 +30,7 @@ import { WorkspacesProvider } from './workspaces-provider.tsx';
 
 /** The sidebar's toggle: a button named "Sidebar" with aria-expanded, its shortcut in a tooltip. */
 function SidebarToggle() {
-  return (
-    <Tooltip>
-      <TooltipTrigger render={<SidebarTrigger className="-ml-2" />} />
-      <TooltipContent side="bottom">Sidebar ({SIDEBAR_SHORTCUT_LABEL})</TooltipContent>
-    </Tooltip>
-  );
+  return <Tip label={`Sidebar (${SIDEBAR_SHORTCUT_LABEL})`} render={<SidebarTrigger className="-ml-2" />} />;
 }
 
 function NotFound() {

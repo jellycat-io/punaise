@@ -1,9 +1,9 @@
 import { Archive, FolderGit2, Milestone as MilestoneIcon, Plus, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { Bone, Loading } from '@/components/loading';
+import { Tip } from '@/components/tip';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import {
   archiveCard,
   createCard,
@@ -363,17 +363,16 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   if (!data)
     return (
       <Loading label="Loading the board" className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="flex items-center gap-3 px-6 pt-5 pb-3">
-          <Bone className="h-7 w-40" />
-          <Bone className="ml-auto h-8 w-24" />
-          <Bone className="h-8 w-24" />
+        <div className="flex items-center gap-1 px-6 pt-5 pb-3">
+          <Bone className="mr-auto h-7 w-40" />
+          <Bone className="size-7" />
+          <Bone className="size-7" />
+          <Bone className="size-7" />
         </div>
-        <div className="space-y-2 px-6 pb-3">
-          <Bone className="h-8 w-full max-w-md" />
-          <div className="flex gap-2">
-            <Bone className="h-8 w-20" />
-            <Bone className="h-8 w-32" />
-          </div>
+        <div className="flex gap-2 px-6 pb-3">
+          <Bone className="h-8 min-w-0 flex-1 sm:max-w-64" />
+          <Bone className="size-8" />
+          <Bone className="h-8 w-14" />
         </div>
         <div className="flex min-h-0 flex-1 gap-4 overflow-hidden px-6 pb-6">
           {[3, 2, 1].map((tiles, i) => (
@@ -422,42 +421,65 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     <div className="flex min-h-0 flex-1">
       {!sheetOpen && doneCheck.dialog}
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="flex flex-wrap items-center gap-3 px-6 pt-5 pb-3">
-          <h1 id={headingId} tabIndex={-1} className="text-lg font-semibold outline-none">
+        {/* One row that never wraps: a long name takes two lines at most, the actions are icons. */}
+        <div className="flex items-center gap-1 px-6 pt-5 pb-3">
+          <h1
+            id={headingId}
+            tabIndex={-1}
+            className="mr-auto line-clamp-2 min-w-0 text-lg font-semibold break-words outline-none"
+          >
             {data.workspace.name}
           </h1>
           {data.workspace.repository && <RepositoryLink repository={data.workspace.repository} />}
-          {failure && (
-            <p role="alert" className="text-sm text-destructive">
-              {failure.message}
-            </p>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            className="ml-auto text-muted-foreground"
-            onClick={() => setMilestonesOpen(true)}
+          <Tip
+            label="Milestones"
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Milestones"
+                className="text-muted-foreground"
+                onClick={() => setMilestonesOpen(true)}
+              />
+            }
           >
-            <MilestoneIcon aria-hidden="true" /> Milestones
-          </Button>
-          <Button
-            id={archivedButtonId}
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            onClick={() => setArchivedOpen(true)}
+            <MilestoneIcon aria-hidden="true" />
+          </Tip>
+          <Tip
+            label="Archived cards"
+            render={
+              <Button
+                id={archivedButtonId}
+                variant="ghost"
+                size="icon-sm"
+                aria-label="Archived cards"
+                className="text-muted-foreground"
+                onClick={() => setArchivedOpen(true)}
+              />
+            }
           >
-            <Archive /> Archived
-          </Button>
+            <Archive aria-hidden="true" />
+          </Tip>
           {data.me.owner && (
-            <AppLink
-              to={`/w/${workspaceId}/settings`}
-              className={buttonVariants({ variant: 'ghost', size: 'sm', className: 'text-muted-foreground' })}
+            <Tip
+              label="Settings"
+              render={
+                <AppLink
+                  to={`/w/${workspaceId}/settings`}
+                  aria-label="Settings"
+                  className={buttonVariants({ variant: 'ghost', size: 'icon-sm', className: 'text-muted-foreground' })}
+                />
+              }
             >
-              <Settings aria-hidden="true" /> Settings
-            </AppLink>
+              <Settings aria-hidden="true" />
+            </Tip>
           )}
         </div>
+        {failure && (
+          <p role="alert" className="px-6 pb-3 text-sm text-destructive">
+            {failure.message}
+          </p>
+        )}
         <BoardFilter
           view={view}
           labels={data.labels}
@@ -861,21 +883,19 @@ function BoardColumn(props: {
  */
 function RepositoryLink({ repository }: { repository: string }) {
   return (
-    <Tooltip>
-      <TooltipTrigger
-        render={
-          <a
-            href={repositoryUrl(repository)}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`Open ${repository} on GitHub, in a new tab`}
-            className={buttonVariants({ variant: 'ghost', size: 'icon-sm', className: 'text-muted-foreground' })}
-          />
-        }
-      >
-        <FolderGit2 aria-hidden="true" />
-      </TooltipTrigger>
-      <TooltipContent side="bottom">{repository} on GitHub</TooltipContent>
-    </Tooltip>
+    <Tip
+      label={`${repository} on GitHub`}
+      render={
+        <a
+          href={repositoryUrl(repository)}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`Open ${repository} on GitHub, in a new tab`}
+          className={buttonVariants({ variant: 'ghost', size: 'icon-sm', className: 'text-muted-foreground' })}
+        />
+      }
+    >
+      <FolderGit2 aria-hidden="true" />
+    </Tip>
   );
 }
