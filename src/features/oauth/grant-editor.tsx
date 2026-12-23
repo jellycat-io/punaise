@@ -1,6 +1,7 @@
 // Connections' in-place edit of one client's grants: every workspace of the person's, each a
 // group of the consent page's action checkboxes. A workspace with nothing ticked is removed.
 import { useEffect, useId, useRef, useState } from 'react';
+import { Bone, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { listWorkspaces, type Workspace } from '@/db/board.ts';
 import { editClientGrants, type Grant, type GrantAction } from '@/db/grants.ts';
@@ -69,9 +70,15 @@ export function GrantEditor({
   return (
     <form onSubmit={(e) => void save(e)} aria-label={`Access for ${clientName}`} className="space-y-4">
       {workspaces === null && !error && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading…
-        </p>
+        <Loading label="Loading the workspaces" className="space-y-2">
+          <Bone className="h-3 w-24" />
+          {[0, 1, 2].map((i) => (
+            <div key={i} aria-hidden="true" className="flex items-center gap-2">
+              <Bone className="size-4" />
+              <Bone className="h-4 w-40" />
+            </div>
+          ))}
+        </Loading>
       )}
       {workspaces?.map((w) => {
         const actions = chosen.get(w.id) ?? new Set<GrantAction>();

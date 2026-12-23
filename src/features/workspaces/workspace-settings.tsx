@@ -13,6 +13,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Bone, Loading } from '@/components/loading';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -101,9 +102,15 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
           {error}
         </p>
       ) : !workspace || !loaded ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading…
-        </p>
+        <Loading label="Loading the settings" className="space-y-8">
+          {[0, 1].map((i) => (
+            <div key={i} className="space-y-3">
+              <Bone className="h-4 w-28" />
+              <Bone className="h-9 w-full" />
+              <Bone className="h-8 w-20" />
+            </div>
+          ))}
+        </Loading>
       ) : loaded.owner ? (
         <>
           <RenameForm workspace={workspace} onRenamed={renamed} onVanished={vanished} />

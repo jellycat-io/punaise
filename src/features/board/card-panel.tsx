@@ -1,5 +1,6 @@
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Bone, BoneLines, Loading } from '@/components/loading';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -205,7 +206,7 @@ export function CardPanel(props: {
       tabIndex={-1}
       className="min-w-0 rounded-sm text-base font-semibold break-words outline-none"
     >
-      {card?.title ?? 'Loading the card…'}
+      {card ? card.title : <span className="sr-only">Loading the card</span>}
     </h2>
   );
 
@@ -248,6 +249,12 @@ export function CardPanel(props: {
     <>
       <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
         {title}
+        {!card && (
+          // Pulled over the row's gap, where the title starts once it arrives.
+          <Loading className="mr-auto -ml-3">
+            <Bone className="h-6 w-48" />
+          </Loading>
+        )}
         <Button variant="ghost" size="icon" aria-label="Close the card" onClick={props.onClose}>
           <X />
         </Button>
@@ -261,6 +268,16 @@ export function CardPanel(props: {
         <p id={ids.error} role="alert" className="px-5 pt-3 text-sm text-destructive">
           {error}
         </p>
+      )}
+      {!card && (
+        <Loading className="flex-1 space-y-6 overflow-hidden px-5 pt-4">
+          {[1, 1, 3, 2].map((lines, i) => (
+            <div key={i} className="space-y-2">
+              <Bone className="h-3 w-20" />
+              {lines === 1 ? <Bone className="h-9 w-full" /> : <BoneLines count={lines} />}
+            </div>
+          ))}
+        </Loading>
       )}
       {card && (
         <div className="flex-1 space-y-6 overflow-y-auto px-5 pt-4 pb-[calc(1rem+var(--toast-reach,0px))]">

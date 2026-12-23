@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Bone, Loading } from '@/components/loading';
 import { ClientIcon } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -90,9 +91,21 @@ export function Connections() {
         </p>
       )}
       {grants === null && !error && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading…
-        </p>
+        <Loading label="Loading the connections" className="space-y-6">
+          {[0, 1].map((i) => (
+            <div key={i} aria-hidden="true" className="space-y-3 rounded-xl border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-2">
+                  <Bone className="h-5 w-36" />
+                  <Bone className="h-3 w-48" />
+                </div>
+                <Bone className="h-8 w-20" />
+              </div>
+              <Bone className="h-5 w-56" />
+              <Bone className="h-8 w-28" />
+            </div>
+          ))}
+        </Loading>
       )}
       {grants?.length === 0 && <p className="text-sm text-muted-foreground">No client authorized.</p>}
       {clients.map(([clientId, name]) => {

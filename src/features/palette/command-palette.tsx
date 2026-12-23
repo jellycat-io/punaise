@@ -12,6 +12,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
+import { Bone, Loading } from '@/components/loading';
 import { navigate, openCard } from '@/app/navigation.ts';
 import { boardPath, cardPath } from '@/app/routes.ts';
 import { closeOverlay, openOverlay, overlay, overlayReturn } from '@/app/shortcuts.ts';
@@ -128,7 +129,12 @@ export function CommandPalette({ userId }: { userId: string }) {
               workspace: workspaces?.find((w) => w.id === c.workspace_id)?.name ?? '',
             })),
           }),
-        (e: Error) => current && notifyError(e.message),
+        (e: Error) => {
+          if (!current) return;
+          // A failed search ends like an empty one, so the list stops waiting for it.
+          setFound({ query: term, cards: [] });
+          notifyError(e.message);
+        },
       );
     }, SEARCH_DELAY);
     return () => {
@@ -138,6 +144,7 @@ export function CommandPalette({ userId }: { userId: string }) {
   }, [open, term, userId, today, workspaces]);
 
   const cards = found?.query === term && term.length >= 2 ? found.cards : [];
+  const searching = open && term.length >= 2 && found?.query !== term;
   const create = createCardCommand(context, query);
   // Best match first; the groups follow, each where its best command ranks, and Create comes last
   // so Enter never pins a card when a command matches.
@@ -272,6 +279,24 @@ export function CommandPalette({ userId }: { userId: string }) {
   }
 
   const where = bridge?.card ? `on “${bridge.card.title}”` : bridge ? 'on this board' : '';
+  const renderGroup = (group: Group) => {
+    const items = commands.filter((c) => c.group === group);
+    if (!items.length) return null;
+    return (
+      <CommandGroup key={group} heading={GROUP_HEADINGS[group]}>
+        {items.map((command) => (
+          <CommandItem key={command.id} value={command.id} onSelect={() => void run(command.action)}>
+            {command.group === 'Cards' ? <FileText aria-hidden="true" /> : null}
+            <span className="min-w-0 flex-1 wrap-anywhere">{command.label}</span>
+            {workspaceOf.has(command.id) && (
+              <span className="shrink-0 text-xs text-muted-foreground">{workspaceOf.get(command.id)}</span>
+            )}
+          </CommandItem>
+        ))}
+      </CommandGroup>
+    );
+  };
+
   return (
     <CommandDialog
       open={open}
@@ -303,24 +328,21 @@ export function CommandPalette({ userId }: { userId: string }) {
           placeholder="Type a command or search…"
         />
         <CommandList>
-          <CommandEmpty>No results.</CommandEmpty>
-          {groups.map((group) => {
-            const items = commands.filter((c) => c.group === group);
-            if (!items.length) return null;
-            return (
-              <CommandGroup key={group} heading={GROUP_HEADINGS[group]}>
-                {items.map((command) => (
-                  <CommandItem key={command.id} value={command.id} onSelect={() => void run(command.action)}>
-                    {command.group === 'Cards' ? <FileText aria-hidden="true" /> : null}
-                    <span className="min-w-0 flex-1 wrap-anywhere">{command.label}</span>
-                    {workspaceOf.has(command.id) && (
-                      <span className="shrink-0 text-xs text-muted-foreground">{workspaceOf.get(command.id)}</span>
-                    )}
-                  </CommandItem>
-                ))}
-              </CommandGroup>
-            );
-          })}
+          {!searching && <CommandEmpty>No results.</CommandEmpty>}
+          {/* Where the cards will show: after the matching commands, before Create. */}
+          {groups.filter((g) => g !== 'Create').map((group) => renderGroup(group))}
+          {searching && (
+            // Silent: the palette's result count, said again when the cards arrive, is the announcement.
+            <Loading className="p-1">
+              {[0, 1].map((i) => (
+                <div key={i} aria-hidden="true" className="flex items-center gap-2 px-3 py-2">
+                  <Bone className="size-4" />
+                  <Bone className="h-4 w-48" />
+                </div>
+              ))}
+            </Loading>
+          )}
+          {groups.includes('Create') && renderGroup('Create')}
         </CommandList>
       </Command>
     </CommandDialog>

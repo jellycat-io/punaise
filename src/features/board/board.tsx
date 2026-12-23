@@ -1,5 +1,6 @@
 import { Archive, FolderGit2, Milestone as MilestoneIcon, Plus, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { Bone, Loading } from '@/components/loading';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -361,9 +362,33 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     );
   if (!data)
     return (
-      <p role="status" className="p-8 text-sm text-muted-foreground">
-        Loading…
-      </p>
+      <Loading label="Loading the board" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex items-center gap-3 px-6 pt-5 pb-3">
+          <Bone className="h-7 w-40" />
+          <Bone className="ml-auto h-8 w-24" />
+          <Bone className="h-8 w-24" />
+        </div>
+        <div className="space-y-2 px-6 pb-3">
+          <Bone className="h-8 w-full max-w-md" />
+          <div className="flex gap-2">
+            <Bone className="h-8 w-20" />
+            <Bone className="h-8 w-32" />
+          </div>
+        </div>
+        <div className="flex min-h-0 flex-1 gap-4 overflow-hidden px-6 pb-6">
+          {[3, 2, 1].map((tiles, i) => (
+            <div key={i} aria-hidden="true" className="flex w-70 shrink-0 flex-col gap-2 rounded-xl bg-column p-2">
+              <Bone className="m-1 h-5 w-24" />
+              {Array.from({ length: tiles }, (_, t) => (
+                <div key={t} className="space-y-2 rounded-lg border bg-card px-3 py-2.5">
+                  <Bone className="h-4 w-full" />
+                  <Bone className="h-4 w-1/2" />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </Loading>
     );
 
   const columnById = (id: string) => data.columns.find((c) => c.id === id);

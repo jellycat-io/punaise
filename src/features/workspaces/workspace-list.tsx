@@ -1,4 +1,5 @@
 import { useEffect, useId } from 'react';
+import { Bone, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { AppLink } from '@/app/link.tsx';
 import { useTitle } from '@/app/title.ts';
@@ -18,9 +19,13 @@ export function WorkspaceList() {
     <div className="mx-auto w-full max-w-xl space-y-6 px-4 py-10">
       <h1 className="text-lg font-semibold">Workspaces</h1>
       {workspaces === null && !error && (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading…
-        </p>
+        <Loading label="Loading the workspaces" className="space-y-2">
+          {[0, 1, 2].map((i) => (
+            <div key={i} aria-hidden="true" className="rounded-lg border bg-card px-4 py-3">
+              <Bone className="h-5 w-40" />
+            </div>
+          ))}
+        </Loading>
       )}
       {error && (
         <div className="flex flex-wrap items-center gap-3">

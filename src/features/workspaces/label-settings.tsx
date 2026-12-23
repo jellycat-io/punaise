@@ -11,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Bone, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -66,9 +67,14 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
         </p>
       )}
       {labels === null ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          Loading…
-        </p>
+        <Loading label="Loading the labels" className="divide-y rounded-xl border">
+          {[0, 1, 2].map((i) => (
+            <div key={i} aria-hidden="true" className="flex items-center gap-3 px-4 py-3">
+              <Bone className="h-5 w-20 rounded-full" />
+              <Bone className="ml-auto h-8 w-8" />
+            </div>
+          ))}
+        </Loading>
       ) : labels.length === 0 ? (
         <p className="text-sm text-muted-foreground">No labels yet. Cards can carry up to 10.</p>
       ) : (

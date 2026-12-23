@@ -1,5 +1,6 @@
 import { Plug } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import { Bone, BoneLines, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useTitle } from '@/app/title.ts';
@@ -70,9 +71,33 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
     );
   if (!details)
     return (
-      <p role="status" className="p-8 text-sm text-muted-foreground">
-        Loading…
-      </p>
+      <Loading
+        label="Loading the authorization"
+        className="mx-auto mt-16 w-full max-w-md space-y-6 rounded-xl border bg-card p-6"
+      >
+        <div className="flex items-start gap-3">
+          <Bone className="size-5 shrink-0" />
+          <div className="flex-1 space-y-3">
+            <Bone className="h-5 w-48" />
+            <BoneLines count={3} />
+          </div>
+        </div>
+        {[2, 4].map((rows, i) => (
+          <div key={i} aria-hidden="true" className="space-y-2">
+            <Bone className="h-3 w-24" />
+            {Array.from({ length: rows }, (_, r) => (
+              <div key={r} className="flex items-center gap-2">
+                <Bone className="size-4" />
+                <Bone className="h-4 w-40" />
+              </div>
+            ))}
+          </div>
+        ))}
+        <div className="flex justify-end gap-2">
+          <Bone className="h-9 w-20" />
+          <Bone className="h-9 w-24" />
+        </div>
+      </Loading>
     );
 
   const incomplete = chosen.size === 0 || actions.size === 0;

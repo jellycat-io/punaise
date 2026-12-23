@@ -3,6 +3,7 @@
 // by its author or a workspace owner.
 import { ArchiveRestore, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import { Bone, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -97,9 +98,14 @@ export function ArchivedCards(props: {
             </p>
           )}
           {cards === null && !error && (
-            <p role="status" className="text-sm text-muted-foreground">
-              Loading…
-            </p>
+            <Loading label="Loading the archived cards" className="space-y-2">
+              {[0, 1, 2].map((i) => (
+                <div key={i} aria-hidden="true" className="space-y-2 rounded-lg border bg-card p-3">
+                  <Bone className="h-4 w-2/3" />
+                  <Bone className="h-8 w-24" />
+                </div>
+              ))}
+            </Loading>
           )}
           {cards?.length === 0 && <p className="text-sm text-muted-foreground">No archived card.</p>}
           <ul className="space-y-2">

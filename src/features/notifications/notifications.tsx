@@ -2,6 +2,7 @@
 // to the cards they created or are assigned (docs/decisions.md, "Notifications").
 import { Bell } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { Bone, BoneLines, Loading } from '@/components/loading';
 import { AppLink } from '@/app/link.tsx';
 import { boardPath, cardPath } from '@/app/routes.ts';
 import { closeOverlay, openOverlay, overlay, overlayReturn } from '@/app/shortcuts.ts';
@@ -126,7 +127,17 @@ export function Notifications({ userId }: { userId: string }) {
               </Button>
             </div>
           ) : !state ? (
-            <p className="p-3 text-sm text-muted-foreground">Loading…</p>
+            <Loading label="Loading the notifications">
+              {[0, 1, 2].map((i) => (
+                <div key={i} aria-hidden="true" className="flex gap-3 px-3 py-2.5">
+                  <Bone className="mt-0.5 size-6 shrink-0 rounded-full" />
+                  <div className="flex-1 space-y-2">
+                    <BoneLines count={2} />
+                    <Bone className="h-3 w-16" />
+                  </div>
+                </div>
+              ))}
+            </Loading>
           ) : state.items.length === 0 ? (
             <p className="p-3 text-sm text-muted-foreground">
               Nothing yet. Comments, handoffs and changes to the cards you created or are assigned show here.
