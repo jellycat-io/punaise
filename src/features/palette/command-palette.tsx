@@ -85,6 +85,9 @@ export function CommandPalette({ userId }: { userId: string }) {
   // Whether closing gives focus back to where the palette opened; a command that opens something
   // else lets that take focus.
   const returnFocus = useRef(true);
+  // A move waits for the palette to close, then gives focus back itself before it runs: a move into
+  // Done may ask first, and its question then opens from, and returns focus to, where the person was.
+  const afterClose = useRef<(() => void) | null>(null);
 
   const context: CommandContext = {
     workspaces: (workspaces ?? []).map((w) => ({ id: w.id, name: w.name })),
@@ -183,6 +186,8 @@ export function CommandPalette({ userId }: { userId: string }) {
   function setOpen(next: boolean, event?: Event) {
     if (next) {
       returnFocus.current = true;
+      // Opened again before its close completed: the move waiting for that close is dropped.
+      afterClose.current = null;
       openOverlay('palette');
     } else closeOverlay('palette', event);
   }
@@ -191,12 +196,24 @@ export function CommandPalette({ userId }: { userId: string }) {
     returnFocus.current = !MOVES_FOCUS.has(action.type);
     if (action.type === 'show-shortcuts') return openOverlay('shortcuts');
     if (action.type === 'open-notifications') return openOverlay('notifications');
-    setOpen(false);
-    try {
-      await perform(action);
-    } catch (e) {
-      notifyError((e as Error).message);
+    const go = async () => {
+      try {
+        await perform(action);
+      } catch (e) {
+        notifyError((e as Error).message);
+      }
+    };
+    if (action.type === 'move-card') {
+      returnFocus.current = false;
+      afterClose.current = () => {
+        const back = overlayReturn();
+        if (back) back.focus({ preventScroll: true });
+        void go();
+      };
+      return setOpen(false);
     }
+    setOpen(false);
+    await go();
   }
 
   async function perform(action: CommandAction) {
@@ -259,6 +276,12 @@ export function CommandPalette({ userId }: { userId: string }) {
     <CommandDialog
       open={open}
       onOpenChange={(next, details) => setOpen(next, details.event)}
+      onOpenChangeComplete={(next) => {
+        if (next) return;
+        const then = afterClose.current;
+        afterClose.current = null;
+        then?.();
+      }}
       title="Command palette"
       description={`Search commands, workspaces and cards${where ? `, or act ${where}` : ''}. Arrow keys choose, Enter runs.`}
       finalFocus={() => (returnFocus.current ? overlayReturn() : false)}

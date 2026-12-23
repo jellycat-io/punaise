@@ -12,4 +12,5 @@ export const showsDetails = (card: BoardCard, claimed = false): boolean =>
   card.milestone_id !== null ||
   card.links.length > 0 ||
   card.labels.length > 0 ||
-  (card.checklist[0]?.total ?? 0) > 0;
+  (card.checklist[0]?.total ?? 0) > 0 ||
+  (card.checklist[0]?.criteria_total ?? 0) > 0;

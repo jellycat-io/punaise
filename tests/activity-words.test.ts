@@ -22,8 +22,52 @@ describe('describeActivity', () => {
     expect(say('comment.added', { kind: 'handoff' })).toBe('handed off');
   });
 
-  test('a move names the column it went to', () => {
+  test('a move names the column it went to, and the criteria it left unmet', () => {
     expect(say('card.moved', { to: 'col-doing' })).toBe('moved the card to Doing');
+    expect(say('card.moved', { to: 'col-doing', criteria_unmet: 2, criteria_total: 3 })).toBe(
+      'moved the card to Doing with 2 of 3 criteria unmet',
+    );
+    expect(say('card.moved', { to: 'col-gone', criteria_unmet: 2, criteria_total: 3 })).toBe(
+      'moved the card with 2 of 3 criteria unmet',
+    );
+  });
+
+  test('a criterion reads apart from a checklist item, a row with no kind as an item', () => {
+    const c = { kind: 'criterion', body: 'Login works' };
+    expect(say('checklist.item_added', c)).toBe('added the criterion Login works');
+    expect(say('checklist.item_added', { body: 'Login works' })).toBe('added the checklist item Login works');
+    expect(say('checklist.item_unchecked', c)).toBe('marked the criterion Login works unmet');
+    expect(say('checklist.item_moved', c)).toBe('reordered the criteria');
+    expect(say('checklist.item_edited', { ...c, to: 'Login works by link' })).toBe(
+      'changed a criterion to Login works by link',
+    );
+    expect(
+      say('checklist.item_checked', {
+        ...c,
+        evidence_note: 'tested',
+        evidence_url: 'https://github.com/o/r/pull/12',
+        completes: true,
+        total: 2,
+      }),
+    ).toBe('met the criterion Login works: tested (o/r#12), so every criterion is met (2/2)');
+  });
+
+  test('evidence reads as given, changed or cleared', () => {
+    const c = { kind: 'criterion', body: 'Login works' };
+    const none = { note: null, url: null };
+    expect(say('checklist.evidence_changed', { ...c, from: none, to: { note: 'tested', url: null } })).toBe(
+      'gave evidence for Login works: tested',
+    );
+    expect(
+      say('checklist.evidence_changed', {
+        ...c,
+        from: { note: 'tested', url: null },
+        to: { note: 'retested', url: null },
+      }),
+    ).toBe('changed the evidence for Login works: retested');
+    expect(say('checklist.evidence_changed', { ...c, from: { note: 'tested', url: null }, to: none })).toBe(
+      'cleared the evidence for Login works',
+    );
   });
 
   test('an assignment names the member, or says it was cleared', () => {

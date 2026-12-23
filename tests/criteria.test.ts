@@ -1,6 +1,7 @@
-// Acceptance criteria as the board reads them: the unmet ones, the words, the evidence link's label.
+// Acceptance criteria as the board reads them: the unmet ones, when a move into Done asks, the
+// words, the evidence link's label.
 import { describe, expect, test } from 'bun:test';
-import { criteriaWords, evidenceLabel, isEvidenceUrl, unmetCriteria } from '../src/domain/criteria.ts';
+import { criteriaWords, evidenceLabel, isEvidenceUrl, unmetCriteria, unmetOnDone } from '../src/domain/criteria.ts';
 
 describe('unmetCriteria', () => {
   test('keeps the unticked ones in order', () => {
@@ -46,5 +47,25 @@ describe('evidenceLabel', () => {
     const long = evidenceLabel(`https://example.com/${'a'.repeat(80)}`);
     expect(long.length).toBe(48);
     expect(long.endsWith('…')).toBe(true);
+  });
+});
+
+const done = { id: 'col-done', done: true };
+const card = (column_id: string, criteria_met: number, criteria_total: number) => ({
+  column_id,
+  checklist: [{ criteria_met, criteria_total }],
+});
+
+describe('unmetOnDone', () => {
+  test('asks only on a move into the done column with a criterion unmet', () => {
+    expect(unmetOnDone(card('col-doing', 1, 3), done)).toEqual({ met: 1, total: 3 });
+    expect(unmetOnDone(card('col-doing', 3, 3), done)).toBeNull();
+    expect(unmetOnDone(card('col-doing', 0, 0), done)).toBeNull();
+  });
+
+  test('never asks for another column, a card already there, or a card with no progress row', () => {
+    expect(unmetOnDone(card('col-doing', 1, 3), { id: 'col-review', done: false })).toBeNull();
+    expect(unmetOnDone(card('col-done', 1, 3), done)).toBeNull();
+    expect(unmetOnDone({ column_id: 'col-doing', checklist: [] }, done)).toBeNull();
   });
 });

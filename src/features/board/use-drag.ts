@@ -52,7 +52,8 @@ export function columnTargetAt(event: globalThis.DragEvent, columnId: string): C
 /** Over a checklist, how many of its other items sit above the pointer. */
 export function itemTargetAt(event: globalThis.DragEvent, itemId: string): ItemTarget | null {
   const list = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-checklist]') : null;
-  if (!list) return null;
+  // Only the list the item is on: a criterion never lands among the checklist's items, nor the reverse.
+  if (!list?.querySelector(`[data-item-id="${CSS.escape(itemId)}"]`)) return null;
   const index = [...list.querySelectorAll<HTMLElement>('[data-item-id]')].filter((row) => {
     if (row.dataset.itemId === itemId) return false;
     const box = row.getBoundingClientRect();

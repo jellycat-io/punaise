@@ -37,6 +37,22 @@ describe('notificationPhrase', () => {
     const removed = say('checklist.item_removed', { body: 'drop it', completes: true, done: 3, total: 3 });
     expect(removed).toEqual({ before: 'finished the checklist on', after: '(3/3)' });
   });
+
+  test('meeting every criterion reads apart from a finished checklist', () => {
+    const met = say('checklist.item_checked', { kind: 'criterion', completes: true, done: 2, total: 2 });
+    expect(met).toEqual({ before: 'met every criterion on', after: '(2/2)' });
+  });
+
+  test('a move into done with criteria unmet says how many', () => {
+    expect(say('card.moved', { criteria_unmet: 1, criteria_total: 3 }, 'Done')).toEqual({
+      before: 'moved',
+      after: 'to Done with 1 of 3 criteria unmet',
+    });
+    expect(say('card.moved', { criteria_unmet: 0, criteria_total: 3 }, 'Done')).toEqual({
+      before: 'moved',
+      after: 'to Done',
+    });
+  });
 });
 
 describe('the bell', () => {

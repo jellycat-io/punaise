@@ -1,8 +1,18 @@
-// The card sheet's Checklist: its items in order, each ticked, edited in place, dragged by its grip
-// or moved with Alt+Up and Alt+Down, moved or removed from its menu, and a field to add one. Saves
+// The card sheet's Checklist, and its Acceptance criteria with the same part: items in order, each
+// ticked, edited in place, dragged by its grip or moved with Alt+Up and Alt+Down, moved or removed
+// from its menu, and a field to add one; a met criterion also shows and takes its evidence. Saves
 // run one at a time and say what changed through the polite live region, as the Details do.
-import { ArrowDown, ArrowUp, Ellipsis, GripVertical, Trash2 } from 'lucide-react';
-import { useId, useLayoutEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from 'react';
+import { ArrowDown, ArrowUp, Ellipsis, FileCheck, GripVertical, Trash2 } from 'lucide-react';
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type DragEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -13,29 +23,71 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
+import { Textarea } from '@/components/ui/textarea';
 import {
   addChecklistItem,
   CHECKLIST_ITEM_MAX,
   CHECKLIST_MAX,
+  CRITERIA_MAX,
+  EVIDENCE_NOTE_MAX,
+  EVIDENCE_URL_MAX,
   moveChecklistItemBetween,
   removeChecklistItem,
   updateChecklistItem,
   type ChecklistItem,
+  type ChecklistKind,
+  type Evidence,
 } from '@/db/board.ts';
+import { criteriaWords, evidenceLabel, isEvidenceUrl } from '@/domain/criteria.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { progressWords } from './checklist.ts';
 import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
 import { DROP_SLOT, itemTargetAt, useDrag, withSlot } from './use-drag.ts';
 
+/** What each list says: the checklist's tasks, or the card's acceptance criteria. */
+const WORDS = {
+  task: {
+    heading: 'Checklist',
+    progress: progressWords,
+    add: 'Add a checklist item',
+    placeholder: 'Add an item',
+    empty: null,
+    max: CHECKLIST_MAX,
+    full: `A card holds at most ${CHECKLIST_MAX} checklist items.`,
+    on: 'checked',
+    off: 'unchecked',
+    edited: 'Checklist item changed to',
+    blank: 'A checklist item needs text.',
+  },
+  criterion: {
+    heading: 'Acceptance criteria',
+    progress: criteriaWords,
+    add: 'Add a criterion',
+    placeholder: 'Add a criterion',
+    empty: 'No criteria yet. Say what done means.',
+    max: CRITERIA_MAX,
+    full: `A card holds at most ${CRITERIA_MAX} acceptance criteria.`,
+    on: 'met',
+    off: 'unmet',
+    edited: 'Criterion changed to',
+    blank: 'A criterion needs text.',
+  },
+} as const;
+
 export function CardChecklist(props: {
   cardId: string;
+  /** The checklist's tasks by default; `criterion` makes this the Acceptance criteria. */
+  kind?: ChecklistKind;
   items: ChecklistItem[];
   onChanged: () => Promise<void>;
   /** The database's refusal, shown by the sheet; null clears it. */
   onError: (message: string | null) => void;
 }) {
   const { items } = props;
+  const kind = props.kind ?? 'task';
+  const words = WORDS[kind];
   const ids = { heading: useId(), add: useId() };
   const [draft, setDraft] = useState('');
   const addField = useRef<HTMLInputElement>(null);
@@ -49,7 +101,7 @@ export function CardChecklist(props: {
   });
   const progress = () => {
     const now = latest.current;
-    return progressWords(now.filter((i) => i.done_at !== null).length, now.length);
+    return words.progress(now.filter((i) => i.done_at !== null).length, now.length);
   };
 
   /**
@@ -58,21 +110,24 @@ export function CardChecklist(props: {
    * sheet has redrawn, `said` is announced with the new items and `after` runs; neither after a
    * failure. Focus held by an element the redraw moved is put back.
    */
-  const queue = useRef(Promise.resolve());
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
   function enqueue(
     plan: (now: ChecklistItem[]) => (() => Promise<unknown>) | null,
     said: () => string,
     after?: () => void,
-  ) {
-    queue.current = queue.current.then(async () => {
+    // False when the caller shows the refusal itself (the evidence form), so it is said once.
+    showRefusal = true,
+  ): Promise<string | null> {
+    // Resolves to the refusal's words, or null once written (or when there is nothing to write).
+    const run = queue.current.then(async () => {
       const write = plan(latest.current);
-      if (!write) return;
+      if (!write) return null;
       const focused = document.activeElement as HTMLElement | null;
       try {
         await write();
       } catch (e) {
-        props.onError((e as Error).message);
-        return;
+        if (showRefusal) props.onError((e as Error).message);
+        return (e as Error).message;
       }
       props.onError(null);
       await props.onChanged();
@@ -82,17 +137,19 @@ export function CardChecklist(props: {
       const dropped = document.activeElement === null || document.activeElement === document.body;
       if (dropped && focused && focused !== document.body && focused.isConnected) focused.focus();
       after?.();
+      return null;
     });
-    return queue.current;
+    queue.current = run;
+    return run;
   }
 
   async function add(event: FormEvent) {
     event.preventDefault();
     const text = draft.trim();
-    if (!text) return props.onError('A checklist item needs text.');
+    if (!text) return props.onError(words.blank);
     setDraft('');
     await enqueue(
-      () => () => addChecklistItem(supabase, props.cardId, text),
+      () => () => addChecklistItem(supabase, props.cardId, text, null, kind),
       () => `${text} added, ${progress()}.`,
     );
   }
@@ -164,15 +221,16 @@ export function CardChecklist(props: {
   return (
     <section className="space-y-3" aria-labelledby={ids.heading}>
       <h3 id={ids.heading} className="text-xs font-semibold text-muted-foreground uppercase">
-        Checklist
+        {words.heading}
         {items.length > 0 && (
           <span className="font-normal normal-case">
             <span aria-hidden="true"> · </span>
             <span className="sr-only">, </span>
-            {progressWords(done, items.length)}
+            {words.progress(done, items.length)}
           </span>
         )}
       </h3>
+      {items.length === 0 && words.empty && <p className="text-sm text-muted-foreground">{words.empty}</p>}
       {items.length > 0 && (
         <ul ref={list} data-checklist className="space-y-1">
           {/* The dragged row stays in the page, hidden, so its drag goes on. */}
@@ -197,14 +255,25 @@ export function CardChecklist(props: {
                       on = current.done_at === null;
                       return () => updateChecklistItem(supabase, item.id, { done: on });
                     },
-                    () => `${item.body} ${on ? 'checked' : 'unchecked'}, ${progress()}.`,
+                    () => `${item.body} ${on ? words.on : words.off}, ${progress()}.`,
                   );
                 }}
                 onEdit={(body) =>
                   enqueue(
                     () => () => updateChecklistItem(supabase, item.id, { body }),
-                    () => `Checklist item changed to ${body}.`,
+                    () => `${words.edited} ${body}.`,
                   )
+                }
+                onEvidence={
+                  kind === 'criterion'
+                    ? (evidence) =>
+                        enqueue(
+                          () => () => updateChecklistItem(supabase, item.id, { evidence }),
+                          () => (evidence ? `Evidence saved for ${item.body}.` : `Evidence cleared for ${item.body}.`),
+                          undefined,
+                          false,
+                        )
+                    : undefined
                 }
                 onMove={(by) => move(item.id, by)}
                 onRemove={() => remove(item.id)}
@@ -221,17 +290,17 @@ export function CardChecklist(props: {
           </div>
         </DragOverlay>
       )}
-      {items.length < CHECKLIST_MAX ? (
+      {items.length < words.max ? (
         <form className="flex gap-2" onSubmit={(e) => void add(e)}>
           <label htmlFor={ids.add} className="sr-only">
-            Add a checklist item
+            {words.add}
           </label>
           <Input
             id={ids.add}
             ref={addField}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
-            placeholder="Add an item"
+            placeholder={words.placeholder}
             maxLength={CHECKLIST_ITEM_MAX}
             autoComplete="off"
           />
@@ -241,7 +310,7 @@ export function CardChecklist(props: {
           </Button>
         </form>
       ) : (
-        <p className="text-sm text-muted-foreground">A card holds at most {CHECKLIST_MAX} checklist items.</p>
+        <p className="text-sm text-muted-foreground">{words.full}</p>
       )}
     </section>
   );
@@ -260,15 +329,21 @@ function ChecklistRow(props: {
   /** Starts a drag from the grip; `row` is the item the overlay stands for. */
   onDragStart: (event: DragEvent<HTMLElement>, row: HTMLElement | null) => void;
   onToggle: () => void;
-  onEdit: (body: string) => Promise<void>;
+  onEdit: (body: string) => Promise<unknown>;
   onMove: (by: -1 | 1) => void;
   onRemove: () => void;
+  /** A criterion's evidence save, null clearing it; absent on a checklist item. */
+  onEvidence?: ((evidence: Evidence | null) => Promise<string | null>) | undefined;
 }) {
   const { item } = props;
   const [editing, setEditing] = useState<string | null>(null);
+  const [proving, setProving] = useState(false);
   const textButton = useRef<HTMLButtonElement>(null);
+  const menuButton = useRef<HTMLButtonElement>(null);
   const row = useRef<HTMLLIElement>(null);
-  const ids = { field: useId() };
+  const ids = { field: useId(), evidence: useId() };
+  const met = item.done_at !== null;
+  const proven = met && (item.evidence_note !== null || item.evidence_url !== null);
 
   /** Back to the text button after Enter or Escape; a blur leaves focus where the person went. */
   function stopEditing(refocus: boolean) {
@@ -295,7 +370,7 @@ function ChecklistRow(props: {
       ref={row}
       data-item-id={item.id}
       hidden={props.dragged}
-      className="group flex items-center gap-2 rounded-md py-0.5 pr-0.5 hover:bg-muted/60"
+      className="group flex flex-wrap items-center gap-x-2 rounded-md py-0.5 pr-0.5 hover:bg-muted/60"
       onKeyDown={shortcut}
     >
       {/* The pointer's way to reorder; the keyboard's is Alt+Up and Alt+Down, or the menu. */}
@@ -312,6 +387,7 @@ function ChecklistRow(props: {
         data-item-toggle={item.id}
         // Named by its text directly: the text button that also shows it is gone while editing.
         aria-label={item.body}
+        aria-describedby={proven ? ids.evidence : undefined}
         aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
         checked={item.done_at !== null}
         onCheckedChange={() => props.onToggle()}
@@ -368,6 +444,7 @@ function ChecklistRow(props: {
           }}
           render={
             <Button
+              ref={menuButton}
               variant="ghost"
               size="icon-sm"
               className="shrink-0 text-muted-foreground"
@@ -385,12 +462,148 @@ function ChecklistRow(props: {
           <DropdownMenuItem disabled={props.last} onClick={() => props.onMove(1)}>
             <ArrowDown aria-hidden="true" /> Move down
           </DropdownMenuItem>
+          {props.onEvidence && (
+            <DropdownMenuItem
+              disabled={!met}
+              // Once the menu has closed and given focus back, so the popover's own focus holds.
+              onClick={() => requestAnimationFrame(() => setProving(true))}
+            >
+              <FileCheck aria-hidden="true" /> {met ? 'Evidence…' : 'Evidence: tick it first'}
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={props.onRemove}>
             <Trash2 aria-hidden="true" /> Remove
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      {proven && (
+        <p id={ids.evidence} className="basis-full pr-8 pb-1 pl-[3.25rem] text-xs break-words text-muted-foreground">
+          <span className="sr-only">Evidence: </span>
+          {item.evidence_note}
+          {item.evidence_note && item.evidence_url && ' · '}
+          {item.evidence_url && (
+            <a
+              href={item.evidence_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline underline-offset-2 hover:text-foreground"
+            >
+              {evidenceLabel(item.evidence_url)}
+              <span className="sr-only">, opens in a new tab</span>
+            </a>
+          )}
+        </p>
+      )}
+      {props.onEvidence && proving && (
+        <EvidenceForm anchor={menuButton} item={item} onClose={() => setProving(false)} onSave={props.onEvidence} />
+      )}
     </li>
+  );
+}
+
+/**
+ * A met criterion's evidence, a note and an https link, in a popover on its menu button. Mounted
+ * while open, so its fields start from the saved evidence each time.
+ */
+function EvidenceForm(props: {
+  anchor: RefObject<HTMLButtonElement | null>;
+  item: ChecklistItem;
+  onClose: () => void;
+  /** Resolves to the refusal's words, or null once saved. */
+  onSave: (evidence: Evidence | null) => Promise<string | null>;
+}) {
+  const { item } = props;
+  const [note, setNote] = useState(item.evidence_note ?? '');
+  const [url, setUrl] = useState(item.evidence_url ?? '');
+  const [error, setError] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const noteField = useRef<HTMLTextAreaElement>(null);
+  const ids = { note: useId(), url: useId(), error: useId(), refused: useId() };
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (saving) return;
+    const link = url.trim();
+    if (link && !isEvidenceUrl(link)) return setError('The link must be an https URL.');
+    const given = note.trim() || link ? { note: note.trim() || null, url: link || null } : null;
+    // Open until saved: a refusal keeps what was typed, with its reason in the form.
+    setSaving(true);
+    setRefused(null);
+    const refusal = await props.onSave(given);
+    setSaving(false);
+    if (refusal) setRefused(refusal);
+    else props.onClose();
+  }
+
+  return (
+    <Popover open onOpenChange={(open) => !open && props.onClose()}>
+      <PopoverContent
+        anchor={props.anchor}
+        align="end"
+        initialFocus={noteField}
+        finalFocus={props.anchor}
+        className="w-80 max-w-[calc(100vw-2rem)] gap-3"
+      >
+        <PopoverHeader>
+          <PopoverTitle className="break-words">Evidence for {item.body}</PopoverTitle>
+        </PopoverHeader>
+        <form className="space-y-3" onSubmit={(e) => void save(e)} noValidate>
+          <div className="space-y-1">
+            <label htmlFor={ids.note} className="text-xs font-medium">
+              Note
+            </label>
+            <Textarea
+              id={ids.note}
+              ref={noteField}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              maxLength={EVIDENCE_NOTE_MAX}
+              rows={2}
+              placeholder="What shows it is met"
+            />
+          </div>
+          <div className="space-y-1">
+            <label htmlFor={ids.url} className="text-xs font-medium">
+              Link
+            </label>
+            <Input
+              id={ids.url}
+              type="url"
+              inputMode="url"
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setError(null);
+              }}
+              maxLength={EVIDENCE_URL_MAX}
+              placeholder="https://"
+              autoComplete="off"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? ids.error : undefined}
+            />
+            {error && (
+              <p id={ids.error} role="alert" className="text-xs text-destructive">
+                {error}
+              </p>
+            )}
+          </div>
+          {refused && (
+            <p id={ids.refused} role="alert" className="text-xs text-destructive">
+              {refused}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={props.onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm" aria-disabled={saving || undefined}>
+              Save
+            </Button>
+          </div>
+        </form>
+      </PopoverContent>
+    </Popover>
   );
 }

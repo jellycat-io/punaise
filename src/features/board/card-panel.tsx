@@ -79,6 +79,8 @@ export function CardPanel(props: {
   canDelete: (card: CardDetail) => boolean;
   /** The board's move failure, repeated in the sheet, which hides the board. */
   failure: string | null;
+  /** The board's question before a move into Done, rendered in the sheet so it stacks above it. */
+  doneCheck: ReactNode;
   onMove: (columnId: string) => void;
   /** The card's place in its column, counted from 0, while the board shows it. */
   place: { index: number; count: number } | null;
@@ -237,6 +239,7 @@ export function CardPanel(props: {
         finalFocus={false}
       >
         {children}
+        {props.doneCheck}
       </SheetContent>
     </Sheet>
   );
@@ -342,6 +345,14 @@ export function CardPanel(props: {
               rows={4}
             />
           </section>
+
+          <CardChecklist
+            cardId={card.id}
+            kind="criterion"
+            items={card.criteria}
+            onChanged={props.onChanged}
+            onError={setError}
+          />
 
           <CardDetails
             card={card}

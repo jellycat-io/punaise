@@ -1,12 +1,13 @@
-// What a board tile says under its title: labels, blocked, priority, milestone, due date, checklist
-// progress, assignee, claim, open blockers and links, each visible text or an avatar named for a screen reader; the tile's button
-// reads them as its description, after the title.
+// What a board tile says under its title: labels, blocked, priority, milestone, due date, criteria
+// and checklist progress, assignee, claim, open blockers and links, each visible text or an avatar
+// named for a screen reader; the tile's button reads them as its description, after the title.
 import {
   Bot,
   CalendarDays,
   Flag,
   Hand,
   Hourglass,
+  ListChecks,
   Milestone as MilestoneIcon,
   OctagonX,
   SquareCheck,
@@ -82,6 +83,17 @@ export function TileDetails(props: {
           <CalendarDays aria-hidden="true" className="size-3.5" />
           {overdue ? `Overdue · ${formatDue(card.due_on, props.today)}` : `Due ${formatDue(card.due_on, props.today)}`}
           <span className="sr-only">,</span>
+        </span>
+      )}
+      {progress && progress.criteria_total > 0 && (
+        <span className="inline-flex items-center gap-1">
+          <ListChecks aria-hidden="true" className="size-3.5" />
+          <span aria-hidden="true">
+            {progress.criteria_met}/{progress.criteria_total}
+          </span>
+          <span className="sr-only">
+            {progress.criteria_met} of {progress.criteria_total} criteria met,
+          </span>
         </span>
       )}
       {progress && progress.total > 0 && (

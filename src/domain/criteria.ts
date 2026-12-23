@@ -1,5 +1,6 @@
-// Acceptance criteria as the board and the tools show them: which are unmet, the counts in words,
-// and an evidence link's short label. The database holds the rules (`checklist_items` checks).
+// Acceptance criteria as the board and the tools show them: which are unmet, when a move into Done
+// asks first, the counts in words, and an evidence link's short label. The database holds the
+// rules (`checklist_items` checks).
 import { linkLabel, parseGithubLink } from './github-link.ts';
 
 /** The criteria not met yet, in their order. */
@@ -41,4 +42,19 @@ export function evidenceLabel(url: string): string {
     // Kept as written, less the scheme.
   }
   return text.length > LABEL_MAX ? `${text.slice(0, LABEL_MAX - 1)}…` : text;
+}
+
+/**
+ * The criteria counts when moving a card into `column` needs asking first: the column is the done
+ * one, the card is not in it yet, and a criterion is unmet. Otherwise null.
+ */
+export function unmetOnDone(
+  card: { column_id: string | null; checklist: readonly { criteria_met: number; criteria_total: number }[] },
+  column: { id: string; done: boolean },
+): { met: number; total: number } | null {
+  const progress = card.checklist[0];
+  if (!column.done || card.column_id === column.id || !progress) return null;
+  return progress.criteria_met < progress.criteria_total
+    ? { met: progress.criteria_met, total: progress.criteria_total }
+    : null;
 }

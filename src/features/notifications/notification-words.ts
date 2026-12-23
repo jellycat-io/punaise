@@ -10,7 +10,15 @@ export type Phrase = { before: string; after: string };
 
 /** Every kind the database's rule lets through, in words; anything else is never listed. */
 export function notificationPhrase(n: Pick<Notification, 'kind' | 'data' | 'column_name'>, today: string): Phrase {
-  const data = (n.data ?? {}) as { kind?: string; to?: string | null; body?: string; done?: number; total?: number };
+  const data = (n.data ?? {}) as {
+    kind?: string;
+    to?: string | null;
+    body?: string;
+    done?: number;
+    total?: number;
+    criteria_unmet?: number;
+    criteria_total?: number;
+  };
   switch (n.kind) {
     case 'comment.added':
       return data.kind === 'handoff' ? { before: 'handed off', after: '' } : { before: 'commented on', after: '' };
@@ -18,8 +26,10 @@ export function notificationPhrase(n: Pick<Notification, 'kind' | 'data' | 'colu
       return { before: 'assigned you', after: '' };
     case 'card.created':
       return { before: 'pinned', after: 'for you' };
-    case 'card.moved':
-      return { before: 'moved', after: n.column_name ? `to ${n.column_name}` : '' };
+    case 'card.moved': {
+      const unmet = data.criteria_unmet ? `with ${data.criteria_unmet} of ${data.criteria_total} criteria unmet` : '';
+      return { before: 'moved', after: [n.column_name ? `to ${n.column_name}` : '', unmet].filter(Boolean).join(' ') };
+    }
     case 'card.blocked':
       return { before: 'marked', after: 'blocked' };
     case 'card.unblocked':
@@ -42,7 +52,10 @@ export function notificationPhrase(n: Pick<Notification, 'kind' | 'data' | 'colu
     // Only the tick or the removal that completes the list notifies.
     case 'checklist.item_checked':
     case 'checklist.item_removed':
-      return { before: 'finished the checklist on', after: data.total ? `(${data.done}/${data.total})` : '' };
+      return {
+        before: data.kind === 'criterion' ? 'met every criterion on' : 'finished the checklist on',
+        after: data.total ? `(${data.done}/${data.total})` : '',
+      };
     default:
       return { before: 'changed', after: '' };
   }

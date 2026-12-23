@@ -2,6 +2,7 @@
 import type { Activity, Column, Priority, Profile } from '@/db/board.ts';
 import { PRIORITY_LABELS } from '@/domain/card-words.ts';
 import { formatDue } from '@/domain/due.ts';
+import { evidenceLabel } from '@/domain/criteria.ts';
 import { linkLabel } from '@/domain/github-link.ts';
 import { clock, dayKey, dayMonth } from '@/domain/when.ts';
 
@@ -31,9 +32,74 @@ const ACTIVITY: Record<string, string> = {
   'card.blocked': 'marked the card blocked',
   'card.unblocked': 'unblocked the card',
   'card.block_reason_changed': 'changed why the card is blocked',
-  'checklist.item_moved': 'reordered the checklist',
   'card.claimed': 'claimed the card',
 };
+
+/** A checklist item's change in words. */
+function checklistChange(activity: Activity): string | undefined {
+  const data = activity.data as { body?: string; to?: string };
+  const body = data.body ?? '';
+  switch (activity.kind) {
+    case 'checklist.item_added':
+      return `added the checklist item ${body}`.trim();
+    case 'checklist.item_removed':
+      return `removed the checklist item ${body}`.trim();
+    case 'checklist.item_checked':
+      return `checked the checklist item ${body}`.trim();
+    case 'checklist.item_unchecked':
+      return `unchecked the checklist item ${body}`.trim();
+    case 'checklist.item_edited':
+      return `changed a checklist item to ${data.to ?? ''}`.trim();
+    case 'checklist.item_moved':
+      return 'reordered the checklist';
+    default:
+      return undefined;
+  }
+}
+
+/** Evidence after a criterion's text: ": the note (owner/repo#12)". */
+const evidence = (note?: string | null, url?: string | null) =>
+  `${note ? `: ${note}` : ''}${url ? ` (${evidenceLabel(url)})` : ''}`;
+
+/** An acceptance criterion's change in words, with the evidence a tick or a change gave. */
+function criterionChange(activity: Activity): string | undefined {
+  const data = activity.data as {
+    body?: string;
+    from?: { note?: string | null; url?: string | null };
+    to?: string | { note?: string | null; url?: string | null };
+    evidence_note?: string;
+    evidence_url?: string;
+    completes?: boolean;
+    total?: number;
+  };
+  const body = data.body ?? '';
+  switch (activity.kind) {
+    case 'checklist.item_added':
+      return `added the criterion ${body}`.trim();
+    case 'checklist.item_removed':
+      return `removed the criterion ${body}`.trim();
+    case 'checklist.item_checked':
+      return `met the criterion ${body}${evidence(data.evidence_note, data.evidence_url)}${
+        data.completes && data.total ? `, so every criterion is met (${data.total}/${data.total})` : ''
+      }`;
+    case 'checklist.item_unchecked':
+      return `marked the criterion ${body} unmet`;
+    case 'checklist.item_edited':
+      return `changed a criterion to ${typeof data.to === 'string' ? data.to : ''}`.trim();
+    case 'checklist.item_moved':
+      return 'reordered the criteria';
+    case 'checklist.evidence_changed': {
+      const to = typeof data.to === 'object' && data.to ? data.to : {};
+      const given = evidence(to.note, to.url);
+      if (!given) return `cleared the evidence for ${body}`;
+      return evidence(data.from?.note, data.from?.url)
+        ? `changed the evidence for ${body}${given}`
+        : `gave evidence for ${body}${given}`;
+    }
+    default:
+      return undefined;
+  }
+}
 
 /** A field change in words, naming its new value. */
 function fieldChange(activity: Activity, members: Profile[], today: string): string | undefined {
@@ -49,18 +115,13 @@ function fieldChange(activity: Activity, members: Profile[], today: string): str
     case 'checklist.item_added':
     case 'checklist.item_removed':
     case 'checklist.item_checked':
-    case 'checklist.item_unchecked': {
-      const body = (activity.data as { body?: string }).body ?? '';
-      const verb = {
-        'checklist.item_added': 'added',
-        'checklist.item_removed': 'removed',
-        'checklist.item_checked': 'checked',
-        'checklist.item_unchecked': 'unchecked',
-      }[activity.kind];
-      return `${verb} the checklist item ${body}`.trim();
-    }
+    case 'checklist.item_unchecked':
     case 'checklist.item_edited':
-      return `changed a checklist item to ${(activity.data as { to?: string }).to ?? ''}`.trim();
+    case 'checklist.item_moved':
+    case 'checklist.evidence_changed':
+      // A row with no `kind` predates criteria: a checklist item.
+      if ((activity.data as { kind?: string }).kind === 'criterion') return criterionChange(activity);
+      return checklistChange(activity);
     case 'card.label_added':
     case 'card.label_removed': {
       // The label's name when it changed, kept in the row: a later rename does not rewrite it.
@@ -143,5 +204,11 @@ export function describeActivity(activity: Activity, columns: Column[], members:
         ? linkLabel({ owner: data.owner, repo: data.repo, ref: data.ref })
         : undefined;
   const what = change ?? ACTIVITY[activity.kind] ?? activity.kind;
-  return target ? `${what}${activity.kind === 'card.moved' ? ' to' : ''} ${target}` : what;
+  const unmet = activity.data as { criteria_unmet?: number; criteria_total?: number };
+  const override =
+    activity.kind === 'card.moved' && unmet.criteria_unmet
+      ? ` with ${unmet.criteria_unmet} of ${unmet.criteria_total} criteria unmet`
+      : '';
+  // The unmet count stays when the column is gone: it records an override.
+  return target ? `${what}${activity.kind === 'card.moved' ? ' to' : ''} ${target}${override}` : `${what}${override}`;
 }

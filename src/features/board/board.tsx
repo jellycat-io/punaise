@@ -46,6 +46,7 @@ import { showsDetails } from './tile.ts';
 import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
 import { boardBridge, type BoardBridge } from './board-bridge.ts';
 import { CardPanel } from './card-panel.tsx';
+import { useDoneCheck } from './done-check.tsx';
 import { useBoard } from './use-board.ts';
 import { useToday } from './use-today.ts';
 import {
@@ -148,27 +149,37 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   // Moves reach the database one at a time, in the order they were made: a quick run of Alt+Arrow
   // presses lands as it was announced.
   const moves = useRef<Promise<unknown>>(Promise.resolve());
+  const doneCheck = useDoneCheck();
+  // The open card's sheet holds the question, so Escape closes it and not the card beneath it.
+  const sheetOpen = cardId !== null && cardId === shown;
 
   /**
    * Moves a card into `slot` between two cards, or else to the end of the column, and only within
    * its own column with a slot. A move across columns says so in a toast, unless `quiet`: a move by
-   * key or by the sheet's buttons is said aloud by its caller, with no toast.
+   * key or by the sheet's buttons is said aloud by its caller, with no toast. A move into the done
+   * column with unmet criteria asks first. Resolves once the board shows the move, before the write
+   * lands, and false when nothing moved, so a caller says or focuses nothing then.
    */
-  async function move(card: BoardCard, column: Column, slot?: Slot<BoardCard>, quiet = false) {
+  async function move(card: BoardCard, column: Column, slot?: Slot<BoardCard>, quiet = false): Promise<boolean> {
     const across = card.column_id !== column.id;
-    if (!data || (!across && !slot)) return;
+    if (!data || (!across && !slot)) return false;
+    if (!(await doneCheck.confirm(card, column))) return false;
     setFailure(null);
     const now = Date.now() / 1000;
     const position = slot ? positionBetween(slot.above?.position, slot.below?.position, now) : now;
     const moved = { column_id: column.id, position };
     // Optimistic: the card moves now, the reload that the activity row triggers confirms it.
-    setData({
-      ...data,
-      cards: data.cards
-        .map((c) => (c.id === card.id ? { ...c, ...moved } : c))
-        .toSorted((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-      open: data.open?.id === card.id ? { ...data.open, ...moved, column } : data.open,
-    });
+    // From the latest board: a reload may have landed while the done check asked.
+    setData(
+      (latest) =>
+        latest && {
+          ...latest,
+          cards: latest.cards
+            .map((c) => (c.id === card.id ? { ...c, ...moved } : c))
+            .toSorted((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
+          open: latest.open?.id === card.id ? { ...latest.open, ...moved, column } : latest.open,
+        },
+    );
     const write = () =>
       slot
         ? moveCardBetween(supabase, card.id, column.id, {
@@ -178,13 +189,16 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
         : moveCard(supabase, card.id, column.id);
     const done = moves.current.then(write, write);
     moves.current = done.catch(() => undefined);
-    try {
-      await done;
-      if (across && !quiet) notifySuccess(`Moved “${card.title}” to ${column.name}.`);
-    } catch (e) {
-      setFailure({ cardId: card.id, message: (e as Error).message });
-      void reload();
-    }
+    done.then(
+      () => {
+        if (across && !quiet) notifySuccess(`Moved “${card.title}” to ${column.name}.`);
+      },
+      (e: unknown) => {
+        setFailure({ cardId: card.id, message: (e as Error).message });
+        void reload();
+      },
+    );
+    return true;
   }
 
   /** A dropped card takes the position between its new neighbours; dropped where it was, it stays. */
@@ -231,15 +245,20 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           today,
           doneColumn: data.columns.find((c) => c.done)?.id ?? null,
         }).length > 0;
-      void move(card, next, undefined, true);
-      // Last in manual order; in another sort its place depends on the sort.
-      announceSuccess(
-        !stillShown
-          ? `${title} moved to ${next.name}, where the filter hides it.`
-          : view.sort === 'manual'
-            ? `${title} moved to ${next.name}, ${count} of ${count}.`
-            : `${title} moved to ${next.name}.`,
-      );
+      // Said once it moved: a move into Done may be cancelled. Either way the tile keeps the focus.
+      void move(card, next, undefined, true).then((moved) => {
+        if (onTile) tileFocus.current = focusCard(card.id, headingId);
+        if (!moved) return;
+        // Last in manual order; in another sort its place depends on the sort.
+        announceSuccess(
+          !stillShown
+            ? `${title} moved to ${next.name}, where the filter hides it.`
+            : view.sort === 'manual'
+              ? `${title} moved to ${next.name}, ${count} of ${count}.`
+              : `${title} moved to ${next.name}.`,
+        );
+      });
+      return;
     }
     if (onTile) tileFocus.current = focusCard(card.id, headingId);
   }
@@ -376,6 +395,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
 
   return (
     <div className="flex min-h-0 flex-1">
+      {!sheetOpen && doneCheck.dialog}
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-3 px-6 pt-5 pb-3">
           <h1 id={headingId} tabIndex={-1} className="text-lg font-semibold outline-none">
@@ -594,6 +614,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             return index < 0 ? null : { index, count: inColumn.length };
           })()}
           onShift={(by) => shift(shown, by)}
+          doneCheck={sheetOpen ? doneCheck.dialog : null}
           onMove={(columnId) => {
             const card = cardById(shown);
             const column = columnById(columnId);
