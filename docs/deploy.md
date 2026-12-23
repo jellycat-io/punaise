@@ -17,7 +17,9 @@ secret and service-role keys are never set anywhere at runtime.
    projects. Verify: `supabase projects list` shows `punaise` as `ACTIVE_HEALTHY` in `eu-west-3`.
 2. **Link and migrate.** `supabase link --project-ref <ref>`, then `supabase db push --dry-run` to
    read the list of migrations, then `supabase db push`. Verify: `supabase migration list` shows
-   every local migration as applied on the remote.
+   every local migration as applied on the remote. Production migrations run only from a clean
+   clone of the commit being shipped, never from the working folder: `db push` reads the
+   migrations folder, not git, so an uncommitted file there would run too.
 3. **Auth settings**, through the Management API (`PATCH /v1/projects/<ref>/config/auth`), because
    `supabase config push` would push `config.toml`'s dev values (site URL `127.0.0.1:5199`):
    | Setting | Value |
@@ -94,10 +96,10 @@ secret and service-role keys are never set anywhere at runtime.
 ## State
 
 Live on `https://punaise.jellycat.fr` since 2026-12-20, with new accounts closed; production
-runs `f6249f5` (v0.1.0) since 2026-12-23, after the migration `workspace_repository` was pushed.
-Rechecked on that deployment: the security headers, the Supabase `connect-src`, the one slim
-footer with its sha, `/mcp`'s 401 with `resource_metadata`, and no console error on the sign-in
-page. Checked on the first deployment (`d18b0e2`): the security headers and the Supabase `connect-src`;
+runs `7428f5c` since 2026-12-23, on the schema through the migration `card_fields`. Checked on
+that deployment: the bundle's sha, `/mcp`'s 401 and the security headers. Checked on `f6249f5`:
+the Supabase `connect-src`, the one slim footer with its sha, `/mcp`'s `resource_metadata`, and no
+console error on the sign-in page. Checked on the first deployment (`d18b0e2`): the security headers and the Supabase `connect-src`;
 `/legal` and `/privacy` complete; the footer's sha; the sign-in page's closed notice; no console
 error; `/mcp` answers 401 with `resource_metadata`, whose JSON names the hosted authorization
 server; the function runs in cdg1; the firewall answers 429 past 60 requests a minute while
