@@ -64,6 +64,9 @@ private or the link still resolves.
 - Postgres checks the parts (GitHub's account and repository name rules, the kind, a number), so a
   direct write cannot store a link to another host.
 
+A workspace's repository (`owner/name`, set by a workspace owner on the web) is the same kind of
+pointer: the board links to it on github.com, and Punaise asks GitHub nothing about it.
+
 A read-only GitHub App may later show each link's status, on the same rows: it would read GitHub
 and write only a status cache of its own, never these rows (`docs/decisions.md`, "Pull request links
 on cards"). How it is installed and what it is granted is decided when it is built.

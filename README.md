@@ -41,7 +41,7 @@ Each client opens the consent page once: tick the workspaces and actions it gets
 the app lists and revokes them. How the three kinds of access differ: `docs/auth.md`. How to follow
 one request through every hop: `docs/debugging.md`.
 
-Tools: `list_workspaces`, `list_cards`, `search_cards`, `read_card` (with the card's pull request
+Tools: `list_workspaces` (with each workspace's GitHub repository, when its owner named one), `list_cards`, `search_cards`, `read_card` (with the card's pull request
 links), `create_card`, `comment_on_card` (with an optional structured `handoff`, whose pull request
 URLs are also pinned to the card), `link_card` and `unlink_card` (a full GitHub pull request URL; only pull requests for now, and not
 the short `owner/repo#12`), `move_card`, `archive_card` (under the `move` grant; no tool deletes a card). Every tool that takes a card takes its id or its board link.
@@ -70,7 +70,7 @@ shows both clients' changes, and neither client can reach a workspace it was not
 | `src/app/` | the shell: routes, navigation, session, the sidebar and account menu |
 | `src/features/` | screens: sign-in, workspaces, board and card panel, OAuth consent, connections, account, privacy and legal notices |
 | `src/db/` | the board queries shared by the web and MCP, generated database types |
-| `src/domain/` | pure rules: card links, handoff format |
+| `src/domain/` | pure rules: GitHub links and repositories, handoff format |
 | `src/components/ui/` | shadcn/ui parts |
 | `server/` | the MCP server (`mcp.ts`) and its local entry (`dev.ts`) |
 | `api/` | Vercel's entry for the MCP server |

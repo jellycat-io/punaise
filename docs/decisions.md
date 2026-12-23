@@ -885,3 +885,41 @@ and one slim footer everywhere instead of the full one on pages and the slim one
   on the popover, pinned), the accent on hover. The live regions and the timing rules are
   unchanged.
 
+## 2026-12-23 · A workspace names its GitHub repository
+
+The owner's ruling: a workspace may name one GitHub repository, optional, asked for when it is
+created and changed in its settings.
+
+- **Data:** `workspaces.repository`, `owner/name` or null (`20261223000000_workspace_repository.sql`).
+  `workspaces_repository_valid` holds GitHub's name rules, the same as `card_links`' (account:
+  letters, digits, single inner hyphens, 39 at most; repository: letters, digits, `.`, `_`, `-`, 100
+  at most, not `.` or `..`), so a direct write, an owner-role one included, stores nothing else.
+  The case is kept as given; GitHub ignores it. The check admits a `.git` suffix, which the app
+  strips before writing, so only a direct write can store one, and it still points at github.com.
+- **Input:** `parseGithubRepository` in `src/domain/github-link.ts`, on the same URL reading as
+  pull request links, takes `owner/name` or the repository's URL, with or without the scheme, `www`,
+  `.git` or a trailing slash, and drops a query string or fragment. A deeper page (`/tree/main`,
+  `/pull/12`) is refused rather than cut, so a pasted link never names the wrong thing.
+  `src/db/board.ts` parses before writing; a blank value clears it.
+- **Who:** the same rights as a rename, a workspace owner on the web; the existing update and
+  insert policies already say so. A member and an MCP client are refused, on PostgREST too.
+  Setting, changing or clearing it writes a `workspace.repository_changed` activity row with `from`
+  and `to`, at creation included; a rename writes none.
+- **Where:** the creation form (the home page and the sidebar's dialog) has an optional "GitHub
+  repository" field under the name, with the hint "owner/name or a GitHub URL"; a value it refuses
+  is said next to that field and focus goes there. Settings has a "GitHub repository" section
+  under the name, with Save and, when one is set, Clear; focus stays in the field after a clear.
+- **The board header** shows, when one is set, a 32 px icon link to `https://github.com/owner/name`
+  in a new tab, `rel="noopener noreferrer"`, named "Open owner/name on GitHub, in a new tab", with
+  the tooltip "owner/name on GitHub" on hover and keyboard focus. It is a plain link: no GitHub API
+  call and no GitHub permission (`docs/auth.md`).
+- **No GitHub mark:** lucide's generic `folder-git-2` glyph, as the board's pull request badges use
+  a generic glyph. GitHub's logo page (brand.github.com/foundations/logo, read 2026-12-23) lists
+  "Use a permitted GitHub logo to link to GitHub" as allowed, but also says not to use its logos
+  "without GitHub's prior written permission", keeps the standalone Invertocat for "GitHub-owned
+  environments or where the brand is already clearly established", allows it only in white, black,
+  grey or green, and gives its size and clear-space rules only as an image. That leaves the use
+  unclear without asking GitHub, and the brand ruling for Claude and Codex already chose words over
+  marks, so the name "GitHub" is in the link's name and tooltip instead.
+- **MCP:** `list_workspaces` returns each workspace's `repository` (or null), read-only, so a client
+  knows where the workspace's code lives. No tool sets it.

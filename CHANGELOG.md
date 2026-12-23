@@ -11,6 +11,9 @@ is in `docs/decisions.md`, "Versioning".
 - Pull request links on cards: paste a full GitHub pull request URL in the card panel; each link opens GitHub in a new tab, and a tile shows its one PR's number or the count of
   several. Stored as parsed parts with the URL rebuilt from them, checked in Postgres too. Issues,
   branches and commits are refused for now.
+- A workspace's GitHub repository: optional, asked for when the workspace is created and changed
+  in its settings by an owner, as `owner/name` or its URL; the board header links to it.
+  `list_workspaces` returns it. Checked in Postgres too.
 - MCP tools `link_card` and `unlink_card`; `read_card` returns the links, and a handoff's pull
   request URLs are pinned to the card as well. Linking is covered by the `comment` grant.
 
