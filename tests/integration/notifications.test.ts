@@ -155,6 +155,37 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('notifications', () => {
     expect(await kinds(me)).toEqual([]);
   });
 
+  test("a card's last blocker closing notifies its assignee and creator, never the actor's own web move; links notify no one", async () => {
+    const { me, other, ws } = await pair();
+    const [, , , done] = await board.listColumns(me.db, ws.id);
+    if (!done) throw new Error('a new workspace has four columns');
+    await board.setDoneColumn(me.db, ws.id, done.id);
+    const mine = await board.createCard(me.db, { workspaceId: ws.id, title: 'Mine' });
+    const theirs = await board.createCard(other.db, { workspaceId: ws.id, title: 'Theirs', assigneeId: me.id });
+    const b1 = await board.createCard(me.db, { workspaceId: ws.id, title: 'B1' });
+    const b2 = await board.createCard(me.db, { workspaceId: ws.id, title: 'B2' });
+    await board.addDependency(other.db, ws.id, mine.id, b1.id);
+    await board.addDependency(other.db, ws.id, theirs.id, b2.id);
+    await board.removeDependency(other.db, mine.id, b1.id);
+    // Removing the open link readied my card, by someone else: that notifies me. (The card they
+    // pinned for me is the older notification; adding and removing links notify no one.)
+    expect(await kinds(me)).toEqual(['card.ready', 'card.created']);
+    expect(await kinds(other)).toEqual([]);
+
+    // My own web move readies a card I am assigned and they created: it notifies them, not me.
+    await board.moveCard(me.db, b2.id, done.id);
+    expect(await kinds(me)).toEqual(['card.ready', 'card.created']);
+    expect(await kinds(other)).toEqual(['card.ready']);
+
+    // My own client closing a blocker counts as someone else.
+    const b3 = await board.createCard(me.db, { workspaceId: ws.id, title: 'B3' });
+    await board.addDependency(me.db, ws.id, mine.id, b3.id);
+    const agent = await grantedClient(me, ws.id, ['read', 'manage_cards']);
+    await board.moveCard(agent, b3.id, done.id);
+    // The move of the card I created notifies me too; its ready row is written first.
+    expect(await kinds(me)).toEqual(['card.moved', 'card.ready', 'card.ready', 'card.created']);
+  });
+
   test('read and unread: one card, one by one, and all at once', async () => {
     const { me, other, ws } = await pair();
     const a = await board.createCard(me.db, { workspaceId: ws.id, title: 'A' });

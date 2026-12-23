@@ -99,6 +99,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"card_dependencies": {
+                  Row: {
+                    "blocker_id": string,"card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "blocker_id": string,"card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "blocker_id"?: string,"card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "card_dependencies_blocker_fkey"
+      columns: ["workspace_id","blocker_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "card_dependencies_card_fkey"
+      columns: ["workspace_id","card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "card_dependencies_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_dependencies_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"card_labels": {
                   Row: {
                     "card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"label_id": string,"workspace_id": string
@@ -536,7 +574,39 @@ isOneToOne: false
                 }
           }
           Views: {
-            "checklist_progress": {
+            "card_dependency_state": {
+                  Row: {
+                    "blocker_archived_at": string | null,"blocker_id": string,"blocker_title": string,"card_archived_at": string | null,"card_id": string,"card_title": string,"client_name": string | null,"created_at": string,"created_by": string | null,"open": boolean | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "card_dependencies_blocker_fkey"
+      columns: ["workspace_id","blocker_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "card_dependencies_card_fkey"
+      columns: ["workspace_id","card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["workspace_id","id"]
+    },{
+      foreignKeyName: "card_dependencies_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "card_dependencies_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"checklist_progress": {
                   Row: {
                     "card_id": string,"done": number,"total": number,"workspace_id": string
                   }

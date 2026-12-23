@@ -320,13 +320,14 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('claims', () => {
     });
     const free = await board.createCard(max.db, { workspaceId: ws.id, title: 'Free', columnId: ready.id });
     const db = new SQL(DB_URL);
+    // The body the migrations gave it, put back afterwards.
+    const [{ def }] = await db`select pg_get_functiondef('private.card_ready(uuid)'::regprocedure) as def`;
     try {
       await db.unsafe(`create or replace function private.card_ready(card uuid) returns boolean
         language sql stable set search_path = '' as $$ select card <> '${waiting.id}'::uuid $$`);
       expect((await board.nextCard(agent, ws.id))?.cardId).toBe(free.id);
     } finally {
-      await db.unsafe(`create or replace function private.card_ready(card uuid) returns boolean
-        language sql stable set search_path = '' as $$ select true $$`);
+      await db.unsafe(def);
       await db.close();
     }
   });

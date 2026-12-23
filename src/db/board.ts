@@ -27,22 +27,29 @@ export type Milestone = Tables['milestones']['Row'];
 export type MilestoneWithProgress = Milestone & { done: number; total: number };
 /** A card's checklist as the board shows it; absent when the card has none. */
 export type ChecklistProgress = { done: number; total: number };
-export type BoardCard = Card & {
-  links: Pick<CardLink, 'ref'>[];
-  labels: CardLabelRef[];
-  checklist: ChecklistProgress[];
-};
+/** The other card of a dependency, as the board and the tools show it. */
+export type DependencyRef = { id: string; title: string; open: boolean; archived: boolean };
+/** A card's links both ways: the cards it waits on, and the cards that wait on it. */
+export type Dependencies = { blocked_by: DependencyRef[]; blocks: DependencyRef[] };
+export type DependencyRow = Database['public']['Views']['card_dependency_state']['Row'];
+export type BoardCard = Card &
+  Dependencies & {
+    links: Pick<CardLink, 'ref'>[];
+    labels: CardLabelRef[];
+    checklist: ChecklistProgress[];
+  };
 /** A live claim on a card, with its holder's profile (null once the account is gone). */
 export type Claim = Tables['card_claims']['Row'] & { holder: Profile | null };
-export type CardDetail = Card & {
-  column: Pick<Column, 'id' | 'name'> | null;
-  claim: Claim | null;
-  labels: CardLabelRef[];
-  checklist: ChecklistItem[];
-  comments: Comment[];
-  links: CardLink[];
-  activity: Activity[];
-};
+export type CardDetail = Card &
+  Dependencies & {
+    column: Pick<Column, 'id' | 'name'> | null;
+    claim: Claim | null;
+    labels: CardLabelRef[];
+    checklist: ChecklistItem[];
+    comments: Comment[];
+    links: CardLink[];
+    activity: Activity[];
+  };
 
 /** Thrown for anything the database refused or could not find; the message is safe to show. */
 export class BoardError extends Error {}
@@ -84,6 +91,10 @@ const REFUSED: Record<string, string> = {
   card_links_kind_supported: 'only pull request links for now',
   card_links_ref_valid: 'not a pull request number',
   card_links_unique: 'this link is already on the card',
+  card_dependencies_pkey: 'it already waits on that card',
+  card_dependencies_not_self: "a card can't wait on itself",
+  card_dependencies_card_fkey: 'both cards must be in the same workspace',
+  card_dependencies_blocker_fkey: 'both cards must be in the same workspace',
 };
 
 function words(message: string): string {
@@ -254,8 +265,8 @@ export async function listCards(
   workspaceId: string,
   filter?: { view: CardView } & ViewContext,
 ): Promise<BoardCard[]> {
-  const cards = must(
-    await db
+  const [rows, dependencies] = await Promise.all([
+    db
       .from('cards')
       .select('*, links:card_links(ref), labels:card_labels(label_id), checklist:checklist_progress(done, total)')
       .eq('workspace_id', workspaceId)
@@ -267,8 +278,9 @@ export async function listCards(
       .order('id', { referencedTable: 'card_links' })
       .order('created_at', { referencedTable: 'card_labels' })
       .order('label_id', { referencedTable: 'card_labels' }),
-    'list cards',
-  );
+    listDependencies(db, workspaceId),
+  ]);
+  const cards = must(rows, 'list cards').map((c) => ({ ...c, ...dependenciesOf(c.id, dependencies) }));
   if (!filter) return cards;
   // A list, not a single row: a workspace may have no done column.
   const [done] = must(
@@ -346,7 +358,64 @@ export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
     'read activity',
   );
   const [claim] = await listClaims(db, card.workspace_id, cardId);
-  return { ...card, claim: claim ?? null, checklist, comments, links, activity };
+  const dependencies = dependenciesOf(cardId, await listDependencies(db, card.workspace_id, cardId));
+  return { ...card, ...dependencies, claim: claim ?? null, checklist, comments, links, activity };
+}
+
+/** A workspace's dependencies, or only those `cardId` takes part in, either way round. */
+export async function listDependencies(db: Db, workspaceId: string, cardId?: string): Promise<DependencyRow[]> {
+  const query = () => db.from('card_dependency_state').select('*').eq('workspace_id', workspaceId);
+  const ordered = (q: ReturnType<typeof query>) => q.order('created_at').order('card_id').order('blocker_id');
+  if (!cardId) return must(await ordered(query()), 'list dependencies');
+  const [waits, blocks] = await Promise.all([
+    ordered(query().eq('card_id', cardId)),
+    ordered(query().eq('blocker_id', cardId)),
+  ]);
+  return [...must(waits, 'list dependencies'), ...must(blocks, 'list dependencies')];
+}
+
+const dependencyRef = (
+  id: string | null,
+  title: string | null,
+  archived: string | null,
+  open: boolean | null,
+): DependencyRef[] => (id && title !== null ? [{ id, title, open: open === true, archived: archived !== null }] : []);
+
+/** One card's links both ways, from a workspace's rows, in the order they were added. */
+export function dependenciesOf(cardId: string, rows: readonly DependencyRow[]): Dependencies {
+  return {
+    blocked_by: rows.flatMap((d) =>
+      d.card_id === cardId ? dependencyRef(d.blocker_id, d.blocker_title, d.blocker_archived_at, d.open) : [],
+    ),
+    // A waiter is never "open"; `open` here says whether the link still holds it back.
+    blocks: rows.flatMap((d) =>
+      d.blocker_id === cardId ? dependencyRef(d.card_id, d.card_title, d.card_archived_at, d.open) : [],
+    ),
+  };
+}
+
+/**
+ * Makes `cardId` wait on `blockerId`: both cards in one workspace, no loop, card management. The
+ * guard takes the workspace from the card, whatever `workspaceId` says.
+ */
+export async function addDependency(db: Db, workspaceId: string, cardId: string, blockerId: string): Promise<void> {
+  // No row back: a client may manage cards without reading them.
+  const { error } = await db
+    .from('card_dependencies')
+    .insert({ workspace_id: workspaceId, card_id: cardId, blocker_id: blockerId });
+  if (error) throw new BoardError(`add dependency: ${words(error.message)}`);
+}
+
+/** Ends `cardId`'s wait on `blockerId`. */
+export async function removeDependency(db: Db, cardId: string, blockerId: string): Promise<void> {
+  // The delete finds its row through the read policy, so the caller needs `read` too.
+  const { error, count } = await db
+    .from('card_dependencies')
+    .delete({ count: 'exact' })
+    .eq('card_id', cardId)
+    .eq('blocker_id', blockerId);
+  if (error) throw new BoardError(`remove dependency: ${words(error.message)}`);
+  if (!count) throw new NotFoundError('remove dependency: it does not wait on that card, or not granted');
 }
 
 /** A workspace's live claims, or the one on `cardId`, with each holder's profile. */

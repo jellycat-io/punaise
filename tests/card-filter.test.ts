@@ -94,6 +94,17 @@ describe('filterCards', () => {
     expect(run(cards, { blocked: true })).toEqual(['urgent']);
   });
 
+  test('waiting keeps cards with an open blocker only', () => {
+    const cards = [
+      card({ title: 'waits', blocked_by: [{ open: false }, { open: true }] }),
+      card({ title: 'all closed', blocked_by: [{ open: false }] }),
+      card({ title: 'none', blocked_by: [] }),
+      card({ title: 'unknown' }),
+    ];
+    expect(run(cards, { waiting: true })).toEqual(['waits']);
+    expect(filtering(view({ waiting: true }))).toBe(true);
+  });
+
   test('due: overdue outside the done column, this week to Sunday, or none', () => {
     const cards = [
       card({ title: 'late', due_on: '2026-12-22' }),
@@ -166,12 +177,13 @@ describe('the query string', () => {
       assignee: 'me',
       priorities: ['urgent', 'high'],
       blocked: true,
+      waiting: true,
       due: 'overdue',
       sort: 'priority',
     });
     const search = viewSearch(full);
     expect(search).toBe(
-      `q=login+%26+signup&label=${BUG},${UI}&milestone=${M1}&assignee=me&priority=high,urgent&blocked=1&due=overdue&sort=priority`,
+      `q=login+%26+signup&label=${BUG},${UI}&milestone=${M1}&assignee=me&priority=high,urgent&blocked=1&waiting=1&due=overdue&sort=priority`,
     );
     expect(parseView(search)).toEqual({ ...full, priorities: ['high', 'urgent'] });
     expect(parseView(`?${search}`)).toEqual(parseView(search));
@@ -185,7 +197,7 @@ describe('the query string', () => {
   test('unknown and malformed values are dropped', () => {
     expect(
       parseView(
-        `label=${BUG},nope,${BUG}&milestone=M1&assignee=someone&priority=high,extreme&blocked=yes&due=soon&sort=random&other=1`,
+        `label=${BUG},nope,${BUG}&milestone=M1&assignee=someone&priority=high,extreme&blocked=yes&waiting=true&due=soon&sort=random&other=1`,
       ),
     ).toEqual(view({ labels: [BUG], priorities: ['high'] }));
     expect(parseView(`assignee=${ANA}`).assignee).toBe(ANA);

@@ -22,6 +22,8 @@ export type CardView = {
   assignee: AssigneeFilter | null;
   priorities: FilterPriority[];
   blocked: boolean;
+  /** Only cards that wait on an open blocker. */
+  waiting: boolean;
   due: DueFilter | null;
   sort: CardSort;
 };
@@ -33,6 +35,7 @@ export const EMPTY_VIEW: CardView = {
   assignee: null,
   priorities: [],
   blocked: false,
+  waiting: false,
   due: null,
   sort: 'manual',
 };
@@ -51,6 +54,8 @@ export type FilterableCard = {
   blocked_at: string | null;
   updated_at: string;
   labels: { label_id: string }[];
+  /** The card's blockers; absent reads as none. */
+  blocked_by?: readonly { open: boolean }[];
 };
 
 /** Whether any filter is on; the sort is not a filter. */
@@ -62,6 +67,7 @@ export function filtering(view: CardView): boolean {
     view.assignee !== null ||
     view.priorities.length > 0 ||
     view.blocked ||
+    view.waiting ||
     view.due !== null
   );
 }
@@ -83,6 +89,7 @@ export function filterCards<C extends FilterableCard>(
       return false;
     if (view.priorities.length && !view.priorities.includes(c.priority)) return false;
     if (view.blocked && c.blocked_at === null) return false;
+    if (view.waiting && !c.blocked_by?.some((b) => b.open)) return false;
     const done = c.column_id !== null && c.column_id === context.doneColumn;
     if (view.due === 'overdue' && !isOverdue(c.due_on, context.today, done)) return false;
     if (view.due === 'week' && !isDueThisWeek(c.due_on, context.today)) return false;
@@ -143,6 +150,7 @@ export function parseView(search: string | URLSearchParams): CardView {
     assignee: assignee === 'me' || assignee === 'none' || (assignee && UUID.test(assignee)) ? assignee : null,
     priorities: PRIORITY_ORDER.filter((x) => list(p.get('priority')).includes(x)),
     blocked: p.get('blocked') === '1',
+    waiting: p.get('waiting') === '1',
     due: oneOf(DUES, p.get('due')),
     sort: oneOf(SORTS, p.get('sort')) ?? 'manual',
   };
@@ -157,6 +165,7 @@ export function viewSearch(view: CardView): string {
   if (view.assignee) p.set('assignee', view.assignee);
   if (view.priorities.length) p.set('priority', PRIORITY_ORDER.filter((x) => view.priorities.includes(x)).join(','));
   if (view.blocked) p.set('blocked', '1');
+  if (view.waiting) p.set('waiting', '1');
   if (view.due) p.set('due', view.due);
   if (view.sort !== 'manual') p.set('sort', view.sort);
   // Commas stay readable in a shared link; URLSearchParams would write them as %2C.
