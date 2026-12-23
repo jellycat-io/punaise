@@ -1,6 +1,6 @@
 {
   "name": "punaise",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Connect to Punaise, a corkboard for software projects, and pick up or hand off its cards",
   "author": { "name": "jellycat-io", "url": "https://github.com/jellycat-io" },
   "homepage": "https://punaise.jellycat.fr",

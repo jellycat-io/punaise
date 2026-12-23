@@ -1,6 +1,6 @@
 ---
 name: pickup
-description: Pick up a Punaise card as the brief for this session. Use when given a Punaise card link or id, or asked to pick up, resume or continue a card, or to pick up the next card. Finds the next ready card when none is named, offers to claim it, reads the card, its handoffs, pull request links, checklist and fields, then says where to start and what is open.
+description: Pick up a Punaise card as the brief for this session. Use when given a Punaise card link or id, or asked to pick up, resume or continue a card, or to pick up the next card. Finds the next ready card when none is named, offers to claim it, reads the card, its acceptance criteria, handoffs, pull request links, checklist and fields, then says what done means, where to start and what is open.
 argument-hint: [card link or id, or "next"]
 allowed-tools: mcp__plugin_punaise_punaise__read_card mcp__plugin_punaise_punaise__list_workspaces mcp__plugin_punaise_punaise__search_cards mcp__plugin_punaise_punaise__list_cards mcp__punaise__read_card mcp__punaise__list_workspaces mcp__punaise__search_cards mcp__punaise__list_cards
 ---
@@ -26,9 +26,10 @@ The card: $ARGUMENTS
    which column it took the card from (`column_rule`: named, marked, or by the name Ready). With
    `card: null`, say so with its `skipped` counts (blocked, claimed, waiting on other cards, assigned to others) and stop. A
    refusal that there is no ready column says how to fix it: pass that on.
-2. **Read it in full** with `read_card`: the description, the column, the fields (priority, due
-   date, assignee, blocked and why, labels), the cards it waits on (`blocked_by`) and the ones
-   waiting on it (`blocks`), the checklist, the pull request links, the comments and the activity.
+2. **Read it in full** with `read_card`: the description, the acceptance criteria (`criteria`,
+   each with `met` and its `evidence`), the column, the fields (priority, due date, assignee,
+   blocked and why, labels), the cards it waits on (`blocked_by`) and the ones waiting on it
+   (`blocks`), the checklist, the pull request links, the comments and the activity.
 3. **Find the latest handoff**: the newest comment of kind `handoff`. Its sections are Changed,
    Decided, Branch / PR and Next step. Newer plain comments after it may change the picture, so
    read them too (kind `note`). With no handoff, the description is the brief.
@@ -37,6 +38,11 @@ The card: $ARGUMENTS
    `gh pr view` for its pull request, and compare with what it says changed. Say so when they
    disagree. Switch branches only once the person agrees.
 5. **Summarise for the person, briefly:**
+   - **what done means**, first, when the card has acceptance criteria: they are the definition of
+     done this session works against. "Done means: 3 of 5 met. Open: Tests pass, Docs updated."
+     List the unmet ones by text; for the met ones, say what their evidence shows only when it
+     matters to the next step. With no criteria, say so in one line and take the description as
+     the brief;
    - what the card asks for, in one or two sentences;
    - where things stand: the column, the latest handoff's changes and decisions, the open pull
      requests;
@@ -46,7 +52,7 @@ The card: $ARGUMENTS
      "Waits on 2 open cards: Fix login, Write the docs." A card picked by its link can wait on open
      cards (`next_card` never returns one);
    - **where to start**: the handoff's next step, or your reading of it, as the first concrete
-     action.
+     action, aimed at an unmet criterion where there is one.
 6. **The claim.** A card named by its link may already be claimed: `read_card`'s `claim` says by
    whom, through which client and until when; with `mine: true` it is this client's own (picked by
    `next_card`, or by an earlier session), and its `id` is the one to keep. Claimed by someone else, say so and ask before
