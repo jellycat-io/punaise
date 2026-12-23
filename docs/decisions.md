@@ -150,11 +150,11 @@ now.
 
 The owner's logo kit v3 is the identity: the wordmark (`punaise-v3-light.svg`,
 `punaise-v3-dark.svg`), the "p" pin mark and the favicon tile, in `public/assets/`; `pin.svg` is
-gone. Brand colours: violet #623cd2, lavender #cbb9ff, ink #211833, cream #faf7f1. The header
-shows the wordmark as a CSS background on the home link, so only the current theme's file
-downloads and it follows the `.dark` class the theme control sets (`<picture>` would follow only
-the system setting); the link's name is its sr-only "Punaise", shown as text in forced-colours
-mode where backgrounds are dropped. Favicon: the SVG, a 32 px PNG fallback, and a 180 px
+gone. Brand colours: violet #7c4dff, ink #211833, cream #faf7f1 ("One violet for both themes"). The
+header shows the wordmark as a CSS background on the home link, so only the current theme's file
+downloads and it follows the `.dark` class the theme control sets (`<picture>` would follow only the
+system setting); the link's name is its sr-only "Punaise", shown as text in forced-colours mode
+where backgrounds are dropped. Favicon: the SVG, a 32 px PNG fallback, and a 180 px
 `apple-touch-icon` rendered from the favicon with square corners and no transparency, because iOS
 rounds the corners itself and fills transparent ones with black. The bare mark
 (`punaise-v3-mark.svg`) is unused for now and kept as the kit's master for later icons.
@@ -170,8 +170,7 @@ palette and supersedes the values in "Colours measured, tokens changed to pass".
 
 - Neutrals are the brand's cream and ink families, not zinc: light background is cream, text ink
   (15.80:1); dark background #17121f, cards ink, text cream (17.19:1).
-- Light primary is violet with cream text (6.34:1; white would give 6.78, cream keeps the brand).
-  Dark primary is lavender with ink text (9.59:1): cream on lavender would fail.
+- Primary is the brand's violet with white text in both themes ("One violet for both themes").
 - The ui parts' focus rings are shadcn's stock `ring-3 ring-ring/50` ("Stock shadcn parts").
   The page's `:focus-visible` outline on links and plain buttons, the toasts' outlines, the
   sidebar's ring and Punaise's own components (the card tile, link rows, notification items)
@@ -276,8 +275,7 @@ element reserves the scrollbar's gutter so the header does not shift between pag
   uses are pinned by name in `tests/contrast.test.ts` (muted link 4.5:1, mark as a graphic 3:1,
   the blank on `--muted`).
 - The mark is `public/assets/punaise-v3-mark.svg` used as a CSS mask painted in `--primary`, so
-  it follows the theme (violet, lavender) instead of the file's fixed violet, which measures
-  2.71:1 on the dark page. It is decorative next to the name.
+  it follows `--primary` rather than the file's own colour. It is decorative next to the name.
 - The version reaches the bundle through Vite's `define` as `import.meta.env.APP_VERSION`; the
   rest of `package.json` stays out of it.
 - The theme control stays in the header. Moving it to the footer would bury it below the fold on
@@ -345,16 +343,17 @@ except light `--destructive-foreground`, now white (7.68:1). `neutral` rather th
 neither the violet nor Vercel's greys want.
 
 - Light: page and cards white, text #0a0a0a (19.80:1), muted and columns #f5f5f5, muted text
-  #666666 (5.27:1 on a column, the tightest), borders and field borders #e5e5e5. Primary text is now white on violet (6.78:1; cream only made sense on a cream page).
+  #666666 (5.27:1 on a column, the tightest), borders and field borders #e5e5e5. Primary text is
+  white on violet (4.81:1).
 - Dark: page #0a0a0a, cards and popovers #171717, columns #121212, muted and secondary #262626,
   text #fafafa (18.97:1), muted text #b3b3b3 (4.57:1 in a hovered select, the tightest, where
   shadcn's #a1a1a1 would give 3.7:1), borders white at 10% and field borders white at 15%,
-  shadcn's own (`#ffffff1a`, `#ffffff26`). Primary stays lavender with ink text (9.59:1).
+  shadcn's own (`#ffffff1a`, `#ffffff26`). Primary is the same violet with white text (4.81:1).
 - shadcn's own `muted-foreground` (#737373 light) gives 4.35:1 on #f5f5f5, so it is darker here:
   for text the contrast floor wins over the stock value.
 - The wordmarks were checked in the browser in both themes and measured: the light file's ink text
-  on white is 16.9:1 and its violet mark 6.78:1; the dark file's cream text on #0a0a0a 18.5:1 and
-  its lavender mark 11.24:1.
+  on white is 16.9:1 and its violet mark 4.81:1; the dark file's cream text on #0a0a0a 18.5:1 and
+  its violet mark 4.11:1.
 - In light the ghost "Add a card" button's hover (`bg-muted`) is the column's own grey, so the
   hover barely shows; its focus ring and pointer still do. Not a WCAG failure.
 
@@ -1700,12 +1699,14 @@ This is a **known WCAG 2.2 AA exception** (1.4.11 and 1.4.3), the owner's inform
 
 - Field edges are under 3:1: `--input` #e5e5e5 in light (1.16:1 on a column, 1.26:1 on white),
   white at 15% in dark (1.58:1 on a card).
-- The ui parts' focus rings are `ring-3 ring-ring/50`, under 3:1 in light (2.35:1 on white with
-  the violet). The full-colour outlines and rings outside the parts keep their 3:1 pins.
-  A destructive button's ring is the registry's 20% tint (40% in dark). Menu and select items
-  show keyboard focus only as `bg-accent`.
+- The ui parts' focus rings are `ring-3 ring-ring/50`, under 3:1 in both themes with the violet
+  (2.08:1 on white, 1.81:1 on a dark card, 1.71:1 on a dark hovered row). Fields, buttons, selects
+  and badges also turn their 1 px border full violet on focus (3.72:1 on a dark card); the trace's
+  lines and disclosure have the ring alone. The full-colour outlines and rings outside the parts
+  keep their 3:1 pins. A destructive button's ring is the registry's 20% tint (40% in dark). Menu
+  and select items show keyboard focus only as `bg-accent`.
 - A hovered primary button is `bg-primary/80`; its text is held at 3:1 in light, not 4.5:1
-  (4.43:1 on a card with the violet).
+  (3.44:1 on a card with the violet).
 
 What stays: every behaviour, label, aria and focus change the parts carried, the local `cn`
 import, Geist, the brand tokens, the text contrast of the theme's tokens, and Punaise's own
@@ -1729,3 +1730,26 @@ Each part's remaining difference from the registry:
   cookie; unused parts removed.
 - sonner: Punaise's own toaster (live regions, keyboard focus in the stack, error clearance).
 - trace: the time at full `text-muted-foreground`, for text contrast.
+
+## 2026-12-23 · One violet for both themes
+
+`--primary`, `--ring`, `--sidebar-primary`, `--sidebar-ring` and `--chart-1` are one violet,
+#7c4dff, in both themes, with white text (`--primary-foreground`), and the logos are recoloured
+to it (the owner's call: the dark theme's lavender "doesn't pop enough"; #7c4dff was the pick of
+three measured candidates, with #7c3aed and #7444ff). Why this one: it is the only candidate that
+holds every dark graphic pair at 3:1, the full focus outline on a hovered row included. The ui
+parts' 50% focus rings, under 3:1 in light already, go under it in dark too (1.81:1 on a card,
+"Stock shadcn parts").
+
+- White text on it is 4.81:1. As a graphic it is 4.81:1 on the light page, 4.42:1 on a light
+  column, 4.11:1 on the dark page, 3.72:1 on a dark card and 3.14:1 on a dark hovered row
+  (`--accent`). Its hue is 256°, 81° from the light `--agent` and 85° from the dark one.
+- Dark never uses primary as text: a violet light enough for 4.5:1 on a dark card could not carry
+  white text at 4.5:1. The only text uses are the `link` variants of Button and Badge, which the
+  app does not use and which stay as the registry ships them; the "primary as text" pins are
+  light only. If a `link` variant is ever used, its violet text is below 4.5:1 in dark (4.11:1
+  on the page, 3.72:1 on a card) and needs a text colour of its own there.
+- The logos: the wordmarks' mark, the bare mark and the plugin icon are #7c4dff; the favicon tile
+  is #7c4dff with a white mark (4.81:1). The PNGs (`punaise-v3-favicon-32.png`,
+  `apple-touch-icon.png`, `plugins/punaise/icon.png`) are rendered from the
+  SVGs with headless Chrome.

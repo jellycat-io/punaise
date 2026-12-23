@@ -25,8 +25,9 @@
 
 /*
  * shadcn/ui theme (docs/decisions.md, "A neutral theme"): shadcn's neutral greys for the page,
- * cards, muted, secondary and accent surfaces and borders; the brand's violet (light) and
- * lavender (dark) only for primary and ring, which also paint the checked checkbox and the mark.
+ * cards, muted, secondary and accent surfaces and borders; the brand's violet #7c4dff, with
+ * white text, only for primary and ring in both themes, which also paint the checked checkbox and
+ * the mark.
  * Borders and field edges are shadcn's own, white at 10% and 15% in dark. Hex (with alpha for
  * those) so tests/contrast.test.ts can measure every pair. --column, --agent, the --client-*
  * colours of known MCP clients and the --label-* palette are Punaise's own.
@@ -40,7 +41,7 @@
   --card-foreground: #0a0a0a;
   --popover: #ffffff;
   --popover-foreground: #0a0a0a;
-  --primary: #623cd2;
+  --primary: #7c4dff;
   --primary-foreground: #ffffff;
   --secondary: #f5f5f5;
   --secondary-foreground: #171717;
@@ -52,20 +53,20 @@
   --destructive-foreground: #ffffff;
   --border: #e5e5e5;
   --input: #e5e5e5;
-  --ring: #623cd2;
-  --chart-1: #623cd2;
+  --ring: #7c4dff;
+  --chart-1: #7c4dff;
   --chart-2: #0f766e;
   --chart-3: #b45309;
   --chart-4: #be185d;
   --chart-5: #2563eb;
   --sidebar: #fafafa;
   --sidebar-foreground: #0a0a0a;
-  --sidebar-primary: #623cd2;
+  --sidebar-primary: #7c4dff;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #f5f5f5;
   --sidebar-accent-foreground: #171717;
   --sidebar-border: #e5e5e5;
-  --sidebar-ring: #623cd2;
+  --sidebar-ring: #7c4dff;
   --column: #f5f5f5;
   --agent: #0f766e;
   --client-claude: #d97757;
@@ -98,8 +99,8 @@
   --card-foreground: #fafafa;
   --popover: #171717;
   --popover-foreground: #fafafa;
-  --primary: #cbb9ff;
-  --primary-foreground: #211833;
+  --primary: #7c4dff;
+  --primary-foreground: #ffffff;
   --secondary: #262626;
   --secondary-foreground: #fafafa;
   --muted: #262626;
@@ -110,20 +111,20 @@
   --destructive-foreground: #211833;
   --border: #ffffff1a;
   --input: #ffffff26;
-  --ring: #cbb9ff;
-  --chart-1: #cbb9ff;
+  --ring: #7c4dff;
+  --chart-1: #7c4dff;
   --chart-2: #5eead4;
   --chart-3: #fbbf24;
   --chart-4: #f9a8d4;
   --chart-5: #93c5fd;
   --sidebar: #171717;
   --sidebar-foreground: #fafafa;
-  --sidebar-primary: #cbb9ff;
-  --sidebar-primary-foreground: #211833;
+  --sidebar-primary: #7c4dff;
+  --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #262626;
   --sidebar-accent-foreground: #fafafa;
   --sidebar-border: #ffffff1a;
-  --sidebar-ring: #cbb9ff;
+  --sidebar-ring: #7c4dff;
   --column: #121212;
   --agent: #5eead4;
   --client-claude: #d97757;

@@ -87,8 +87,14 @@ for (const [theme, selector] of [
     ['error text on background', c('destructive'), c('background'), 4.5],
     ['error text on card', c('destructive'), c('card'), 4.5],
     ['destructive button text', c('destructive-foreground'), c('destructive'), 4.5],
-    ['primary as text on background', c('primary'), c('background'), 4.5],
-    ['primary as text on card', c('primary'), c('card'), 4.5],
+    // Primary as text (the unused `link` variants) in light only: a violet bright enough for
+    // 4.5:1 on a dark card could not carry white text, so dark never uses primary as text.
+    ...(theme === 'light'
+      ? ([
+          ['primary as text on background', c('primary'), c('background'), 4.5],
+          ['primary as text on card', c('primary'), c('card'), 4.5],
+        ] as [string, Rgb, Rgb, number][])
+      : []),
     ['checked checkbox on card', c('primary'), c('card'), 3],
     ['progress fill on card', c('primary'), c('card'), 3],
     // Full-colour focus outlines and rings outside the ui parts' `ring-ring/50`: the page's
