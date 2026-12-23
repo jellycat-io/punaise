@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { knownClient } from '../src/domain/clients.ts';
+import { clientSource, knownClient } from '../src/domain/clients.ts';
 
 test('Claude Code by its name, with or without the server it registered for', () => {
   expect(knownClient('Claude Code')).toBe('claude');
@@ -22,4 +22,26 @@ test('a name that only contains a known one is not known', () => {
     'Punaise debug client',
   ])
     expect(knownClient(name)).toBeNull();
+});
+
+const CLAUDE_AI = 'https://claude.ai/api/mcp/auth_callback';
+
+test('Claude.ai or Desktop by its callback, whatever its name', () => {
+  expect(clientSource(CLAUDE_AI)).toBe('Claude.ai or Desktop');
+  expect(clientSource('https://claude.com/api/mcp/auth_callback')).toBe('Claude.ai or Desktop');
+  expect(clientSource(`${CLAUDE_AI},https://claude.com/api/mcp/auth_callback`)).toBe('Claude.ai or Desktop');
+});
+
+test('no source when the registration does not settle it', () => {
+  for (const uris of [
+    null,
+    '',
+    'https://evil.test/api/mcp/auth_callback',
+    `${CLAUDE_AI},https://evil.test/cb`,
+    'https://claude.ai.evil.test/api/mcp/auth_callback',
+    'http://claude.ai/api/mcp/auth_callback',
+    'http://localhost:64262/callback',
+    'http://127.0.0.1:49403/callback/jo3oVAWQjNhp',
+  ])
+    expect(clientSource(uris)).toBeNull();
 });

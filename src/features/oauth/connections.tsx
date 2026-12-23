@@ -3,7 +3,9 @@ import { ClientIcon } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useTitle } from '@/app/title.ts';
-import { listGrants, revokeClient, type Grant } from '@/db/grants.ts';
+import { listClientUse, listGrants, revokeClient, type ClientUse, type Grant } from '@/db/grants.ts';
+import { clientSource } from '@/domain/clients.ts';
+import { ago, day, moment } from '@/domain/when.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ACTION_LABELS } from './actions.ts';
@@ -12,6 +14,7 @@ import { GrantEditor } from './grant-editor.tsx';
 /** The MCP clients this user authorized, per workspace, and the way to cut them off. */
 export function Connections() {
   const [grants, setGrants] = useState<Grant[] | null>(null);
+  const [uses, setUses] = useState<Map<string, ClientUse>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   // The client whose Change access button takes focus when it next mounts: once its editor
@@ -19,7 +22,21 @@ export function Connections() {
   const focusAfter = useRef<string | null>(null);
   useTitle('Connections');
 
-  const load = useCallback(() => listGrants(supabase).then(setGrants, (e: Error) => setError(e.message)), []);
+  const load = useCallback(
+    () =>
+      Promise.all([
+        listGrants(supabase),
+        // The dates only tell clients apart: without them the list and Revoke still work.
+        listClientUse(supabase).catch((): ClientUse[] => []),
+      ]).then(
+        ([g, u]) => {
+          setUses(new Map(u.map((c) => [c.client_id, c])));
+          setGrants(g);
+        },
+        (e: Error) => setError(e.message),
+      ),
+    [],
+  );
 
   useEffect(() => {
     void load();
@@ -47,7 +64,17 @@ export function Connections() {
     close(clientId);
   }
 
-  const clients = [...new Map((grants ?? []).map((g) => [g.client_id, g.client_name])).entries()];
+  // Last used first, never used last, then the latest connected: the client in use is on top.
+  const clients = [...new Map((grants ?? []).map((g) => [g.client_id, g.client_name])).entries()].toSorted(
+    ([a], [b]) => {
+      const ua = uses.get(a);
+      const ub = uses.get(b);
+      return (
+        (ub?.last_used_at ?? '').localeCompare(ua?.last_used_at ?? '') ||
+        (ub?.connected_at ?? '').localeCompare(ua?.connected_at ?? '')
+      );
+    },
+  );
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-6 px-4 py-10">
@@ -68,58 +95,107 @@ export function Connections() {
         </p>
       )}
       {grants?.length === 0 && <p className="text-sm text-muted-foreground">No client authorized.</p>}
-      {clients.map(([clientId, name]) => (
-        <section key={clientId} aria-label={name} className="space-y-3 rounded-xl border bg-card p-4">
-          <div className="flex items-center justify-between">
-            <h2 className="flex items-center gap-2 font-medium">
-              <ClientIcon name={name} /> {name}
-            </h2>
-            <Button variant="destructive" size="sm" onClick={() => void revoke(clientId, name)}>
-              Revoke<span className="sr-only"> {name}</span>
-            </Button>
-          </div>
-          {editing === clientId ? (
-            <GrantEditor
-              clientId={clientId}
-              clientName={name}
-              grants={grants?.filter((g) => g.client_id === clientId) ?? []}
-              onSaved={() => void saved(clientId, name)}
-              onCancel={() => close(clientId)}
-            />
-          ) : (
-            <>
-              <ul className="space-y-1 text-sm">
-                {grants
-                  ?.filter((g) => g.client_id === clientId)
-                  .map((g) => (
-                    <li key={g.workspace_id} className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-medium">{g.workspace?.name}</span>
-                      {g.actions.map((a) => (
-                        <Badge key={a} variant="secondary">
-                          {ACTION_LABELS[a]}
-                        </Badge>
-                      ))}
-                    </li>
-                  ))}
-              </ul>
-              <Button
-                ref={(el) => {
-                  if (el && focusAfter.current === clientId) {
-                    focusAfter.current = null;
-                    el.focus();
-                  }
-                }}
-                variant="outline"
-                size="sm"
-                onClick={() => setEditing(clientId)}
-              >
-                Change access<span className="sr-only"> for {name}</span>
+      {clients.map(([clientId, name]) => {
+        const use = uses.get(clientId);
+        const hint = clientSource(use?.redirect_uris ?? null);
+        return (
+          <section
+            key={clientId}
+            aria-labelledby={`client-${clientId} client-${clientId}-dates`}
+            className="space-y-3 rounded-xl border bg-card p-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 space-y-1">
+                <h2 id={`client-${clientId}`} className="flex items-center gap-2 font-medium">
+                  <ClientIcon name={name} /> <span className="min-w-0 wrap-anywhere">{name}</span>
+                  {hint && (
+                    <span className="text-sm font-normal text-muted-foreground">
+                      <span className="sr-only">, </span>
+                      {hint}
+                    </span>
+                  )}
+                </h2>
+                <ClientDates id={`client-${clientId}-dates`} use={use} />
+              </div>
+              <Button variant="destructive" size="sm" onClick={() => void revoke(clientId, name)}>
+                Revoke<span className="sr-only"> {name}</span>
               </Button>
-            </>
-          )}
-          <p className="font-mono text-xs text-muted-foreground">client_id {clientId}</p>
-        </section>
-      ))}
+            </div>
+            {editing === clientId ? (
+              <GrantEditor
+                clientId={clientId}
+                clientName={name}
+                grants={grants?.filter((g) => g.client_id === clientId) ?? []}
+                onSaved={() => void saved(clientId, name)}
+                onCancel={() => close(clientId)}
+              />
+            ) : (
+              <>
+                <ul className="space-y-1 text-sm">
+                  {grants
+                    ?.filter((g) => g.client_id === clientId)
+                    .map((g) => (
+                      <li key={g.workspace_id} className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-medium">{g.workspace?.name}</span>
+                        {g.actions.map((a) => (
+                          <Badge key={a} variant="secondary">
+                            {ACTION_LABELS[a]}
+                          </Badge>
+                        ))}
+                      </li>
+                    ))}
+                </ul>
+                <Button
+                  ref={(el) => {
+                    if (el && focusAfter.current === clientId) {
+                      focusAfter.current = null;
+                      el.focus();
+                    }
+                  }}
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setEditing(clientId)}
+                >
+                  Change access<span className="sr-only"> for {name}</span>
+                </Button>
+              </>
+            )}
+            <p className="font-mono text-xs text-muted-foreground">client_id {clientId}</p>
+          </section>
+        );
+      })}
     </div>
+  );
+}
+
+/** "Last used 3 hours ago · Connected 23 Dec 2026", each with its exact time in `<time>`. */
+function ClientDates({ id, use }: { id: string; use: ClientUse | undefined }) {
+  return (
+    <p id={id} className="text-sm text-muted-foreground">
+      <span className="whitespace-nowrap">
+        {use?.last_used_at ? (
+          <>
+            Last used{' '}
+            <time dateTime={use.last_used_at} title={moment(use.last_used_at)}>
+              {ago(use.last_used_at)}
+            </time>
+          </>
+        ) : (
+          'Never used'
+        )}
+      </span>
+      {use?.connected_at && (
+        <>
+          <span aria-hidden="true"> · </span>
+          <span className="sr-only">, </span>
+          <span className="whitespace-nowrap">
+            Connected{' '}
+            <time dateTime={use.connected_at} title={moment(use.connected_at)}>
+              {day(use.connected_at)}
+            </time>
+          </span>
+        </>
+      )}
+    </p>
   );
 }

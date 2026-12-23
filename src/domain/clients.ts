@@ -14,3 +14,23 @@ export function knownClient(name: string): KnownClient | null {
   if (n === 'codex') return 'codex';
   return null;
 }
+
+/** The callbacks Anthropic documents for Claude.ai's connectors, which Claude Desktop shares. */
+const CLAUDE_WEB_CALLBACKS = new Set([
+  'https://claude.ai/api/mcp/auth_callback',
+  'https://claude.com/api/mcp/auth_callback',
+]);
+
+/**
+ * "Claude.ai or Desktop" when every redirect URI the client registered is Claude.ai's callback,
+ * since a code sent there reaches only Claude.ai; otherwise null. Nothing else is certain: a
+ * client on the person's machine can register under any name. `redirectUris` is Supabase's
+ * comma-separated list.
+ */
+export function clientSource(redirectUris: string | null): 'Claude.ai or Desktop' | null {
+  const uris = (redirectUris ?? '')
+    .split(',')
+    .map((u) => u.trim())
+    .filter(Boolean);
+  return uris.length > 0 && uris.every((u) => CLAUDE_WEB_CALLBACKS.has(u)) ? 'Claude.ai or Desktop' : null;
+}
