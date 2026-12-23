@@ -1629,3 +1629,24 @@ The owner's rulings; the build follows `docs/plans/dependencies.md`.
 - Tests: `tests/integration/dependencies.test.ts`, the dependency parts of `mcp.test.ts`,
   `notifications.test.ts` and `claims.test.ts`, `tests/dependencies.test.ts`,
   `tests/card-filter.test.ts`.
+
+## 2026-12-23 · Acceptance criteria
+
+The owner's rulings, all as `docs/plans/acceptance-criteria.md` recommended; the build follows it.
+
+- **Criteria are checklist items of kind `criterion`**, so they reuse the checklist's table, guard,
+  order, log, completion notice and sheet part (one part per job). A card's criteria are its items
+  of that kind; order, caps and completion count per kind.
+- **Evidence is a note and an `https` link on the item**, both optional, only on a met criterion;
+  unticking clears it, since evidence of an unmet criterion no longer holds. The trace keeps it.
+- **The done column:** moving a card into it with an unmet criterion asks for confirmation on the
+  web; over MCP it is refused unless `move_card` says `force: true`. Either way the `card.moved`
+  row records how many criteria were unmet. The check is in the card's update guard, so a direct
+  PostgREST call with an MCP token meets it too.
+- **The tile** shows the criteria count beside the checklist count, not instead of it: the work's
+  steps and the brief's definition of done say different things.
+- **Meeting every criterion notifies** the assignee and creator, as a finished checklist does.
+- **At most 20 criteria per card**, apart from the checklist's 100.
+- **The plugin (0.2.2):** pickup leads with the criteria as the definition of done; handoff ticks a
+  criterion only with evidence, lists the unmet ones as the next step, and never forces a move into
+  Done without the person's yes.
