@@ -197,4 +197,76 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('milestones', () => {
       await db.close();
     }
   });
+
+  test('labels named like milestones convert in one go: numeric order, the lowest wins, labels kept or deleted', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const label = (name: string) => board.createLabel(max.db, marrow.id, { name, color: 'blue' });
+    const [m10, m2, m1, bug] = [await label('M10'), await label('Milestone 2'), await label('m1'), await label('bug')];
+    const both = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Both', labelIds: [m10.id, m2.id] });
+    const old = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Old', labelIds: [m1.id] });
+    await board.archiveCard(max.db, old.id);
+    const plain = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Plain', labelIds: [bug.id] });
+
+    // Refused: an MCP token, a label that isn't named like a milestone, one from elsewhere.
+    const planner = await grantedClient(max, marrow.id, ['read', 'manage_board', 'manage_cards']);
+    await expect(
+      board.convertLabelsToMilestones(planner, marrow.id, { labelIds: [m1.id], deleteLabels: false }),
+    ).rejects.toThrow('done on the web');
+    await expect(
+      board.convertLabelsToMilestones(max.db, marrow.id, { labelIds: [m1.id, bug.id], deleteLabels: false }),
+    ).rejects.toThrow('only labels named like M1');
+    const other = await board.createWorkspace(max.db, 'Other');
+    const stray = await board.createLabel(max.db, other.id, { name: 'M3', color: 'blue' });
+    await expect(
+      board.convertLabelsToMilestones(max.db, marrow.id, { labelIds: [m1.id, stray.id], deleteLabels: false }),
+    ).rejects.toThrow('not in this workspace');
+    expect(await board.listMilestones(max.db, marrow.id)).toEqual([]);
+
+    const made = await board.convertLabelsToMilestones(max.db, marrow.id, {
+      labelIds: [m10.id, m2.id, m1.id],
+      deleteLabels: false,
+    });
+    expect(made.map((m) => m.name)).toEqual(['m1', 'Milestone 2', 'M10']);
+    const id = (name: string) => made.find((m) => m.name === name)?.id ?? null;
+    const read = async (cardId: string) => (await board.readCard(max.db, cardId)).milestone_id;
+    expect(await read(both.id)).toBe(id('Milestone 2'));
+    expect(await read(old.id)).toBe(id('m1'));
+    expect(await read(plain.id)).toBeNull();
+    expect((await board.listLabels(max.db, marrow.id)).map((l) => l.name).toSorted()).toEqual(
+      ['M10', 'Milestone 2', 'bug', 'm1'].toSorted(),
+    );
+    expect((await log(max, marrow.id, 'card.milestone_set')).length).toBe(2);
+    // Once a workspace has milestones, the conversion is over.
+    await expect(
+      board.convertLabelsToMilestones(max.db, marrow.id, { labelIds: [m1.id], deleteLabels: false }),
+    ).rejects.toThrow('already has milestones');
+
+    // Deleting the labels afterwards, in another workspace: their cards keep the milestone.
+    const lab = await board.createWorkspace(max.db, 'Lab');
+    const a = await board.createLabel(max.db, lab.id, { name: 'M1', color: 'blue' });
+    const b = await board.createLabel(max.db, lab.id, { name: 'M2', color: 'blue' });
+    const card = await board.createCard(max.db, { workspaceId: lab.id, title: 'Card', labelIds: [a.id] });
+    const [first] = await board.convertLabelsToMilestones(max.db, lab.id, {
+      labelIds: [a.id, b.id],
+      deleteLabels: true,
+    });
+    expect(await board.listLabels(max.db, lab.id)).toEqual([]);
+    expect(await read(card.id)).toBe(first?.id ?? null);
+
+    // Any member converts, not only the owner.
+    const ana = await testUser('ana');
+    const shared = await board.createWorkspace(max.db, 'Shared');
+    await join(shared.id, ana.id);
+    const s1 = await board.createLabel(max.db, shared.id, { name: 'M1', color: 'blue' });
+    const s2 = await board.createLabel(max.db, shared.id, { name: 'M2', color: 'blue' });
+    const byAna = await board.convertLabelsToMilestones(ana.db, shared.id, {
+      labelIds: [s1.id, s2.id],
+      deleteLabels: false,
+    });
+    expect(byAna.map((m) => [m.name, m.created_by])).toEqual([
+      ['M1', ana.id],
+      ['M2', ana.id],
+    ]);
+  });
 });

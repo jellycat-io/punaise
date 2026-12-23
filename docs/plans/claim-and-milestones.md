@@ -417,7 +417,7 @@ Why a sheet: the board keeps its context, it reuses the Archived pattern, and it
 - **One transaction:** `public.convert_labels_to_milestones(ws, labels, delete_labels)`, web only,
   creates a milestone per label in numeric order (named as the label, no due date), sets each
   card's milestone (live and archived), and deletes the labels when asked. Each write logs as
-  usual, so the trace reads "set the milestone to M2" and "removed label M2"; the activity burst is
+  usual, so the trace reads "set the milestone to M2" on each card and "deleted the label M2" once (a label's delete logs no row per card); the activity burst is
   absorbed by the coalesced reload.
 
 ## Accessibility

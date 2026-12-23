@@ -33,11 +33,13 @@ import {
   MILESTONE_NAME_MAX,
   moveMilestoneBetween,
   updateMilestone,
+  type Label,
   type MilestoneWithProgress,
 } from '@/db/board.ts';
 import { milestoneDue, progressText } from '@/domain/milestone-words.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { MilestoneOffer } from './milestone-conversion.tsx';
 import { sentence } from '@/lib/utils.ts';
 
 /** A refusal as the sheet shows it: the board query's prefix dropped, as a sentence. */
@@ -49,6 +51,8 @@ type Run = (change: () => Promise<unknown>, said: string, onError?: (message: st
 type Props = {
   workspaceId: string;
   milestones: MilestoneWithProgress[];
+  /** The workspace's labels: those named like milestones are offered for conversion. */
+  labels: Label[];
   /** Whether the workspace has a done column: without one, progress says so. */
   hasDone: boolean;
   /** The viewer's local date, `YYYY-MM-DD`. */
@@ -137,6 +141,13 @@ export function MilestonesSheet(props: Props) {
           <SheetDescription>Group cards toward a goal. Progress counts the cards in the done column.</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--toast-reach,0px))]">
+          <MilestoneOffer
+            workspaceId={props.workspaceId}
+            labels={props.labels}
+            milestoneCount={props.milestones.length}
+            onConverted={props.onChanged}
+            onGone={() => document.getElementById(headingId)?.focus()}
+          />
           {error && (
             <p role="alert" className="text-sm text-destructive">
               {error}

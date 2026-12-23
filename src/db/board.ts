@@ -772,6 +772,46 @@ export async function deleteMilestone(db: Db, milestoneId: string): Promise<Mile
   return must(await db.from('milestones').delete().eq('id', milestoneId).select().maybeSingle(), 'delete milestone');
 }
 
+/** The cards, archived ones included, carrying any of the labels, with the labels each carries. */
+export async function cardsCarryingLabels(
+  db: Db,
+  labelIds: string[],
+): Promise<{ id: string; title: string; labelIds: string[] }[]> {
+  if (labelIds.length === 0) return [];
+  const rows = must(
+    await db.from('card_labels').select('label_id, card:cards(id, title)').in('label_id', labelIds),
+    'list labelled cards',
+  );
+  const byCard = new Map<string, { id: string; title: string; labelIds: string[] }>();
+  for (const row of rows) {
+    if (!row.card) continue;
+    const card = byCard.get(row.card.id) ?? { id: row.card.id, title: row.card.title, labelIds: [] };
+    card.labelIds.push(row.label_id);
+    byCard.set(card.id, card);
+  }
+  return [...byCard.values()].toSorted((a, b) => a.title.localeCompare(b.title));
+}
+
+/**
+ * Turns labels named like milestones into milestones, in one transaction: one per label, each card
+ * in its lowest-numbered one, the labels deleted when asked. The web's own; a workspace with no
+ * milestone only.
+ */
+export async function convertLabelsToMilestones(
+  db: Db,
+  workspaceId: string,
+  options: { labelIds: string[]; deleteLabels: boolean },
+): Promise<Milestone[]> {
+  return must(
+    await db.rpc('convert_labels_to_milestones', {
+      ws: workspaceId,
+      labels: options.labelIds,
+      delete_labels: options.deleteLabels,
+    }),
+    'convert labels',
+  );
+}
+
 /** How many cards, archived ones included, carry the milestone: the ones a delete takes it off. */
 export async function countMilestoneUses(db: Db, milestoneId: string): Promise<number> {
   const { count, error } = await db

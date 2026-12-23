@@ -1504,3 +1504,16 @@ each slice's own entry says what it built.
   never the only cue.
 - Tests: `tests/integration/milestones.test.ts`, the milestone part of
   `tests/integration/mcp.test.ts`, `tests/milestone-words.test.ts`, `tests/card-filter.test.ts`.
+
+### The label conversion, built
+
+- `convert_labels_to_milestones` refuses an MCP token, a workspace that already has milestones,
+  and any label that is not the workspace's or not named like a milestone (`M` or `Milestone`, then
+  up to six digits; case, ASCII spaces and tabs ignored), the same rule as `src/domain/milestone-labels.ts`.
+  Labels with the same number go in name order.
+- Deleting the labels afterwards logs one `label.deleted` per label with its card count, as any
+  label delete; a card's own history shows the milestone set, not the label coming off.
+- The dialog counts each label's cards, archived ones included, and lists the cards that carry
+  several with the milestone each one takes.
+- Tests: the conversion case in `tests/integration/milestones.test.ts`,
+  `tests/milestone-labels.test.ts`.

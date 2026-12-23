@@ -606,6 +606,26 @@ isOneToOne: false
               "client_id": string,"connected_at": string,"last_used_at": string,"redirect_uris": string
             }[]
                            },
+"convert_labels_to_milestones":
+{ Args: { "delete_labels"?: boolean,"labels": (string)[],"ws": string }; Returns: {
+              "client_id": string | null,
+"client_name": string | null,
+"closed_at": string | null,
+"created_at": string,
+"created_by": string | null,
+"due_on": string | null,
+"id": string,
+"name": string,
+"position": number,
+"updated_at": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "milestones"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "create_card":
 { Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"checklist"?: (string)[],"col"?: string,"description"?: string,"due_on"?: string,"labels"?: (string)[],"milestone"?: string,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
               "archived_at": string | null,

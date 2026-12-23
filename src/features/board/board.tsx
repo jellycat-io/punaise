@@ -425,6 +425,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
         <MilestonesSheet
           workspaceId={workspaceId}
           milestones={data.milestones}
+          labels={data.labels}
           hasDone={data.columns.some((c) => c.done)}
           today={today}
           open={milestonesOpen}
