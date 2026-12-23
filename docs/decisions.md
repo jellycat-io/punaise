@@ -1578,3 +1578,24 @@ each slice's own entry says what it built.
   where the release logs nothing, as before.
 - Tests: the removal case in `tests/integration/claims.test.ts`, the claim case in
   `tests/integration/notifications.test.ts`.
+
+## 2026-12-23 · Card dependencies
+
+The owner's rulings; the build follows `docs/plans/dependencies.md`.
+
+- **A card waits on other cards of its workspace**, never on itself, and no link closes a loop. The
+  blocked flag stays a separate, manual mark.
+- **A link is open while its blocker is live and outside the done column.** Moving the blocker into
+  Done closes it, and so does archiving it from any column. Why (the owner's call): an archived card
+  is off the board, so it no longer stands in the way; and a finished blocker archived from a done
+  column that is later deleted stays closed. Restoring a blocker, or moving it out of Done, reopens
+  its links, with no activity row.
+- **`next_card` skips a card with an open blocker** and counts it under `skipped.waiting`.
+- **Adding and removing a link is `manage_cards`'s**, as editing the blocked flag is; reading links is
+  `read`'s.
+- **At most 20 blockers per card.**
+- **"Ready: nothing blocks it anymore"** is written on a card when its last open blocker closes, and
+  notifies its assignee and creator under the existing rule (never the person's own web action).
+  Adding and removing a link leaves a row on both cards and notifies no one.
+- **"Waiting on others"** joins the board's filters, in the URL as `?waiting=1`, and MCP's filter
+  input.
