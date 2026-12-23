@@ -81,16 +81,17 @@ export function App() {
 
   const content = (
     <div className={cn('flex min-w-0 flex-1 flex-col', board ? 'h-dvh' : 'min-h-dvh')}>
-      <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-6 py-2.5">
+      {/* One line down to 320 px: tighter padding and gaps below sm. */}
+      <header className="flex items-center gap-3 border-b px-4 py-2.5 sm:gap-4 sm:px-6">
         {shell && <SidebarToggle />}
         {/* With the sidebar, its own logo leads home from md up; the sheet hides it below. */}
         <AppLink
           to="/"
-          className={cn('wordmark block h-7 w-[6.125rem] rounded-sm font-semibold', shell && 'md:hidden')}
+          className={cn('wordmark block h-7 w-[6.125rem] shrink-0 rounded-sm font-semibold', shell && 'md:hidden')}
         >
           <span className="sr-only forced-colors:not-sr-only">Punaise</span>
         </AppLink>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           {shell && <Notifications userId={shell.user.id} />}
           <ThemeControl />
         </div>
