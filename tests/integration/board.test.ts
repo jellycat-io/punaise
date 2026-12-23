@@ -37,7 +37,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('board rules', () => {
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Real' });
 
     await expect(board.addComment(max.db, card.id, ' \n\t')).rejects.toThrow('comment: a comment needs some text');
-    await expect(board.editCard(max.db, card.id, { title: ' ' })).rejects.toThrow('edit card: a card needs a title');
+    await expect(board.updateCard(max.db, card.id, { title: ' ' })).rejects.toThrow(
+      'update card: a card needs a title',
+    );
     await expect(board.createWorkspace(max.db, ' ')).rejects.toThrow('create workspace: a workspace needs a name');
     expect((await board.readCard(max.db, card.id)).title).toBe('Real');
   });

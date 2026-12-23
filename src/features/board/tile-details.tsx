@@ -1,0 +1,55 @@
+// What a board tile says under its title: blocked, priority, due date, assignee and links. Each
+// has visible text or an avatar named for a screen reader; the tile's button reads them as its
+// description, after the title.
+import { CalendarDays, Flag, OctagonX } from 'lucide-react';
+import { MemberAvatar } from '@/components/member-avatar.tsx';
+import type { BoardCard, Profile } from '@/db/board.ts';
+import { formatDue, isOverdue } from '@/domain/due.ts';
+import { TileLinks } from './card-links.tsx';
+import { PRIORITY_LABELS } from './priority.ts';
+import { showsDetails } from './tile.ts';
+
+export function TileDetails(props: {
+  id: string;
+  card: BoardCard;
+  members: Profile[];
+  /** The viewer's local date, `YYYY-MM-DD`. */
+  today: string;
+  inDoneColumn: boolean;
+}) {
+  const { card } = props;
+  const assignee = card.assignee_id ? props.members.find((m) => m.id === card.assignee_id) : undefined;
+  const overdue = isOverdue(card.due_on, props.today, props.inDoneColumn);
+  if (!showsDetails(card)) return null;
+  return (
+    <span id={props.id} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+      {card.blocked_at && (
+        <span className="inline-flex items-center gap-1 rounded-sm bg-destructive/10 px-1 font-medium text-destructive dark:bg-destructive/20">
+          <OctagonX aria-hidden="true" className="size-3.5" />
+          Blocked<span className="sr-only">,</span>
+        </span>
+      )}
+      {card.priority !== 'none' && (
+        <span className="inline-flex items-center gap-1">
+          <Flag aria-hidden="true" className="size-3.5" />
+          {PRIORITY_LABELS[card.priority]}
+          <span className="sr-only"> priority,</span>
+        </span>
+      )}
+      {card.due_on && (
+        <span className={`inline-flex items-center gap-1 ${overdue ? 'font-medium text-destructive' : ''}`}>
+          <CalendarDays aria-hidden="true" className="size-3.5" />
+          {overdue ? `Overdue · ${formatDue(card.due_on, props.today)}` : `Due ${formatDue(card.due_on, props.today)}`}
+          <span className="sr-only">,</span>
+        </span>
+      )}
+      {assignee && (
+        <span className="inline-flex items-center">
+          <MemberAvatar size="sm" name={assignee.display_name} avatarUrl={assignee.avatar_url} />
+          <span className="sr-only">Assigned to {assignee.display_name},</span>
+        </span>
+      )}
+      <TileLinks links={card.links} />
+    </span>
+  );
+}

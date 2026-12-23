@@ -135,10 +135,13 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
           <div key={w.id} className="flex items-center gap-2 text-sm">
             <Checkbox
               id={`${id}-ws-${w.id}`}
+              aria-labelledby={`${id}-ws-${w.id}-label`}
               checked={chosen.has(w.id)}
               onCheckedChange={() => setChosen(toggle(chosen, w.id))}
             />
-            <label htmlFor={`${id}-ws-${w.id}`}>{w.name}</label>
+            <label id={`${id}-ws-${w.id}-label`} htmlFor={`${id}-ws-${w.id}`}>
+              {w.name}
+            </label>
           </div>
         ))}
       </fieldset>
@@ -149,11 +152,12 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
           <div key={a.value} className="flex items-center gap-2 text-sm">
             <Checkbox
               id={`${id}-action-${a.value}`}
+              aria-labelledby={`${id}-action-${a.value}-label`}
               aria-describedby={`${id}-hint-${a.value}`}
               checked={actions.has(a.value)}
               onCheckedChange={() => setActions(toggle(actions, a.value))}
             />
-            <label htmlFor={`${id}-action-${a.value}`} className="font-medium">
+            <label id={`${id}-action-${a.value}-label`} htmlFor={`${id}-action-${a.value}`} className="font-medium">
               {a.label}
             </label>
             <span id={`${id}-hint-${a.value}`} className="text-muted-foreground">

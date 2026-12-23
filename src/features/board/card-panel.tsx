@@ -13,18 +13,23 @@ import {
   restoreCard,
   COMMENT_MAX,
   DESCRIPTION_MAX,
-  editCard,
+  updateCard,
   type Activity,
   type CardDetail,
   type Column,
   type Comment,
+  type Priority,
+  type Profile,
 } from '@/db/board.ts';
+import { formatDue } from '@/domain/due.ts';
 import { handoffSummary, isHandoff } from '@/domain/handoff.ts';
 import { linkLabel } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { CardDetails } from './card-details.tsx';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
+import { PRIORITY_LABELS } from './priority.ts';
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -48,6 +53,9 @@ const ACTIVITY: Record<string, string> = {
   'link.removed': 'removed the link',
   'card.archived': 'archived the card',
   'card.restored': 'restored the card',
+  'card.blocked': 'marked the card blocked',
+  'card.unblocked': 'unblocked the card',
+  'card.block_reason_changed': 'changed why the card is blocked',
 };
 
 const SECTION_HEADING = 'text-xs font-semibold text-muted-foreground uppercase';
@@ -78,6 +86,10 @@ export function CardPanel(props: {
   open: boolean;
   card: CardDetail | null;
   columns: Column[];
+  /** The workspace's members, for the assignee field. */
+  members: Profile[];
+  /** The viewer's local date, `YYYY-MM-DD`. */
+  today: string;
   /** Whether this person may delete the card: its author or a workspace owner (the database decides). */
   canDelete: (card: CardDetail) => boolean;
   /** The board's move failure, repeated in the sheet, which hides the board. */
@@ -150,7 +162,7 @@ export function CardPanel(props: {
   async function saveDescription() {
     if (description === null || !card || description === card.description) return setDescription(null);
     try {
-      await editCard(supabase, card.id, { description });
+      await updateCard(supabase, card.id, { description });
       setDescription(null);
       setError(null);
       notifySuccess('Description saved.');
@@ -321,6 +333,14 @@ export function CardPanel(props: {
             />
           </section>
 
+          <CardDetails
+            card={card}
+            members={props.members}
+            today={props.today}
+            onChanged={props.onChanged}
+            onError={setError}
+          />
+
           <CardLinks cardId={card.id} links={card.links} onChanged={props.onChanged} />
 
           <section className="space-y-3" aria-labelledby={ids.comment}>
@@ -354,7 +374,13 @@ export function CardPanel(props: {
             <h3 className={SECTION_HEADING}>Activity</h3>
             <ul className="space-y-1.5 text-sm">
               {card.activity.map((a) => (
-                <ActivityItem key={a.id} activity={a} columns={props.columns} />
+                <ActivityItem
+                  key={a.id}
+                  activity={a}
+                  columns={props.columns}
+                  members={props.members}
+                  today={props.today}
+                />
               ))}
             </ul>
           </section>
@@ -451,8 +477,31 @@ function CommentItem({ comment }: { comment: Comment }) {
   );
 }
 
-function ActivityItem({ activity, columns }: { activity: Activity; columns: Column[] }) {
+/** A field change in words, naming its new value. */
+function fieldChange(activity: Activity, members: Profile[], today: string): string | undefined {
+  const data = activity.data as { to?: string | null };
+  const to = data.to ?? null;
+  switch (activity.kind) {
+    case 'card.priority_changed':
+      return to && to !== 'none' ? `set the priority to ${PRIORITY_LABELS[to as Priority]}` : 'cleared the priority';
+    case 'card.due_changed':
+      return to ? `set the due date to ${formatDue(to, today)}` : 'cleared the due date';
+    case 'card.assigned': {
+      // `to_deleted`: the new assignee's account is gone, and its id with it.
+      if ((activity.data as { to_deleted?: boolean }).to_deleted) return 'assigned the card to a deleted user';
+      if (!to) return 'unassigned the card';
+      const name = members.find((m) => m.id === to)?.display_name;
+      return name ? `assigned the card to ${name}` : 'assigned the card';
+    }
+    default:
+      return undefined;
+  }
+}
+
+function ActivityItem(props: { activity: Activity; columns: Column[]; members: Profile[]; today: string }) {
+  const { activity, columns } = props;
   const data = activity.data as { to?: string; owner?: string; repo?: string; ref?: string };
+  const change = fieldChange(activity, props.members, props.today);
   const target =
     activity.kind === 'card.moved'
       ? columns.find((c) => c.id === data.to)?.name
@@ -463,7 +512,7 @@ function ActivityItem({ activity, columns }: { activity: Activity; columns: Colu
     <li className="flex flex-wrap items-center gap-1.5 text-muted-foreground">
       <Who name={activity.actor?.display_name} client={activity.client_name} />
       <span>
-        {ACTIVITY[activity.kind] ?? activity.kind}
+        {change ?? ACTIVITY[activity.kind] ?? activity.kind}
         {target ? `${activity.kind === 'card.moved' ? ' to' : ''} ${target}` : ''}
       </span>
       <time dateTime={activity.created_at} className="text-xs">

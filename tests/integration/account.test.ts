@@ -146,7 +146,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('account', () => {
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Long' });
     const long = 'x'.repeat(board.DESCRIPTION_MAX + 1);
-    await expect(board.editCard(max.db, card.id, { description: long })).rejects.toThrow('limit');
+    await expect(board.updateCard(max.db, card.id, { description: long })).rejects.toThrow('limit');
     const direct = await max.db.from('cards').update({ description: long }).eq('id', card.id);
     expect(direct.error?.message).toContain('cards_description_length');
   });

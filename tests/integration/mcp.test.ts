@@ -15,6 +15,7 @@ import {
   SUPABASE_URL,
   authorize,
   cleanUp,
+  join,
   registerClient,
   testUser,
   userClient,
@@ -220,6 +221,86 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const reading = await connect((await grantedClient(max, 'Codex', marrow.id, ['read', 'comment', 'create'])).token);
     expect((await call(reading, 'update_card', { card: card.id, title: 'Hijacked' })).isError).toBe(true);
     expect((await board.readCard(max.db, card.id)).title).toBe('Renamed');
+  });
+
+  test('card fields over MCP: set at creation, changed by name, read back, and refused bad input', async () => {
+    const max = await testUser('max', { user_name: 'max', full_name: 'Max' });
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const agent = await connect(
+      (await grantedClient(max, 'Claude Code', marrow.id, ['read', 'create', 'manage_cards'])).token,
+    );
+    const [workspace] = json(await call(agent, 'list_workspaces')) as { members: { id: string }[] }[];
+    expect(workspace?.members.map((m) => m.id)).toEqual([max.id]);
+
+    const created = json(
+      await call(agent, 'create_card', {
+        workspace_id: marrow.id,
+        title: 'Fields',
+        priority: 'high',
+        due: '2027-03-01',
+        assignee: 'me',
+        blocked_reason: 'Waiting on review',
+      }),
+    ) as { id: string };
+    expect(created).toMatchObject({
+      priority: 'high',
+      due: '2027-03-01',
+      blocked: true,
+      blocked_reason: 'Waiting on review',
+      assignee: { id: max.id },
+    });
+
+    const updated = await call(agent, 'update_card', {
+      card: created.id,
+      priority: 'low',
+      due: null,
+      assignee: null,
+      blocked: false,
+    });
+    expect(json(updated)).toMatchObject({
+      priority: 'low',
+      due: null,
+      assignee: null,
+      blocked: false,
+      blocked_reason: null,
+    });
+    // A reason given alone blocks the card.
+    expect(json(await call(agent, 'update_card', { card: created.id, blocked_reason: 'Again' }))).toMatchObject({
+      blocked: true,
+      blocked_reason: 'Again',
+    });
+    expect(json(await call(agent, 'read_card', { card: created.id }))).toMatchObject({
+      priority: 'low',
+      blocked: true,
+    });
+    const [backlog] = json(await call(agent, 'list_cards', { workspace_id: marrow.id })) as { cards: unknown[] }[];
+    expect(backlog?.cards[0]).toMatchObject({ id: created.id, priority: 'low' });
+
+    expect((await call(agent, 'update_card', { card: created.id, due: '2027-02-30' })).isError).toBe(true);
+    expect((await call(agent, 'update_card', { card: created.id, priority: 'asap' })).isError).toBe(true);
+    // By name, case ignored; a name two members share is refused with their ids.
+    const ana = await testUser('ana', { user_name: 'ana' });
+    await join(marrow.id, ana.id);
+    expect(json(await call(agent, 'update_card', { card: created.id, assignee: 'ANA' }))).toMatchObject({
+      assignee: { id: ana.id },
+    });
+    const twin = await testUser('ana', { user_name: 'ana' });
+    await join(marrow.id, twin.id);
+    const ambiguous = await call(agent, 'update_card', { card: created.id, assignee: 'ana' });
+    expect(ambiguous.isError).toBe(true);
+    expect(ambiguous.content[0]?.text).toContain(twin.id);
+    const contradiction = await call(agent, 'update_card', { card: created.id, blocked: false, blocked_reason: 'x' });
+    expect(contradiction.content[0]?.text).toContain('give one or the other');
+    const born = await call(agent, 'create_card', {
+      workspace_id: marrow.id,
+      title: 'Both',
+      blocked: false,
+      blocked_reason: 'x',
+    });
+    expect(born.content[0]?.text).toContain('give one or the other');
+    const stranger = await call(agent, 'update_card', { card: created.id, assignee: 'nobody' });
+    expect(stranger.isError).toBe(true);
+    expect(stranger.content[0]?.text).toContain('no member');
   });
 
   test('card management keeps a card in its workspace and its columns', async () => {

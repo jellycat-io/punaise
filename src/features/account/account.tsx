@@ -90,6 +90,7 @@ export function Account({ session }: { session: Session }) {
             In workspaces shared with others, your cards and comments stay, shown as written by a deleted user, and the
             longest-standing member becomes the owner.
           </li>
+          <li>Cards assigned to you are left with no one assigned.</li>
           <li>
             Every MCP client you authorized loses its access, and the sign-in service&apos;s log of your account goes.
           </li>

@@ -19,6 +19,7 @@ import {
   type Slot,
   type Card,
   type Column,
+  type Profile,
 } from '@/db/board.ts';
 import { AppLink } from '@/app/link.tsx';
 import { leaveCard, navigate, openCard } from '@/app/navigation.ts';
@@ -28,12 +29,14 @@ import { useLeaveGoneWorkspace } from '@/features/workspaces/gone.ts';
 import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
-import { TileLinks } from './card-links.tsx';
 import { AddColumn } from './add-column.tsx';
 import { ColumnHeader } from './column-header.tsx';
+import { TileDetails } from './tile-details.tsx';
+import { showsDetails } from './tile.ts';
 import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
 import { CardPanel } from './card-panel.tsx';
 import { useBoard } from './use-board.ts';
+import { useToday } from './use-today.ts';
 import { cardTargetAt, columnTargetAt, useDrag, type ColumnTarget, type DropTarget } from './use-drag.ts';
 
 /** Alt with these keys moves a focused tile a step. */
@@ -55,6 +58,7 @@ const focusCard = (cardId: string, fallback: string) =>
 
 export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: string | null }) {
   const { data, error, gone, reload, setData } = useBoard(workspaceId, cardId);
+  const today = useToday();
   useLeaveGoneWorkspace(gone);
   // A failed move, with the card it was for: the card's sheet shows only its own.
   const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
@@ -313,6 +317,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             ) : (
               <BoardColumn
                 key={column.id}
+                members={data.members}
+                today={today}
                 hidden={columnDrag.drag?.id === column.id}
                 first={at === 0}
                 last={column.id === data.columns.at(-1)?.id}
@@ -393,7 +399,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             {/* Lifted: a shadow and a slight tilt, which reduced motion keeps since nothing animates. */}
             <div className={`${TILE} rotate-1 border-primary shadow-lg`}>
               {dragged.title}
-              <TileLinks links={dragged.links} />
+              <TileDetails
+                id={`${dragged.id}-drag-details`}
+                card={dragged}
+                members={data.members}
+                today={today}
+                inDoneColumn={data.columns.some((c) => c.done && c.id === dragged.column_id)}
+              />
             </div>
           </DragOverlay>
         )}
@@ -406,6 +418,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           onClosed={() => setShown(null)}
           card={shownCard}
           columns={data.columns}
+          members={data.members}
+          today={today}
           canDelete={canDelete}
           failure={failure?.cardId === shown ? failure.message : null}
           place={(() => {
@@ -448,6 +462,9 @@ function laneSlots(columns: Column[], draggedId: string | null, index: number | 
 
 function BoardColumn(props: {
   column: Column;
+  members: Profile[];
+  /** The viewer's local date, `YYYY-MM-DD`, for overdue. */
+  today: string;
   hidden: boolean;
   first: boolean;
   last: boolean;
@@ -547,10 +564,18 @@ function BoardColumn(props: {
                   props.onShift(card.id, by);
                 }}
                 onClick={() => props.onOpen(card)}
+                aria-labelledby={`${card.id}-title`}
+                aria-describedby={showsDetails(card) ? `${card.id}-details` : undefined}
                 className={`${TILE} cursor-grab shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary`}
               >
-                {card.title}
-                <TileLinks links={card.links} />
+                <span id={`${card.id}-title`}>{card.title}</span>
+                <TileDetails
+                  id={`${card.id}-details`}
+                  card={card}
+                  members={props.members}
+                  today={props.today}
+                  inDoneColumn={props.column.done}
+                />
               </button>
             </li>
           ) : (

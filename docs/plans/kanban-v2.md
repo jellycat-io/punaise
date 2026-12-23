@@ -156,7 +156,7 @@ to one the person picks.**
 | Column | Type | Rules |
 | --- | --- | --- |
 | `blocked_at` | `timestamptz` null | set from the clock when blocked, kept while blocked, null when not; the flag is `blocked_at is not null` |
-| `blocked_reason` | `text` null | at most 500 characters, not blank; the guard clears it when the card is unblocked |
+| `blocked_reason` | `text` null | at most 500 characters, not blank; the guard clears it when the card is unblocked; a reason on a card that stays unblocked is refused |
 | `priority` | `card_priority` not null default `'none'` | enum `none, low, medium, high, urgent`, in that order so `order by priority desc` sorts urgent first |
 | `due_on` | `date` null | a calendar date, no time; a card in the done column is never overdue |
 | `assignee_id` | `uuid` null, `references profiles on delete set null` | the guards require a member of the card's workspace |
@@ -318,8 +318,8 @@ columns today, and returns the object it changed. Errors stay the database's wor
 | `list_cards` | read | `workspace_id`, optional `q`, `labels[]`, `assignee` (`me`, `none`, member id), `priority[]`, `blocked`, `due` (`overdue`, `week`, `none`), `sort`, `today` | grouped by column as now; each card adds its fields, labels and checklist `done/total` |
 | `search_cards` | read | `query`, optional `workspace_id` and the same filters | |
 | `read_card` | read | `card` | adds the fields, labels, checklist items `{id, text, done}`, assignee `{id, name}`; `column` null when archived from a deleted column |
-| `create_card` | create | adds optional `priority`, `due` (date), `assignee`, `blocked_reason` (blocks the card), `labels[]` (existing names or ids), `checklist[]` (texts) | a label that does not exist is refused, not created |
-| `update_card` | manage_cards | `card`, any of `title`, `description`, `priority`, `due` (date or null), `assignee` (`me`, member id or null), `blocked` (bool), `blocked_reason` (string or null), `add_labels[]`, `remove_labels[]` | |
+| `create_card` | create | adds optional `priority`, `due` (date), `assignee` (`me`, or a member by id or name), `blocked`, `blocked_reason` (blocks the card), `labels[]` (existing names or ids), `checklist[]` (texts) | a label that does not exist is refused, not created |
+| `update_card` | manage_cards | `card`, any of `title`, `description`, `priority`, `due` (date or null), `assignee` (`me`, a member by id or name, or null), `blocked` (bool), `blocked_reason` (string or null; given alone, it blocks the card), `add_labels[]`, `remove_labels[]` | |
 | `move_card` | manage_cards | unchanged | |
 | `archive_card` | manage_cards | unchanged | |
 | `create_column` | manage_board | `workspace_id`, `name`, optional `after` (a column) | last unless `after` is given |
@@ -386,9 +386,9 @@ Below the title, in this order, each with an `aria-hidden` lucide glyph and visi
 
 ### The card sheet
 
-Sections, top to bottom: title and description (as now); **Details**, a two-column grid of
-labelled fields: Column (as now), Priority (`Select`), Assignee (`Select`: Nobody, then members),
-Due date (`Input type="date"` with a Clear button), Blocked (`Checkbox`, then a reason `Textarea`
+Sections, top to bottom: title, Column with Move up and Move down, and description (as now);
+**Details**, a two-column grid of labelled fields: Priority (`Select`), Assignee (`Select`:
+Nobody, then members), Due date (`Input type="date"` with a Clear button), Blocked (`Checkbox`, then a reason `Textarea`
 shown while blocked, saved on blur as the description is), Labels (a `DropdownMenu` of checkbox
 items, with "Create label…" at the end opening a small form in a `Popover`); **Checklist**
 (heading with "3 of 5 done", a list of `Checkbox` items each with its text, an edit on click or
@@ -505,4 +505,4 @@ archived cards, labels, checklist items and assigned cards in the deleted worksp
 
 ## Still open
 
-Nothing: the owner ruled every question the plan raised on 2026-12-23 (`docs/decisions.md`).
+Nothing.

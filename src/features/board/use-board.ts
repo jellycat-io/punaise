@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   listCards,
   listColumns,
+  listMembers,
   listWorkspaces,
   myRole,
   NotFoundError,
@@ -9,6 +10,7 @@ import {
   type BoardCard,
   type CardDetail,
   type Column,
+  type Profile,
   type Workspace,
 } from '@/db/board.ts';
 import { dismissNotice, notifyError } from '@/lib/notify.ts';
@@ -23,6 +25,8 @@ export type BoardData = {
   workspace: Workspace;
   columns: Column[];
   cards: BoardCard[];
+  /** The workspace's members, the longest-standing first: assignees and their avatars. */
+  members: Profile[];
   open: CardDetail | null;
   /** The card the URL names when it no longer exists, or is no longer this person's to read. */
   missing: string | null;
@@ -34,10 +38,11 @@ async function fetchBoard(workspaceId: string, cardId: string | null): Promise<B
   const { data: session } = await supabase.auth.getSession();
   const userId = session.session?.user.id;
   if (!userId) throw new Error('You are signed out. Sign in to see this board.');
-  const [workspaces, columns, cards, open, role] = await Promise.all([
+  const [workspaces, columns, cards, members, open, role] = await Promise.all([
     listWorkspaces(supabase),
     listColumns(supabase, workspaceId),
     listCards(supabase, workspaceId),
+    listMembers(supabase, workspaceId),
     // A card deleted while its URL is open (by someone else, or before a Back) closes the card,
     // not the board.
     cardId
@@ -51,6 +56,7 @@ async function fetchBoard(workspaceId: string, cardId: string | null): Promise<B
     workspace,
     columns,
     cards,
+    members,
     open,
     missing: cardId && !open ? cardId : null,
     me: { id: userId, owner: role === 'owner' },

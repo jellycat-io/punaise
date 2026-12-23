@@ -22,13 +22,23 @@ is in `docs/decisions.md`, "Versioning".
   column are restored to a column the person picks. A workspace may mark one done column. MCP
   tools `create_column`, `update_column`, `move_column` and `delete_column` under the new
   `manage_board` grant, which the consent page offers unticked.
+- Card fields: blocked (with an optional reason), priority, due date and assignee, set in the card
+  sheet's Details and shown on the tile; a card in the done column is never overdue. `create_card`
+  takes them, `update_card` changes them, and `list_workspaces` lists each workspace's members.
+  The data export adds the cards assigned to the person and the activity rows that name them;
+  deleting an account unassigns them and removes their id from those rows.
 
 ### Changed
 
 - `list_workspaces` returns each column as `{id, name, done}` instead of its name alone.
 - The `move` grant is now `manage_cards` ("Manage cards"), and it covers editing a card's title
-  and description. Grants already given keep working under the new name. `manage_board` is
-  added for the board's own structure, unused for now; no existing grant holds it.
+  and description, and now a card's fields too. Grants already given keep working under the new
+  name. `manage_board` covers the board's own structure; no existing grant holds it.
+
+### Fixed
+
+- The consent page's checkboxes are named by their labels for a screen reader: Base UI moves the
+  `id` to its hidden input, so each checkbox now points at its label by `aria-labelledby`.
 
 ## [0.1.0] - 2026-12-20
 

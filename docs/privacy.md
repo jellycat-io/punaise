@@ -11,7 +11,7 @@ for it and for the legal notice at `/legal` comes from the build environment thr
 | --- | --- | --- | --- |
 | Email, sign-in providers, sign-in times | Supabase Auth (`auth.users`, `auth.identities`) | sign-in (contract) | until the account is deleted |
 | Display name, avatar URL (from GitHub, or the email's local part) | `profiles` | show who wrote what (contract) | until the account is deleted |
-| Workspaces, memberships, cards, comments, handoffs, GitHub links | `workspaces`, `memberships`, `cards`, `comments`, `card_links` | the service (contract) | until deleted; see deletion below |
+| Workspaces, memberships, cards (with their priority, due date, block reason and assignee), comments, handoffs, GitHub links | `workspaces`, `memberships`, `cards`, `comments`, `card_links` | the service (contract) | until deleted; see deletion below |
 | Activity: who changed what, through which client | `activity` | attribution, a rule of the project (contract) | as long as its workspace |
 | MCP client grants and client names | `mcp_grants`, Supabase's `auth.oauth_*` | enforce what each client may do (contract) | until revoked or the account is deleted |
 | Auth audit rows (actions, email) | `auth.audit_log_entries` | security (legitimate interest) | until the account is deleted |
@@ -27,13 +27,17 @@ site and Supabase).
 The account page (`/account`) exports everything the database holds about the person, as one
 JSON file (`export_my_data()`): the account with its sign-in metadata, identities (the GitHub
 profile included) and sessions (IP address and browser), the profile, memberships, and every card,
-comment, GitHub link, activity row and grant they wrote. It deletes the account (`delete_my_account()`). Both
+comment, GitHub link, activity row and grant they wrote, the cards assigned to them (id, title
+and workspace), and the activity rows that name them: an assignment someone else made, an
+ownership handed to them. It deletes the account (`delete_my_account()`). Both
 refuse an MCP client's token. Deleting:
 
 - removes every workspace the person alone belongs to, with its cards, comments, links and activity;
 - in a workspace shared with others, keeps their cards, comments and links with no author ("a deleted
   user"), makes the longest-standing other member the owner if the person owned it, and logs both
   in the workspace's activity;
+- unassigns the person from every card left, quietly (no activity row, the card's last change
+  unchanged), and removes their id from the activity's assignment and ownership rows;
 - deletes Supabase Auth's audit rows about the person (they carry the email and have no foreign
   key to cascade through);
 - deletes the auth user, which ends every session and removes the profile, memberships and grants.

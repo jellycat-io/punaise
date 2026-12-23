@@ -89,17 +89,23 @@ isOneToOne: false
                   ]
                 },"cards": {
                   Row: {
-                    "archived_at": string | null,"column_id": string | null,"created_at": string,"created_by": string | null,"description": string,"id": string,"position": number,"title": string,"updated_at": string,"workspace_id": string
+                    "archived_at": string | null,"assignee_id": string | null,"blocked_at": string | null,"blocked_reason": string | null,"column_id": string | null,"created_at": string,"created_by": string | null,"description": string,"due_on": string | null,"id": string,"position": number,"priority": Database["public"]['Enums']["card_priority"],"title": string,"updated_at": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "archived_at"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title": string,"updated_at"?: string,"workspace_id": string
+                    "archived_at"?: string | null,"assignee_id"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"due_on"?: string | null,"id"?: string,"position"?: number,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"updated_at"?: string,"workspace_id": string
                   }
                   Update: {
-                    "archived_at"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"id"?: string,"position"?: number,"title"?: string,"updated_at"?: string,"workspace_id"?: string
+                    "archived_at"?: string | null,"assignee_id"?: string | null,"blocked_at"?: string | null,"blocked_reason"?: string | null,"column_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"description"?: string,"due_on"?: string | null,"id"?: string,"position"?: number,"priority"?: Database["public"]['Enums']["card_priority"],"title"?: string,"updated_at"?: string,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "cards_assignee_id_fkey"
+      columns: ["assignee_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "cards_column_id_fkey"
       columns: ["column_id"]
 isOneToOne: false
@@ -303,6 +309,30 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"create_card":
+{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"col"?: string,"description"?: string,"due_on"?: string,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
+              "archived_at": string | null,
+"assignee_id": string | null,
+"blocked_at": string | null,
+"blocked_reason": string | null,
+"column_id": string | null,
+"created_at": string,
+"created_by": string | null,
+"description": string,
+"due_on": string | null,
+"id": string,
+"position": number,
+"priority": Database["public"]['Enums']["card_priority"],
+"title": string,
+"updated_at": string,
+"workspace_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "cards"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "create_column":
 { Args: { "after"?: string,"name": string,"ws": string }; Returns: {
               "done": boolean,
@@ -326,12 +356,17 @@ isOneToOne: false
 "move_card_between":
 { Args: { "above"?: string,"below"?: string,"moved": string,"target": string }; Returns: {
               "archived_at": string | null,
+"assignee_id": string | null,
+"blocked_at": string | null,
+"blocked_reason": string | null,
 "column_id": string | null,
 "created_at": string,
 "created_by": string | null,
 "description": string,
+"due_on": string | null,
 "id": string,
 "position": number,
+"priority": Database["public"]['Enums']["card_priority"],
 "title": string,
 "updated_at": string,
 "workspace_id": string
@@ -375,7 +410,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
+            "card_priority": "none"|"low"|"medium"|"high"|"urgent","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -495,7 +530,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "grant_action": ["read", "create", "comment", "manage_cards", "manage_board"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
+            "card_priority": ["none", "low", "medium", "high", "urgent"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"]
           }
         }
 } as const

@@ -11,6 +11,7 @@ export type Workspace = Tables['workspaces']['Row'];
 export type Column = Tables['columns']['Row'];
 export type Card = Tables['cards']['Row'];
 export type Profile = Pick<Tables['profiles']['Row'], 'id' | 'display_name' | 'avatar_url'>;
+export type Priority = Database['public']['Enums']['card_priority'];
 export type Comment = Tables['comments']['Row'] & { author: Profile | null };
 export type Activity = Tables['activity']['Row'] & { actor: Profile | null };
 export type CardLink = Tables['card_links']['Row'] & { author: Profile | null };
@@ -41,6 +42,10 @@ const REFUSED: Record<string, string> = {
   columns_one_done: 'a workspace has one done column',
   cards_column_id_fkey: 'that column no longer exists',
   cards_column_or_archived: 'choose a column to restore this card to',
+  cards_blocked_reason_length: 'a block reason is at most 500 characters',
+  cards_blocked_reason_not_blank: 'a block reason needs some text',
+  cards_blocked_reason_needs_block: 'only a blocked card has a block reason',
+  cards_assignee_id_fkey: 'that person no longer has an account',
   card_links_owner_valid: 'not a GitHub account name',
   card_links_repo_valid: 'not a GitHub repository name',
   card_links_kind_supported: 'only pull request links for now',
@@ -264,25 +269,69 @@ export async function readCard(db: Db, cardId: string): Promise<CardDetail> {
   return { ...card, comments, links, activity };
 }
 
+/** Priorities from none to urgent, the order the database sorts them in. */
+export const PRIORITIES: readonly Priority[] = ['none', 'low', 'medium', 'high', 'urgent'];
+
+/** The longest block reason the database accepts (`cards_blocked_reason_length`). */
+export const BLOCKED_REASON_MAX = 500;
+
+/** A card's fields beyond its title and description, as callers give them. */
+export type CardFields = {
+  priority?: Priority;
+  /** A calendar date, `YYYY-MM-DD`, or null for none. */
+  dueOn?: string | null;
+  /** A member of the card's workspace, or null for nobody. */
+  assigneeId?: string | null;
+  /** Blocking stamps the time from the database's clock; unblocking clears the reason. */
+  blocked?: boolean;
+  blockedReason?: string | null;
+};
+
+/**
+ * Pins a card with its fields in one transaction (`public.create_card`), in the first column
+ * unless one is named. A reason blocks the card.
+ */
 export async function createCard(
   db: Db,
-  card: { workspaceId: string; title: string; description?: string; columnId?: string },
+  card: { workspaceId: string; title: string; description?: string; columnId?: string } & CardFields,
 ): Promise<Card> {
-  const columnId = card.columnId ?? (await listColumns(db, card.workspaceId))[0]?.id;
-  if (!columnId) throw new BoardError('create card: this workspace has no column, or is not granted');
+  refuseContradiction('create card', card);
   return must(
     await db
-      .from('cards')
-      .insert({
-        workspace_id: card.workspaceId,
-        column_id: columnId,
+      .rpc('create_card', {
+        ws: card.workspaceId,
         title: card.title,
-        description: card.description ?? '',
+        ...(card.description !== undefined ? { description: card.description } : {}),
+        ...(card.columnId ? { col: card.columnId } : {}),
+        ...(card.priority ? { priority: card.priority } : {}),
+        ...(card.dueOn ? { due_on: card.dueOn } : {}),
+        ...(card.assigneeId ? { assignee: card.assigneeId } : {}),
+        ...(card.blocked ? { blocked: true } : {}),
+        ...(card.blockedReason ? { blocked_reason: card.blockedReason } : {}),
       })
-      .select()
-      .single(),
+      .maybeSingle(),
     'create card',
   );
+}
+
+/** An unblocked card has no block reason: asked for both at once, neither wins. */
+function refuseContradiction(what: string, fields: CardFields): void {
+  if (fields.blocked === false && fields.blockedReason)
+    throw new BoardError(`${what}: a block reason needs the card blocked; give one or the other`);
+}
+
+/** A workspace's members, the longest-standing first: for the assignee field and filter. */
+export async function listMembers(db: Db, workspaceId: string): Promise<Profile[]> {
+  const rows = must(
+    await db
+      .from('memberships')
+      .select('member:profiles!memberships_user_id_fkey(id, display_name, avatar_url)')
+      .eq('workspace_id', workspaceId)
+      .order('created_at')
+      .order('user_id'),
+    'list members',
+  );
+  return rows.flatMap((r) => (r.member ? [r.member] : []));
 }
 
 async function comment(db: Db, cardId: string, body: string, kind: 'note' | 'handoff', data: Json): Promise<Comment> {
@@ -404,11 +453,30 @@ export async function moveCardBetween(
 /** The longest card description the database accepts (`cards_description_length`). */
 export const DESCRIPTION_MAX = 20000;
 
-/** Title and description; an MCP client needs `manage_cards`. */
-export async function editCard(db: Db, cardId: string, edit: { title?: string; description?: string }): Promise<Card> {
-  if (edit.description !== undefined && [...edit.description].length > DESCRIPTION_MAX)
-    throw new BoardError(`edit card: the description is over the ${DESCRIPTION_MAX} character limit`);
-  return must(await db.from('cards').update(edit).eq('id', cardId).select().maybeSingle(), 'edit card');
+/**
+ * Changes a card's title, description or fields; only what is given changes. An MCP client needs
+ * `manage_cards`. Each change leaves its own activity row.
+ */
+export async function updateCard(
+  db: Db,
+  cardId: string,
+  patch: { title?: string; description?: string } & CardFields,
+): Promise<Card> {
+  refuseContradiction('update card', patch);
+  if (patch.description !== undefined && [...patch.description].length > DESCRIPTION_MAX)
+    throw new BoardError(`update card: the description is over the ${DESCRIPTION_MAX} character limit`);
+  const row: Tables['cards']['Update'] = {
+    ...(patch.title !== undefined ? { title: patch.title } : {}),
+    ...(patch.description !== undefined ? { description: patch.description } : {}),
+    ...(patch.priority !== undefined ? { priority: patch.priority } : {}),
+    ...(patch.dueOn !== undefined ? { due_on: patch.dueOn } : {}),
+    ...(patch.assigneeId !== undefined ? { assignee_id: patch.assigneeId } : {}),
+    // Any time marks it blocked: the guard keeps the first block's time or stamps its own clock.
+    ...(patch.blocked !== undefined ? { blocked_at: patch.blocked ? new Date().toISOString() : null } : {}),
+    ...(patch.blockedReason !== undefined ? { blocked_reason: patch.blockedReason } : {}),
+  };
+  if (Object.keys(row).length === 0) throw new BoardError('update card: nothing to change');
+  return must(await db.from('cards').update(row).eq('id', cardId).select().maybeSingle(), 'update card');
 }
 
 /** Hides a card from the board; the database stamps the time. An MCP client needs `manage_cards`. */

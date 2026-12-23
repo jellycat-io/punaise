@@ -120,7 +120,7 @@ export function TileLinks({ links }: { links: BoardCard['links'] }) {
   if (!only) return null;
   const Icon = links.length === 1 ? GitPullRequest : Link;
   return (
-    <span className="mt-1.5 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+    <span className="flex min-w-0 items-center gap-1">
       <Icon aria-hidden="true" className="size-3.5 shrink-0" />
       {links.length === 1 ? (
         <>

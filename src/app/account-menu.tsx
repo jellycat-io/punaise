@@ -4,7 +4,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { ChevronsUpDown, LogOut, Plug, UserRound } from 'lucide-react';
 import { useState } from 'react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { MemberAvatar } from '@/components/member-avatar.tsx';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,7 +18,6 @@ import {
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '@/components/ui/sidebar';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { Profile } from '@/db/board.ts';
-import { githubAvatar, initials } from '@/domain/avatar.ts';
 import { notifyError } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { AppLink } from './link.tsx';
@@ -34,8 +33,6 @@ export function AccountMenu({ session, profile }: { session: Session; profile: P
 
   const email = session.user.email ?? '';
   const name = profile?.display_name || email || 'Your account';
-  const avatar = githubAvatar(profile?.avatar_url);
-  const letters = initials(name);
 
   // The button's name is its visible text, the name and email; collapsed to the rail, the
   // tooltip shows the name, so what is seen stays part of what is read.
@@ -51,10 +48,7 @@ export function AccountMenu({ session, profile }: { session: Session; profile: P
                 />
               }
             >
-              <Avatar aria-hidden="true">
-                {avatar && <AvatarImage src={avatar} alt="" referrerPolicy="no-referrer" />}
-                <AvatarFallback>{letters ?? <UserRound className="size-4" />}</AvatarFallback>
-              </Avatar>
+              <MemberAvatar name={name} avatarUrl={profile?.avatar_url} />
               <span className="grid min-w-0 flex-1 text-left leading-tight">
                 <span className="truncate font-medium">{name}</span>
                 {email && email !== name && <span className="truncate text-xs text-muted-foreground">{email}</span>}

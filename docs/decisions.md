@@ -1040,3 +1040,60 @@ Slice 2 of `docs/plans/kanban-v2.md` (`20261223010000_columns.sql`).
   375 px: move by Alt+Right, mark done, rename, the two delete dialogs and focus after each, restore
   to a picked column, add a column. Not verified: a real mouse drag of a column (the probe: drag a
   heading in Chrome, Firefox and Safari, as the owner did for cards).
+
+## 2026-12-23 · Card fields, built
+
+Slice 3 of `docs/plans/kanban-v2.md` (`20261223020000_card_fields.sql`).
+
+- **The fields** are columns of `cards`: `blocked_at`, `blocked_reason`, `priority`
+  (`card_priority`, none to urgent), `due_on` (a date) and `assignee_id` (a profile, null on the
+  account's deletion). The guards stamp `blocked_at` from the clock and keep it while the card
+  stays blocked; unblocking clears the reason, and a reason on a card that stays unblocked is
+  refused by a check rather than dropped. The assignee is a member of the card's workspace
+  (`private.has_member`), at creation and after.
+- **Who:** the update policy's `manage_cards` covers every field; at creation they are under
+  `create`, through `public.create_card` (security invoker, so the insert policy and guard
+  apply), which pins the card in its first column unless one is named. Creation is one
+  `card.created` row; each later change is its own row (`card.blocked`, `card.unblocked`,
+  `card.block_reason_changed`, `card.priority_changed`, `card.due_changed`, `card.assigned`).
+- **A deleted account** unassigns its cards through the foreign key, with no activity row and the
+  card's `updated_at` kept (the guard compares the whole row with the author and assignee put
+  back), and `delete_my_account` nulls the person's id in `card.assigned` and `owner.changed`
+  rows. The export adds `cards_assigned` and the activity rows that name the person without
+  being theirs: an assignment someone else made, an ownership handed to them
+  (`20261223021000_card_fields_fixes.sql`, since the fields migration has run in production). A
+  scrubbed assignment row carries `from_deleted` or `to_deleted`, so the sheet says "assigned the
+  card to a deleted user" rather than reading it as an unassignment.
+- **Blocked and a reason at once:** `blocked: false` with a reason is refused, at creation and
+  after (`board.ts`), rather than one silently winning.
+- **MCP:** `create_card` takes `priority`, `due`, `assignee`, `blocked` and `blocked_reason`;
+  `update_card` takes the same, with null to clear. The owner's rulings: `assignee` is `me`, a
+  member's id or their name, case ignored, and a name two members share is refused with their ids,
+  as columns are found by name; a reason given alone blocks the card, at creation and after.
+  Every card the tools return carries its fields, the assignee as `{id, name}`;
+  `list_workspaces` lists each workspace's members.
+- **The board:** a tile is named by its title and described by its details (Blocked, the
+  priority, "Due 3 Jan" or "Overdue · 2 Jan", the assignee's avatar read as "Assigned to …",
+  links), each with visible text; overdue never shows in the done column, and the date is the
+  viewer's, checked each minute (`use-today.ts`, `src/domain/due.ts`). The card sheet's Details,
+  after the description, holds Priority, Assignee, Due date with Clear, and Blocked with its
+  reason; each saves on its own (the date and the reason on leaving the field) and is said
+  through the polite live region. Saves run one after another, so a field saved on leaving it
+  lands before the click that left it; a half-typed date is refused, not taken as a clear. The
+  activity list names the new value ("set the priority to
+  High", "assigned the card to Ana").
+- **Avatars** are one part, `src/components/member-avatar.tsx`, for the account menu, tiles and
+  the assignee list.
+- **Checkboxes** point at their label by `aria-labelledby`: Base UI puts the `id` on its hidden
+  input, so `<label for>` alone names nothing a screen reader reaches.
+- Checked in the browser pane on a throwaway workspace, by keyboard, in light and dark and at
+  375 px: priority, assignee, due date and the overdue tile, block and reason, the activity
+  wording, and focus kept on each field.
+
+## 2026-12-23 · Production migrations run from a clean clone
+
+Production migrations run only from a clean clone of the commit being shipped, never from the
+working folder (`docs/deploy.md`, step 2). Why: `supabase db push` reads the migrations folder,
+not git, so a migration still being written, uncommitted and unreviewed, runs in production with
+the rest; once it has run there it is frozen, and every fix to it needs a migration of its own.
+

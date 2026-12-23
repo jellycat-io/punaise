@@ -8,6 +8,7 @@ import { z } from 'zod';
 import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
+import { isIsoDate } from '../src/domain/due.ts';
 import { linkLabel, parseGithubLink, type GithubLink } from '../src/domain/github-link.ts';
 
 /** The largest JSON-RPC body read; the tools' own limits below keep a real call far under it. */
@@ -22,6 +23,10 @@ const urlInput = z
   .min(1)
   .max(2000)
   .describe('A GitHub pull request URL, https://github.com/<owner>/<repo>/pull/<n>');
+const priorityInput = z.enum(board.PRIORITIES as [board.Priority, ...board.Priority[]]);
+const dueInput = z.string().refine(isIsoDate, 'a calendar date, YYYY-MM-DD').describe('A calendar date, YYYY-MM-DD');
+const assigneeInput = z.string().min(1).max(200).describe('`me`, or a member of the workspace by id or name');
+const reasonInput = z.string().trim().min(1).max(board.BLOCKED_REASON_MAX).describe('Why the card is blocked');
 const handoffItems = (what: string) => z.array(z.string().trim().min(1).max(1000)).max(30).describe(what);
 
 export type McpConfig = {
@@ -85,10 +90,55 @@ async function columnByName(db: board.Db, workspaceId: string, column: string): 
 /** A column as the tools return it. */
 const columnOut = (c: board.Column) => ({ id: c.id, name: c.name, done: c.done });
 
+/** A member as the tools return it. */
+const memberOut = (m: board.Profile) => ({ id: m.id, name: m.display_name });
+
+/** A card's fields as the tools return them, its assignee named among the workspace's members. */
+const fieldsOut = (c: board.Card, members: board.Profile[]) => {
+  const assignee = c.assignee_id ? members.find((m) => m.id === c.assignee_id) : undefined;
+  return {
+    priority: c.priority,
+    due: c.due_on,
+    blocked: c.blocked_at !== null,
+    blocked_reason: c.blocked_reason,
+    assignee: c.assignee_id ? { id: c.assignee_id, name: assignee?.display_name ?? null } : null,
+  };
+};
+
 function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   const { db } = caller;
   const link = (c: { workspace_id: string; id: string }) => cardLink(config.appUrl, c.workspace_id, c.id);
   const summary = (c: board.Card) => ({ id: c.id, title: c.title, column_id: c.column_id, link: link(c) });
+  // Each workspace's members, read once per tool call.
+  const membersOf = () => {
+    const seen = new Map<string, Promise<board.Profile[]>>();
+    return (workspaceId: string) => {
+      let found = seen.get(workspaceId);
+      if (!found) seen.set(workspaceId, (found = board.listMembers(db, workspaceId)));
+      return found;
+    };
+  };
+  const withFields = async (c: board.Card, members: (ws: string) => Promise<board.Profile[]>) => ({
+    ...summary(c),
+    ...fieldsOut(c, await members(c.workspace_id)),
+  });
+  /** `me`, a member's id, or a member's name, case ignored; a name two members share is refused. */
+  const assigneeId = async (workspaceId: string, who: string): Promise<string> => {
+    if (who.trim().toLowerCase() === 'me') return caller.userId;
+    const members = await board.listMembers(db, workspaceId);
+    const byId = members.find((m) => m.id === who);
+    if (byId) return byId.id;
+    const named = members.filter((m) => m.display_name.toLowerCase() === who.trim().toLowerCase());
+    if (named.length > 1)
+      throw new board.BoardError(
+        `${named.length} members are named ${quote(who)}; give one of their ids: ${named.map((m) => m.id).join(', ')}`,
+      );
+    if (!named[0])
+      throw new board.BoardError(
+        `no member ${quote(who)}; the members are ${members.map((m) => m.display_name).join(', ')}`,
+      );
+    return named[0].id;
+  };
   const run =
     <A>(name: string, fn: (args: A) => Promise<unknown>) =>
     async (args: A) => {
@@ -109,7 +159,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'The workspaces this client was granted, with their columns in order (`done` marks the column whose cards ' +
-        'count as finished, at most one) and their GitHub repository (owner/name, or null).',
+        'count as finished, at most one), their members (for `assignee`) and their GitHub repository ' +
+        '(owner/name, or null).',
       annotations: { readOnlyHint: true },
     },
     run('list_workspaces', async () =>
@@ -119,6 +170,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           name: w.name,
           repository: w.repository,
           columns: (await board.listColumns(db, w.id)).map(columnOut),
+          members: (await board.listMembers(db, w.id)).map(memberOut),
         })),
       ),
     ),
@@ -127,19 +179,20 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   server.registerTool(
     'list_cards',
     {
-      description: 'Every card of a workspace, grouped by column.',
+      description: 'Every card of a workspace, grouped by column, with its priority, due date, block and assignee.',
       inputSchema: { workspace_id: z.string().uuid() },
       annotations: { readOnlyHint: true },
     },
     run('list_cards', async ({ workspace_id }: { workspace_id: string }) => {
-      const [columns, cards] = await Promise.all([
+      const [columns, cards, members] = await Promise.all([
         board.listColumns(db, workspace_id),
         board.listCards(db, workspace_id),
+        board.listMembers(db, workspace_id),
       ]);
       return columns.map((c) => ({
         column: c.name,
         done: c.done,
-        cards: cards.filter((k) => k.column_id === c.id).map(summary),
+        cards: cards.filter((k) => k.column_id === c.id).map((k) => ({ ...summary(k), ...fieldsOut(k, members) })),
       }));
     }),
   );
@@ -151,16 +204,17 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       inputSchema: { query: z.string().min(1).max(200), workspace_id: z.string().uuid().optional() },
       annotations: { readOnlyHint: true },
     },
-    run('search_cards', async ({ query, workspace_id }: { query: string; workspace_id?: string | undefined }) =>
-      (await board.searchCards(db, query, workspace_id)).map(summary),
-    ),
+    run('search_cards', async ({ query, workspace_id }: { query: string; workspace_id?: string | undefined }) => {
+      const members = membersOf();
+      return Promise.all((await board.searchCards(db, query, workspace_id)).map((c) => withFields(c, members)));
+    }),
   );
 
   server.registerTool(
     'read_card',
     {
       description:
-        'A card in full: description, column, GitHub links, comments (handoffs included) and activity. Start here when ' +
+        'A card in full: description, column, fields, GitHub links, comments (handoffs included) and activity. Start here when ' +
         'given a card link as task context: the latest handoff says where to pick up.',
       inputSchema: { card: cardInput },
       annotations: { readOnlyHint: true },
@@ -175,6 +229,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         column: c.column?.name ?? null,
         archived_at: c.archived_at,
         description: c.description,
+        ...fieldsOut(c, await board.listMembers(db, c.workspace_id)),
         links: c.links.map(linkOut),
         comments: c.comments.map((m) => ({
           at: m.created_at,
@@ -196,12 +251,19 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   server.registerTool(
     'create_card',
     {
-      description: 'Pins a new card, in the first column unless one is named.',
+      description:
+        'Pins a new card, in the first column unless one is named, with any of its fields: priority, due date, ' +
+        'assignee, and a block (`blocked`, or a `blocked_reason`, which blocks it too).',
       inputSchema: {
         workspace_id: z.string().uuid(),
         title: z.string().trim().min(1).max(200),
         description: z.string().max(board.DESCRIPTION_MAX).optional(),
         column: columnInput.optional(),
+        priority: priorityInput.optional(),
+        due: dueInput.optional(),
+        assignee: assigneeInput.optional(),
+        blocked: z.boolean().optional(),
+        blocked_reason: reasonInput.optional(),
       },
     },
     run(
@@ -211,15 +273,27 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         title: string;
         description?: string | undefined;
         column?: string | undefined;
+        priority?: board.Priority | undefined;
+        due?: string | undefined;
+        assignee?: string | undefined;
+        blocked?: boolean | undefined;
+        blocked_reason?: string | undefined;
       }) => {
         const columnId = a.column ? await columnByName(db, a.workspace_id, a.column) : undefined;
+        const assignee = a.assignee ? await assigneeId(a.workspace_id, a.assignee) : undefined;
         const created = await board.createCard(db, {
           workspaceId: a.workspace_id,
           title: a.title,
           ...(a.description !== undefined ? { description: a.description } : {}),
           ...(columnId ? { columnId } : {}),
+          ...(a.priority ? { priority: a.priority } : {}),
+          ...(a.due ? { dueOn: a.due } : {}),
+          ...(assignee ? { assigneeId: assignee } : {}),
+          // Passed as given, so `blocked: false` with a reason meets the contradiction's refusal.
+          ...(a.blocked !== undefined ? { blocked: a.blocked } : {}),
+          ...(a.blocked_reason ? { blockedReason: a.blocked_reason } : {}),
         });
-        return summary(created);
+        return withFields(created, membersOf());
       },
     ),
   );
@@ -388,23 +462,49 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'update_card',
     {
       description:
-        "Changes a card's title or description; give only what changes. Needs the manage_cards grant. The " +
-        "change is attributed to this client and shows in the card's activity.",
+        "Changes a card's title, description or fields; give only what changes, null to clear a due date, an " +
+        'assignee or a block reason. A reason blocks the card; `blocked: false` unblocks it and clears the ' +
+        'reason. Needs the manage_cards ' +
+        "grant. Each change is attributed to this client and shows in the card's activity.",
       inputSchema: {
         card: cardInput,
         title: z.string().trim().min(1).max(200).optional(),
         description: z.string().max(board.DESCRIPTION_MAX).optional(),
+        priority: priorityInput.optional(),
+        due: dueInput.nullable().optional(),
+        assignee: assigneeInput.nullable().optional(),
+        blocked: z.boolean().optional(),
+        blocked_reason: reasonInput.nullable().optional(),
       },
     },
-    run('update_card', async (a: { card: string; title?: string | undefined; description?: string | undefined }) => {
-      if (a.title === undefined && a.description === undefined)
-        throw new board.BoardError('update card: nothing to change');
-      const edited = await board.editCard(db, cardRef(a.card), {
-        ...(a.title !== undefined ? { title: a.title } : {}),
-        ...(a.description !== undefined ? { description: a.description } : {}),
-      });
-      return { ...summary(edited), description: edited.description };
-    }),
+    run(
+      'update_card',
+      async (a: {
+        card: string;
+        title?: string | undefined;
+        description?: string | undefined;
+        priority?: board.Priority | undefined;
+        due?: string | null | undefined;
+        assignee?: string | null | undefined;
+        blocked?: boolean | undefined;
+        blocked_reason?: string | null | undefined;
+      }) => {
+        const id = cardRef(a.card);
+        let assignee: string | null | undefined = a.assignee === null ? null : undefined;
+        if (a.assignee) assignee = await assigneeId((await board.readCard(db, id)).workspace_id, a.assignee);
+        const edited = await board.updateCard(db, id, {
+          ...(a.title !== undefined ? { title: a.title } : {}),
+          ...(a.description !== undefined ? { description: a.description } : {}),
+          ...(a.priority !== undefined ? { priority: a.priority } : {}),
+          ...(a.due !== undefined ? { dueOn: a.due } : {}),
+          ...(assignee !== undefined ? { assigneeId: assignee } : {}),
+          // A reason given alone blocks the card, as it does at creation.
+          ...(a.blocked !== undefined ? { blocked: a.blocked } : a.blocked_reason ? { blocked: true } : {}),
+          ...(a.blocked_reason !== undefined ? { blockedReason: a.blocked_reason } : {}),
+        });
+        return { ...(await withFields(edited, membersOf())), description: edited.description };
+      },
+    ),
   );
 
   server.registerTool(
