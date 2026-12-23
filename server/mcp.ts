@@ -9,6 +9,7 @@ import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
 import { DUES, EMPTY_VIEW, PRIORITY_ORDER, SORTS, type CardView } from '../src/domain/card-filter.ts';
+import { openBlockers } from '../src/domain/dependencies.ts';
 import { isIsoDate } from '../src/domain/due.ts';
 import { linkLabel, parseGithubLink, type GithubLink } from '../src/domain/github-link.ts';
 import { LABEL_COLORS } from '../src/domain/label-palette.ts';
@@ -54,6 +55,9 @@ const failure = (message: string) => ({ ...text(message), isError: true });
 
 /** Echoes at most this much of a caller's input in an error, which also goes to the log. */
 const quote = (input: string) => JSON.stringify(input.length > 80 ? `${input.slice(0, 80)}…` : input);
+
+/** The other card of a dependency, as the card lists give it. */
+const dependencyBrief = (d: board.DependencyRef) => ({ id: d.id, title: d.title, open: d.open });
 
 function cardRef(ref: string): string {
   const id = parseCardRef(ref);
@@ -152,6 +156,7 @@ const filterInput = {
   assignee: z.string().max(100).optional().describe('`me`, `none` (unassigned) or a member id'),
   priority: z.array(z.enum(PRIORITY_ORDER)).max(5).optional().describe('Cards with any of these priorities'),
   blocked: z.boolean().optional().describe('true: blocked cards only'),
+  waiting: z.boolean().optional().describe('true: only cards that wait on an open blocker'),
   due: z
     .enum(DUES)
     .optional()
@@ -173,6 +178,7 @@ type FilterArgs = {
   assignee?: string | undefined;
   priority?: CardView['priorities'] | undefined;
   blocked?: boolean | undefined;
+  waiting?: boolean | undefined;
   due?: CardView['due'] | undefined;
   sort?: CardView['sort'] | undefined;
   today?: string | undefined;
@@ -222,6 +228,7 @@ function viewOf(
       assignee: assignee ?? null,
       priorities: a.priority ?? [],
       blocked: a.blocked ?? false,
+      waiting: a.waiting ?? false,
       due: a.due ?? null,
       sort: a.sort ?? 'manual',
     },
@@ -254,6 +261,14 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   const { db } = caller;
   const link = (c: { workspace_id: string; id: string }) => cardLink(config.appUrl, c.workspace_id, c.id);
   const summary = (c: board.Card) => ({ id: c.id, title: c.title, column_id: c.column_id, link: link(c) });
+  /** The other card of a dependency with its link and archive, as read_card gives it. */
+  const dependencyFull = (workspaceId: string) => (d: board.DependencyRef) => ({
+    id: d.id,
+    link: link({ workspace_id: workspaceId, id: d.id }),
+    title: d.title,
+    open: d.open,
+    archived: d.archived,
+  });
   // Each workspace's members and labels, read once per tool call.
   type Lookup = {
     members: (ws: string) => Promise<board.Profile[]>;
@@ -295,7 +310,12 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
   };
   /** A card with its fields and, when the card carries its label refs, its labels named. */
   const withFields = async (
-    c: board.Card & { labels?: board.CardLabelRef[]; checklist?: board.ChecklistProgress[] },
+    c: board.Card & {
+      labels?: board.CardLabelRef[];
+      checklist?: board.ChecklistProgress[];
+      blocked_by?: board.DependencyRef[];
+      blocks?: board.DependencyRef[];
+    },
     look: Lookup,
   ) => {
     const members = await look.members(c.workspace_id);
@@ -307,6 +327,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       ...(c.labels ? { labels: await namedLabels({ ...c, labels: c.labels }, look) } : {}),
       // From the board's progress rows: no row, no checklist.
       ...(c.checklist ? { checklist: c.checklist[0] ?? { done: 0, total: 0 } } : {}),
+      ...(c.blocked_by ? { blocked_by: c.blocked_by.map(dependencyBrief) } : {}),
+      ...(c.blocks ? { blocks: c.blocks.map(dependencyBrief) } : {}),
     };
   };
   /** `me`, a member's id, or a member's name, case ignored; a name two members share is refused. */
@@ -357,6 +379,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       milestone: await namedMilestone(c, look),
       claim: claimOut(c.claim),
       labels: await namedLabels(c, look),
+      blocked_by: c.blocked_by.map(dependencyFull(c.workspace_id)),
+      blocks: c.blocks.map(dependencyFull(c.workspace_id)),
       checklist: c.checklist.map(itemOut),
       links: c.links.map(linkOut),
       comments: c.comments.map((m) => ({
@@ -403,8 +427,10 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'list_cards',
     {
       description:
-        'The cards of a workspace, grouped by column, with their priority, due date, block, assignee, labels and checklist ' +
-        'progress. Optional filters narrow them (`q` matches the title or description) and `sort` orders each column.',
+        'The cards of a workspace, grouped by column, with their priority, due date, block, assignee, labels, checklist ' +
+        'progress, `blocked_by` (the cards each waits on) and `blocks` (the cards waiting on it), each `{id, title, ' +
+        'open}`. Optional filters narrow them (`q` matches the title or description; `waiting: true` keeps cards with ' +
+        'an open blocker) and `sort` orders each column.',
       inputSchema: { workspace_id: z.string().uuid(), q: z.string().max(200).optional(), ...filterInput, ...sortInput },
       annotations: { readOnlyHint: true },
     },
@@ -435,7 +461,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'Cards whose title or description contains the query, case ignored, in one workspace or every one you can read, ' +
-        `with the same filters as list_cards: the latest change first, at most ${board.SEARCH_MAX}.`,
+        `with the same filters as list_cards and the same fields (blocked_by and blocks included): the latest ` +
+        `change first, at most ${board.SEARCH_MAX}.`,
       // No sort: a search's order is the latest change first.
       inputSchema: {
         query: z.string().trim().min(1).max(200),
@@ -464,7 +491,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'read_card',
     {
       description:
-        'A card in full: description, column, fields, its claim, GitHub links, comments (handoffs included) and activity. ' +
+        'A card in full: description, column, fields, its claim, `blocked_by` and `blocks` (each `{id, link, title, ' +
+        'open, archived}`; an open blocker holds the card back), GitHub links, comments (handoffs included) and activity. ' +
         'Start here when given a card link as task context: the latest handoff says where to pick up. A claim held ' +
         'through this client shows its `id` (needed to renew and release it) and `mine: true`.',
       inputSchema: { card: cardInput },
@@ -875,9 +903,11 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         'Claims the next card to work on and returns it in full, as read_card does. It picks from `column`, else the ' +
         "workspace's marked ready column, else a column named Ready (`column_rule` says which: named, marked or " +
         'by_name), the top card by priority, then due date, then the board order, skipping blocked cards, claimed ' +
-        "cards (this client's own included) and cards assigned to someone else (with `assignee: me`, only the " +
-        "caller's own). Optional `milestone` and `label` narrow it. Keep the returned claim id: renew_claim and " +
-        'release_card need it. With no card left, `card` is null and `skipped` counts why (with `assignee: me`, `unassigned` too). Needs the read and claim grants.',
+        "cards (this client's own included), cards waiting on an open blocker (one outside the done column and not " +
+        "archived) and cards assigned to someone else (with `assignee: me`, only the caller's own). Optional " +
+        '`milestone` and `label` narrow it. Keep the returned claim id: renew_claim and release_card need it. With no ' +
+        'card left, `card` is null and `skipped` counts why, each card once, in the order blocked, claimed, waiting, ' +
+        'assigned_to_others (with `assignee: me`, `unassigned` too). Needs the read and claim grants.',
       inputSchema: {
         workspace_id: z.string().uuid(),
         column: columnInput.optional(),
@@ -929,7 +959,9 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
             (!milestone || c.milestone_id === milestone.id) &&
             (!label || c.labels.some((l) => l.label_id === label.id)),
         );
-        const free = cards.filter((c) => c.blocked_at === null && !claims.some((k) => k.card_id === c.id));
+        const unclaimed = cards.filter((c) => c.blocked_at === null && !claims.some((k) => k.card_id === c.id));
+        // Each card counted once, under the first reason that applies.
+        const free = unclaimed.filter((c) => openBlockers(c) === 0);
         return {
           card: null,
           column: column ? { id: column.id, name: column.name } : null,
@@ -939,7 +971,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
             assigned_to_others: free.filter((c) => c.assignee_id !== null && c.assignee_id !== caller.userId).length,
             // With `assignee: me`, unassigned cards are passed over too.
             ...(a.assignee === 'me' ? { unassigned: free.filter((c) => c.assignee_id === null).length } : {}),
-            waiting: 0,
+            waiting: unclaimed.length - free.length,
           },
         };
       },
@@ -1181,6 +1213,45 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       const { card, item } = await itemOf(a.card, a.item);
       await board.removeChecklistItem(db, item.id);
       return checklistOut(card.id);
+    }),
+  );
+
+  /** A card's id and title with the cards it waits on, after an add or a remove. */
+  const blockedByOut = async (cardId: string) => {
+    const c = await board.readCard(db, cardId);
+    return { card: { id: c.id, title: c.title }, blocked_by: c.blocked_by.map(dependencyFull(c.workspace_id)) };
+  };
+
+  server.registerTool(
+    'add_dependency',
+    {
+      description:
+        '`card` waits on `blocked_by` (each an id or a board link): both in the same workspace, and no loop (a card ' +
+        'that already waits on `card`, directly or through others, cannot become its blocker). The link stays open ' +
+        'while the blocker is outside the done column and not archived, and next_card skips `card` while any link is ' +
+        'open. At most 20 blockers per card. Needs the read and manage_cards grants.',
+      inputSchema: { card: cardInput, blocked_by: cardInput },
+    },
+    run('add_dependency', async (a: { card: string; blocked_by: string }) => {
+      const card = await board.readCard(db, cardRef(a.card));
+      await board.addDependency(db, card.workspace_id, card.id, cardRef(a.blocked_by));
+      return blockedByOut(card.id);
+    }),
+  );
+
+  server.registerTool(
+    'remove_dependency',
+    {
+      description:
+        '`card` no longer waits on `blocked_by` (each an id or a board link). Removing its last open blocker makes ' +
+        'the card ready. Needs the read and manage_cards grants.',
+      inputSchema: { card: cardInput, blocked_by: cardInput },
+      annotations: { destructiveHint: true },
+    },
+    run('remove_dependency', async (a: { card: string; blocked_by: string }) => {
+      const cardId = cardRef(a.card);
+      await board.removeDependency(db, cardId, cardRef(a.blocked_by));
+      return blockedByOut(cardId);
     }),
   );
 

@@ -511,6 +511,68 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     ).toMatchObject({ id: doing.id, done: true, ready: false });
   });
 
+  test('dependencies over MCP: added by link, read back both ways, a loop refused in words, waiting skipped and counted', async () => {
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const [backlog, ready, , done] = await board.listColumns(max.db, marrow.id);
+    if (!backlog || !ready || !done) throw new Error('a new workspace has four columns');
+    await board.setReadyColumn(max.db, marrow.id, ready.id);
+    await board.setDoneColumn(max.db, marrow.id, done.id);
+    const agent = await connect(
+      (await grantedClient(max, 'Claude Code', marrow.id, ['read', 'manage_cards', 'claim'])).token,
+    );
+    const talker = await connect((await grantedClient(max, 'Codex', marrow.id, ['read', 'comment'])).token);
+    const waiter = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Ship it', columnId: ready.id });
+    const blocker = await board.createCard(max.db, {
+      workspaceId: marrow.id,
+      title: 'Fix login',
+      columnId: backlog.id,
+    });
+
+    const added = json(
+      await call(agent, 'add_dependency', {
+        card: cardLink(APP, marrow.id, waiter.id),
+        blocked_by: cardLink(APP, marrow.id, blocker.id),
+      }),
+    );
+    expect(added).toEqual({
+      card: { id: waiter.id, title: 'Ship it' },
+      blocked_by: [
+        { id: blocker.id, link: cardLink(APP, marrow.id, blocker.id), title: 'Fix login', open: true, archived: false },
+      ],
+    });
+    const loop = await call(agent, 'add_dependency', { card: blocker.id, blocked_by: waiter.id });
+    expect(loop.isError).toBe(true);
+    expect(loop.content[0]?.text).toContain('"Ship it" already waits on "Fix login"');
+    const refused = await call(talker, 'add_dependency', { card: blocker.id, blocked_by: waiter.id });
+    expect(refused.content[0]?.text).toContain('you may not manage cards');
+
+    const read = json(await call(talker, 'read_card', { card: blocker.id })) as { blocks: unknown[] };
+    expect(read.blocks).toEqual([
+      { id: waiter.id, link: cardLink(APP, marrow.id, waiter.id), title: 'Ship it', open: true, archived: false },
+    ]);
+    const listed = json(await call(talker, 'list_cards', { workspace_id: marrow.id, waiting: true })) as {
+      column: string;
+      cards: { id: string; blocked_by: unknown[]; blocks: unknown[] }[];
+    }[];
+    expect(listed.flatMap((c) => c.cards)).toMatchObject([
+      { id: waiter.id, blocked_by: [{ id: blocker.id, title: 'Fix login', open: true }], blocks: [] },
+    ]);
+
+    expect(json(await call(agent, 'next_card', { workspace_id: marrow.id }))).toMatchObject({
+      card: null,
+      skipped: { blocked: 0, claimed: 0, waiting: 1, assigned_to_others: 0 },
+    });
+
+    const removed = json(await call(agent, 'remove_dependency', { card: waiter.id, blocked_by: blocker.id }));
+    expect(removed).toEqual({ card: { id: waiter.id, title: 'Ship it' }, blocked_by: [] });
+    const again = await call(agent, 'remove_dependency', { card: waiter.id, blocked_by: blocker.id });
+    expect(again.content[0]?.text).toContain('does not wait on that card');
+    expect(json(await call(agent, 'next_card', { workspace_id: marrow.id }))).toMatchObject({
+      card: { id: waiter.id },
+    });
+  });
+
   test('list_cards and search_cards filter and sort as the board does', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');

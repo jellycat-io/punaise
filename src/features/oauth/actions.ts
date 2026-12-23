@@ -22,7 +22,7 @@ export const ACTIONS: { value: GrantAction; label: string; hint: string }[] = [
   {
     value: 'manage_cards',
     label: ACTION_LABELS.manage_cards,
-    hint: 'move and archive cards, edit their title and description',
+    hint: 'move and archive cards, edit their title and description, and link the cards they wait on',
   },
   { value: 'create', label: ACTION_LABELS.create, hint: 'pin new cards' },
   {
