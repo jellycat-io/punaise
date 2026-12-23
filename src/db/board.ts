@@ -734,3 +734,12 @@ export async function removeChecklistItem(db: Db, itemId: string): Promise<Check
     'remove checklist item',
   );
 }
+
+/**
+ * Records that the calling MCP client acted for its person now. The database keeps the time and
+ * writes at most once per five minutes per client, and only while the client holds a grant.
+ */
+export async function touchClient(db: Db): Promise<void> {
+  const { error } = await db.rpc('touch_client');
+  if (error) throw new BoardError(`record client use: ${error.message}`);
+}

@@ -862,7 +862,33 @@ const PUBLIC_CORS = {
   'access-control-allow-headers': 'mcp-protocol-version',
 };
 
+/** How often a client's last-used stamp is written; the database applies the same bound. */
+const TOUCH_EVERY_MS = 5 * 60 * 1000;
+/** The warm instance's memory of recent stamps is dropped past this many clients. */
+const TOUCH_MEMORY = 1000;
+
 export function createMcpHandler(config: McpConfig): (req: Request) => Promise<Response> {
+  // When this instance last stamped each person and client: a busy agent costs one database call
+  // per five minutes per instance, not one per request. The database throttles across instances.
+  // A client revoked and reconnected within five minutes may wait that long for its first stamp.
+  const touched = new Map<string, number>();
+
+  /** Stamps the caller's last use, at most once per five minutes; a failure only logs. */
+  async function touch(caller: Caller): Promise<void> {
+    const key = `${caller.userId}:${caller.clientId}`;
+    const now = Date.now();
+    const last = touched.get(key);
+    if (last !== undefined && now - last < TOUCH_EVERY_MS) return;
+    if (touched.size >= TOUCH_MEMORY) touched.clear();
+    touched.set(key, now);
+    try {
+      await board.touchClient(caller.db);
+    } catch (error) {
+      touched.delete(key);
+      config.log?.(`touch failed ${quote(String(error))}`);
+    }
+  }
+
   const authServer = `${config.supabaseUrl.replace(/\/+$/, '')}/auth/v1`;
 
   const metadata = (origin: string) =>
@@ -923,6 +949,9 @@ export function createMcpHandler(config: McpConfig): (req: Request) => Promise<R
     try {
       const caller = await authenticate(req);
       if (typeof caller === 'string') return done(unauthorized(origin), caller);
+      // Alongside the request, and awaited before the response: a serverless instance may be
+      // frozen once it has answered.
+      const touching = touch(caller);
 
       // Stateless (no session id generator): a server and a transport per request, nothing kept.
       const server = new McpServer({ name: 'punaise', version: '0.0.0' });
@@ -933,6 +962,7 @@ export function createMcpHandler(config: McpConfig): (req: Request) => Promise<R
       });
       await server.connect(transport);
       const res = await transport.handleRequest(req);
+      await touching;
       return done(res, `user=${caller.userId} client=${caller.clientId}`);
     } catch (error) {
       // The detail goes to the log only; the caller gets no stack or internal message.

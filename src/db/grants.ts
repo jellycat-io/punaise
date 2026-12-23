@@ -19,6 +19,22 @@ export async function listGrants(db: Db): Promise<Grant[]> {
   return data;
 }
 
+/** One of the person's clients as Connections dates it; times are ISO strings, null when unknown. */
+export type ClientUse = {
+  client_id: string;
+  /** Its registered redirect URIs, comma-separated as Supabase stores them. */
+  redirect_uris: string | null;
+  connected_at: string | null;
+  last_used_at: string | null;
+};
+
+/** When each client holding a grant of the person's was connected and last used; web only. */
+export async function listClientUse(db: Db): Promise<ClientUse[]> {
+  const { data, error } = await db.rpc('connected_clients');
+  if (error) throw new BoardError(`list connections: ${error.message}`);
+  return data as ClientUse[];
+}
+
 /** The consent page's write: exactly these workspaces and actions, any earlier grant replaced. */
 export async function setClientGrants(
   db: Db,

@@ -207,6 +207,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"client_use": {
+                  Row: {
+                    "client_id": string,"last_used_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "client_id": string,"last_used_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "client_id"?: string,"last_used_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_use_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"columns": {
                   Row: {
                     "done": boolean,"id": string,"name": string,"position": number,"workspace_id": string
@@ -529,6 +549,11 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"connected_clients":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "client_id": string,"connected_at": string,"last_used_at": string,"redirect_uris": string
+            }[]
+                           },
 "create_card":
 { Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"checklist"?: (string)[],"col"?: string,"description"?: string,"due_on"?: string,"labels"?: (string)[],"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
               "archived_at": string | null,
@@ -681,6 +706,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"touch_client":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
 "unread_notification_count":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
