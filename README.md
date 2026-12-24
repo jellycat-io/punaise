@@ -85,10 +85,18 @@ shows its state and checks, on the card, the tile and in `read_card` (`docs/plan
 ## Check
 
 ```bash
-bun run check        # oxlint, prettier, tsc, unit tests, build
-bun run test:db      # the access rules and the MCP flow against local Supabase
+bun run check        # oxlint, prettier, tsc, unit tests, component tests, build
+bun run test:ui      # component tests alone (Testing Library on happy-dom)
+bun run test:db      # the access rules, catalogue guards and the MCP flow against local Supabase
+bun run test:e2e     # Playwright with axe against the dev server and local Supabase
 bun run db:types     # regenerate src/db/database.types.ts after a migration
 ```
+
+`test:db` and `test:e2e` need `supabase start` with Mailpit running (the sign-in test reads the
+magic link there). Playwright's browser is installed once with
+`node_modules/.bin/playwright install chromium`. The end-to-end run starts the dev server unless
+one is already up on port 5199, scans every page it visits with axe for WCAG 2.2 AA in both
+themes, and removes its `@e2e.test` users, their workspaces and its OAuth clients when it ends.
 
 ## Acceptance test (V1)
 
@@ -111,7 +119,7 @@ shows both clients' changes, and neither client can reach a workspace it was not
 | `build/` | build-time code: the Content-Security-Policy written into `index.html` |
 | `supabase/` | local config and migrations (schema, RLS, triggers) |
 | `scripts/` | `mcp-client.ts`, the debugging MCP client |
-| `tests/` | unit tests; `integration/` needs local Supabase |
+| `tests/` | unit tests; `ui/` component tests; `integration/` needs local Supabase; `e2e/` Playwright flows |
 | `docs/` | auth model, personal data (`privacy.md`), debugging guide, decisions |
 | `plugins/punaise/` | the Claude Code plugin: the production MCP server and the `pickup` and `handoff` skills; `.claude-plugin/marketplace.json` lists it |
 | `harness/` | vendored harness tools (edited in the harness repository) |

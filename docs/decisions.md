@@ -1979,3 +1979,31 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   `@date-fns/tz` for a named time zone, the viewer's by default. The app's own month tables and
   `Intl.RelativeTimeFormat` go. Why: date-fns builds its own strings, so the words don't move
   with the browser's ICU data, and it has the French ones.
+
+## 2026-12-24 · Test layers
+
+Four layers, as the owner ruled ("Tests: UI, e2e, axe, DB guards"):
+
+- **Unit tests** (`tests/*.test.ts`, `bun test`) for pure code.
+- **Component tests** (`tests/ui/`, `bun run test:ui`, part of `bun run check`): Testing Library
+  (react, user-event, jest-dom) on bun with happy-dom, queried by role and name. They run apart
+  from the unit tests, with `--isolate` and the DOM registered by a preload, so a module fake
+  never leaks into another file and the unit tests keep a plain global. The fakes replace the
+  Supabase client and the board queries; i18n is the real one, fed the catalogues from
+  `tests/i18n-fixture.ts` through `src/i18n/catalogues.ts`. Why happy-dom: it is the DOM bun
+  documents for its test runner.
+- **Database tests** (`tests/integration/`, `bun run test:db`) hold catalogue guards over the
+  whole schema: RLS on every public table, views as `security_invoker`, `search_path=""` on every
+  security definer function, the exact list of functions anon may execute, no write policy for
+  anon, and an anon insert refused on every table. Refusals assert their reason, not only that
+  they failed. `/mcp` refuses a forged, unsigned, expired, foreign-key, web-session and revoked
+  token, each with the same body and no user data.
+- **End-to-end tests** (`tests/e2e/`, `bun run test:e2e`): Playwright on Chromium against the dev
+  server and local Supabase, with sign-in through Mailpit. Every page a flow visits is scanned by
+  axe for WCAG 2.2 AA in light and dark, and the landing page and the board are checked at 320 px
+  for sideways scroll. A violation fails the run, with no allowlist; one that has to stay is
+  reported to the owner with its reason first. The run deletes its `@e2e.test` users, their
+  workspaces, its `E2E ` OAuth clients and the mail sent to them when it ends.
+- **CI** runs the component tests in the check job and, in the database job, `test:db` and the
+  end-to-end tests against a fresh local stack, with Playwright's browser cached by version and
+  the report uploaded when the run fails. Every action is pinned by SHA.
