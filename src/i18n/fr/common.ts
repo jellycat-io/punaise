@@ -1,0 +1,74 @@
+import type { Messages } from '../messages.ts';
+import type en from '../en/common.ts';
+
+export default {
+  shell: {
+    skip: 'Aller au contenu',
+    sidebar: 'Barre latérale ({{shortcut}})',
+    home: 'Punaise',
+    notFoundTitle: 'Page introuvable',
+    notFoundHeading: 'Rien ici',
+    notFoundText: 'Cette adresse ne correspond à aucune page.',
+  },
+  footer: {
+    nav: 'Mentions et code source',
+    privacy: 'Confidentialité',
+    legal: 'Mentions légales',
+    source: 'Code source',
+    sourceWhere: 'sur GitHub',
+    version: 'Version',
+    build: ', build',
+  },
+  theme: {
+    group: 'Thème',
+    system: 'Suivre le système',
+    light: 'Clair',
+    dark: 'Sombre',
+  },
+  language: {
+    label: 'Langue',
+  },
+  account: {
+    yourAccount: 'Votre compte',
+    account: 'Compte',
+    connections: 'Connexions',
+    shortcuts: 'Raccourcis clavier',
+    signOut: 'Se déconnecter',
+    signOutFailed: 'La déconnexion a échoué, votre session est toujours ouverte. Réessayez.',
+  },
+  signIn: {
+    title: 'Connexion',
+    heading: 'Se connecter à Punaise',
+    consentReason: 'Un client MCP demande l’accès à votre tableau.',
+    github: 'Continuer avec GitHub',
+    or: 'ou',
+    email: 'E-mail',
+    emailPlaceholder: 'vous@exemple.fr',
+    sendLink: 'Recevoir un lien de connexion',
+    sent: 'Lien de connexion envoyé à {{email}}.',
+    checkInbox: 'Le lien vous attend dans votre boîte de réception.',
+    closed: 'Les inscriptions sont fermées pour l’instant. Les comptes existants se connectent comme d’habitude.',
+    failed: 'La connexion a échoué. Réessayez.',
+    signedOut: 'Votre session est fermée. Reconnectez-vous.',
+  },
+  notify: {
+    close: 'Fermer la notification',
+  },
+  ui: {
+    close: 'Fermer',
+    navigation: 'Navigation',
+    sidebar: 'Barre latérale',
+  },
+  workspaceGone: 'Cet espace de travail a été supprimé, ou vous n’en êtes plus membre.',
+  legal: {
+    toFill: '[à compléter\u00a0: {{what}}]',
+    missing: {
+      name: 'nom ou dénomination sociale',
+      status: 'statut',
+      address: 'adresse',
+      email: 'e-mail de contact',
+      phone: 'téléphone',
+      director: 'directeur de la publication',
+    },
+  },
+} satisfies Messages<typeof en>;

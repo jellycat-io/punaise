@@ -2,6 +2,7 @@ import { forgetWorkspace } from '@/app/last-workspace.ts';
 import type { Session } from '@supabase/supabase-js';
 import { Download } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,19 +26,20 @@ function download(data: unknown, name: string) {
 
 /** Your own data: export all of it, or delete the account. */
 export function Account({ session }: { session: Session }) {
+  const { t } = useTranslation('settings');
   const email = session.user.email ?? '';
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
   const ids = { confirm: useId(), hint: useId(), error: useId() };
   const confirmed = email !== '' && confirmation.trim().toLowerCase() === email.toLowerCase();
-  useTitle('Account');
+  useTitle(t('account.title'));
 
   async function exportData() {
     try {
       download(await exportMyData(supabase), `punaise-data-${new Date().toISOString().slice(0, 10)}.json`);
       setError(null);
-      notifySuccess('Your data is downloaded.');
+      notifySuccess(t('account.exported'));
     } catch (e) {
       setError((e as Error).message);
     }
@@ -54,7 +56,7 @@ export function Account({ session }: { session: Session }) {
       // the browser's copy of the session all the same.
       await supabase.auth.signOut({ scope: 'local' });
       navigate('/');
-      notifySuccess('Your account is deleted.');
+      notifySuccess(t('account.deleted'));
     } catch (e) {
       setBusy(false);
       setError((e as Error).message);
@@ -64,8 +66,8 @@ export function Account({ session }: { session: Session }) {
   return (
     <div className="mx-auto w-full max-w-xl space-y-8 px-4 py-10">
       <div>
-        <h1 className="text-lg font-semibold">Account</h1>
-        <p className="text-sm text-muted-foreground">Signed in as {email}.</p>
+        <h1 className="text-lg font-semibold">{t('account.title')}</h1>
+        <p className="text-sm text-muted-foreground">{t('account.signedInAs', { email })}</p>
       </div>
       {error && (
         <p id={ids.error} role="alert" className="text-sm text-destructive">
@@ -74,32 +76,24 @@ export function Account({ session }: { session: Session }) {
       )}
 
       <section className="space-y-3">
-        <h2 className="font-medium">Your data</h2>
-        <p className="text-sm text-muted-foreground">
-          One JSON file with your account, its sign-in identities and sessions, your memberships, and every card,
-          comment, activity entry and client authorization you are the author of.
-        </p>
+        <h2 className="font-medium">{t('account.dataHeading')}</h2>
+        <p className="text-sm text-muted-foreground">{t('account.dataText')}</p>
         <Button variant="outline" onClick={() => void exportData()}>
-          <Download /> Export my data
+          <Download /> {t('account.export')}
         </Button>
       </section>
 
       <section className="space-y-3 rounded-xl border border-destructive/40 p-4">
-        <h2 className="font-medium">Delete my account</h2>
+        <h2 className="font-medium">{t('account.delete')}</h2>
         <ul id={ids.hint} className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-          <li>Workspaces only you belong to are deleted, with all their cards and comments.</li>
-          <li>
-            In workspaces shared with others, your cards and comments stay, shown as written by a deleted user, and the
-            longest-standing member becomes the owner.
-          </li>
-          <li>Cards assigned to you are left with no one assigned.</li>
-          <li>
-            Every MCP client you authorized loses its access, and the sign-in service&apos;s log of your account goes.
-          </li>
-          <li>This cannot be undone.</li>
+          <li>{t('account.deleteSolo')}</li>
+          <li>{t('account.deleteShared')}</li>
+          <li>{t('account.deleteAssigned')}</li>
+          <li>{t('account.deleteClients')}</li>
+          <li>{t('account.deleteFinal')}</li>
         </ul>
         <form className="space-y-2" onSubmit={(e) => void deleteAccount(e)}>
-          <Label htmlFor={ids.confirm}>Type your email address to confirm</Label>
+          <Label htmlFor={ids.confirm}>{t('account.confirm')}</Label>
           <Input
             id={ids.confirm}
             type="email"
@@ -110,7 +104,7 @@ export function Account({ session }: { session: Session }) {
             placeholder={email}
           />
           <Button type="submit" variant="destructive" disabled={busy || !confirmed}>
-            Delete my account
+            {t('account.delete')}
           </Button>
         </form>
       </section>

@@ -1,5 +1,9 @@
 import { expect, test } from 'bun:test';
 import { clientSource, knownClient } from '../src/domain/clients.ts';
+import { tFor } from './i18n-fixture.ts';
+
+const t = tFor('en', 'words');
+const fr = tFor('fr', 'words');
 
 test('Claude Code by its name, with or without the server it registered for', () => {
   expect(knownClient('Claude Code')).toBe('claude');
@@ -27,9 +31,9 @@ test('a name that only contains a known one is not known', () => {
 const CLAUDE_AI = 'https://claude.ai/api/mcp/auth_callback';
 
 test('Claude.ai or Desktop by its callback, whatever its name', () => {
-  expect(clientSource(CLAUDE_AI)).toBe('Claude.ai or Desktop');
-  expect(clientSource('https://claude.com/api/mcp/auth_callback')).toBe('Claude.ai or Desktop');
-  expect(clientSource(`${CLAUDE_AI},https://claude.com/api/mcp/auth_callback`)).toBe('Claude.ai or Desktop');
+  expect(clientSource(t, CLAUDE_AI)).toBe('Claude.ai or Desktop');
+  expect(clientSource(t, 'https://claude.com/api/mcp/auth_callback')).toBe('Claude.ai or Desktop');
+  expect(clientSource(t, `${CLAUDE_AI},https://claude.com/api/mcp/auth_callback`)).toBe('Claude.ai or Desktop');
 });
 
 test('no source when the registration does not settle it', () => {
@@ -43,5 +47,9 @@ test('no source when the registration does not settle it', () => {
     'http://localhost:64262/callback',
     'http://127.0.0.1:49403/callback/jo3oVAWQjNhp',
   ])
-    expect(clientSource(uris)).toBeNull();
+    expect(clientSource(t, uris)).toBeNull();
+});
+
+test('French names the Claude.ai source in French', () => {
+  expect(clientSource(fr, CLAUDE_AI)).toBe('Claude.ai ou Desktop');
 });

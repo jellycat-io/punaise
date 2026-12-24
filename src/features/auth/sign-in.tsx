@@ -1,12 +1,20 @@
 import { Mail } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTitle } from '@/app/title.ts';
 import { notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase, supabaseKey, supabaseUrl } from '@/lib/supabase.ts';
-import { SIGN_UPS_CLOSED, signInErrorFromUrl, signInErrorText, signUpsClosed, withoutSignInError } from './sign-ups.ts';
+import {
+  SIGN_IN_FAILED,
+  SIGN_UPS_CLOSED,
+  signInErrorFromUrl,
+  signInErrorText,
+  signUpsClosed,
+  withoutSignInError,
+} from './sign-ups.ts';
 
 function GitHubMark() {
   return (
@@ -18,6 +26,10 @@ function GitHubMark() {
 
 /** GitHub first, a magic link as fallback. GitHub asks for no scope: no repository access. */
 export function SignIn({ reason }: { reason?: string }) {
+  const { t } = useTranslation();
+  // Our own refusal texts in the page's language; Supabase's own messages as they come.
+  const signInText = (text: string) =>
+    text === SIGN_UPS_CLOSED ? t('signIn.closed') : text === SIGN_IN_FAILED ? t('signIn.failed') : text;
   const [email, setEmail] = useState('');
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | { error: string }>('idle');
   // A refusal Supabase sent back from GitHub: its own alert, not tied to the email field.
@@ -26,7 +38,7 @@ export function SignIn({ reason }: { reason?: string }) {
   const [closed, setClosed] = useState(false);
   const errorId = useId();
   const failed = typeof state === 'object';
-  useTitle('Sign in');
+  useTitle(t('signIn.title'));
 
   useEffect(() => {
     if (!returned) return;
@@ -49,7 +61,7 @@ export function SignIn({ reason }: { reason?: string }) {
     const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href } });
     setState(error ? { error: signInErrorText(error.code, error.message) } : 'sent');
     // Seen in the toast, heard once through the form's own status line.
-    if (!error) notifySuccess(`Sign-in link sent to ${email}.`, { silent: true });
+    if (!error) notifySuccess(t('signIn.sent', { email }), { silent: true });
   }
 
   // The closed notice shows once: not beside an error that already says it.
@@ -58,13 +70,13 @@ export function SignIn({ reason }: { reason?: string }) {
   return (
     <div className="mx-auto mt-24 w-full max-w-sm space-y-6 px-4">
       <div className="space-y-1 text-center">
-        <h1 className="text-xl font-semibold">Sign in to Punaise</h1>
+        <h1 className="text-xl font-semibold">{t('signIn.heading')}</h1>
         {reason && <p className="text-sm text-muted-foreground">{reason}</p>}
-        {closed && !saysClosed && <p className="text-sm text-muted-foreground">{SIGN_UPS_CLOSED}</p>}
+        {closed && !saysClosed && <p className="text-sm text-muted-foreground">{t('signIn.closed')}</p>}
       </div>
       {returned && (
         <p ref={returnedRef} tabIndex={-1} role="alert" className="text-sm text-destructive">
-          {returned}
+          {signInText(returned)}
         </p>
       )}
       <Button
@@ -74,18 +86,18 @@ export function SignIn({ reason }: { reason?: string }) {
           void supabase.auth
             .signInWithOAuth({ provider: 'github', options: { redirectTo: location.href } })
             .then(({ error }) => {
-              if (error) notifyError(signInErrorText(error.code, error.message));
+              if (error) notifyError(signInText(signInErrorText(error.code, error.message)));
             })
         }
       >
-        <GitHubMark /> Continue with GitHub
+        <GitHubMark /> {t('signIn.github')}
       </Button>
       <div className="flex items-center gap-3 text-xs text-muted-foreground">
-        <span aria-hidden="true" className="h-px flex-1 bg-border" /> or{' '}
+        <span aria-hidden="true" className="h-px flex-1 bg-border" /> {t('signIn.or')}{' '}
         <span aria-hidden="true" className="h-px flex-1 bg-border" />
       </div>
       <form className="space-y-2" onSubmit={(e) => void magicLink(e)}>
-        <Label htmlFor="email">Email</Label>
+        <Label htmlFor="email">{t('signIn.email')}</Label>
         <Input
           id="email"
           type="email"
@@ -95,17 +107,17 @@ export function SignIn({ reason }: { reason?: string }) {
           aria-describedby={failed ? errorId : undefined}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
+          placeholder={t('signIn.emailPlaceholder')}
         />
         <Button type="submit" variant="outline" className="w-full" disabled={state === 'sending'}>
-          <Mail /> Email me a sign-in link
+          <Mail /> {t('signIn.sendLink')}
         </Button>
         <p role="status" className="text-sm text-muted-foreground">
-          {state === 'sent' ? 'Check your inbox for the link.' : ''}
+          {state === 'sent' ? t('signIn.checkInbox') : ''}
         </p>
         {failed && (
           <p id={errorId} role="alert" className="text-sm text-destructive">
-            {state.error}
+            {signInText(state.error)}
           </p>
         )}
       </form>

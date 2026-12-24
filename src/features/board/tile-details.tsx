@@ -12,6 +12,7 @@ import {
   SquareCheck,
   X,
 } from 'lucide-react';
+import { Trans, useTranslation } from 'react-i18next';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import type { BoardCard, Claim, Label, Milestone, Profile } from '@/db/board.ts';
 import { claimHolder, claimText } from '@/domain/claim-words.ts';
@@ -20,7 +21,7 @@ import { formatDue, isOverdue } from '@/domain/due.ts';
 import { TileLinks } from './card-links.tsx';
 import { LabelChip } from './label-chip.tsx';
 import { labelsOf } from './labels.ts';
-import { PRIORITY_LABELS } from '@/domain/card-words.ts';
+import { priorityLabel } from '@/domain/card-words.ts';
 import { showsDetails } from './tile.ts';
 
 export function TileDetails(props: {
@@ -36,6 +37,8 @@ export function TileDetails(props: {
   claim: Claim | undefined;
   me: string;
 }) {
+  const { t } = useTranslation('board');
+  const { t: tw } = useTranslation('words');
   const { card } = props;
   const assignee = card.assignee_id ? props.members.find((m) => m.id === card.assignee_id) : undefined;
   const overdue = isOverdue(card.due_on, props.today, props.inDoneColumn);
@@ -49,7 +52,7 @@ export function TileDetails(props: {
     <span id={props.id} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       {labels.length > 0 && (
         <span className="flex w-full flex-wrap gap-1">
-          <span className="sr-only">Labels: </span>
+          <span className="sr-only">{t('tile.labels')}</span>
           {labels.map((l, i) => (
             <LabelChip key={l.id} label={l}>
               <span className="sr-only">{i === labels.length - 1 ? ',' : ', '}</span>
@@ -60,28 +63,35 @@ export function TileDetails(props: {
       {card.blocked_at && (
         <span className="inline-flex items-center gap-1 rounded-sm border border-destructive px-1 font-medium text-destructive">
           <X aria-hidden="true" className="size-3.5" />
-          Blocked<span className="sr-only">,</span>
+          <Trans t={t} i18nKey="tile.blocked" components={{ sr: <span className="sr-only" /> }} />
         </span>
       )}
       {card.priority !== 'none' && (
         <span className="inline-flex items-center gap-1">
           <Flag aria-hidden="true" className="size-3.5" />
-          {PRIORITY_LABELS[card.priority]}
-          <span className="sr-only"> priority,</span>
+          <Trans
+            t={t}
+            i18nKey="tile.priority"
+            values={{ priority: priorityLabel(tw, card.priority) }}
+            components={{ sr: <span className="sr-only" /> }}
+          />
         </span>
       )}
       {milestone && (
         <span className="inline-flex items-center gap-1">
           <MilestoneIcon aria-hidden="true" className="size-3.5" />
-          <span className="sr-only">Milestone </span>
-          {milestone.name}
-          <span className="sr-only">,</span>
+          <Trans
+            t={t}
+            i18nKey="tile.milestone"
+            values={{ name: milestone.name }}
+            components={{ sr: <span className="sr-only" /> }}
+          />
         </span>
       )}
       {card.due_on && (
         <span className={`inline-flex items-center gap-1 ${overdue ? 'font-medium text-destructive' : ''}`}>
           <CalendarDays aria-hidden="true" className="size-3.5" />
-          {overdue ? `Overdue · ${formatDue(card.due_on, props.today)}` : `Due ${formatDue(card.due_on, props.today)}`}
+          {t(overdue ? 'tile.overdue' : 'tile.due', { date: formatDue(tw, card.due_on, props.today) })}
           <span className="sr-only">,</span>
         </span>
       )}
@@ -92,7 +102,7 @@ export function TileDetails(props: {
             {progress.criteria_met}/{progress.criteria_total}
           </span>
           <span className="sr-only">
-            {progress.criteria_met} of {progress.criteria_total} criteria met,
+            {t('tile.criteria', { met: progress.criteria_met, total: progress.criteria_total })}
           </span>
         </span>
       )}
@@ -102,21 +112,19 @@ export function TileDetails(props: {
           <span aria-hidden="true">
             {progress.done}/{progress.total}
           </span>
-          <span className="sr-only">
-            {progress.done} of {progress.total} checklist items done,
-          </span>
+          <span className="sr-only">{t('tile.checklist', { done: progress.done, total: progress.total })}</span>
         </span>
       )}
       {assignee && (
         <span className="inline-flex items-center">
           <MemberAvatar size="sm" name={assignee.display_name} avatarUrl={assignee.avatar_url} />
-          <span className="sr-only">Assigned to {assignee.display_name},</span>
+          <span className="sr-only">{t('tile.assigned', { name: assignee.display_name })}</span>
         </span>
       )}
       {claim && (
         <span
           className={`inline-flex min-w-0 items-center gap-1 ${claim.client_name ? 'text-agent' : ''}`}
-          title={claimText(claim, props.me)}
+          title={claimText(tw, claim, props.me)}
         >
           {claim.client_name ? (
             <Bot aria-hidden="true" className="size-3.5 shrink-0" />
@@ -124,16 +132,18 @@ export function TileDetails(props: {
             <Hand aria-hidden="true" className="size-3.5 shrink-0" />
           )}
           <span aria-hidden="true" className="truncate">
-            {claim.client_name ? `Claimed via ${claim.client_name}` : `Claimed by ${claimHolder(claim, props.me)}`}
+            {claim.client_name
+              ? t('tile.claimedVia', { client: claim.client_name })
+              : t('tile.claimedBy', { holder: claimHolder(tw, claim, props.me) })}
           </span>
-          <span className="sr-only">{claimText(claim, props.me)},</span>
+          <span className="sr-only">{claimText(tw, claim, props.me)},</span>
         </span>
       )}
       {waiting > 0 && (
         <span className="inline-flex items-center gap-1">
           <Hourglass aria-hidden="true" className="size-3.5" />
-          <span aria-hidden="true">{waitingWords(waiting)}</span>
-          <span className="sr-only">{waitingWords(waiting, true)},</span>
+          <span aria-hidden="true">{waitingWords(tw, waiting)}</span>
+          <span className="sr-only">{waitingWords(tw, waiting, true)},</span>
         </span>
       )}
       <TileLinks links={card.links} />

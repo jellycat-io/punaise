@@ -55,7 +55,34 @@ test('search engines index the landing page and the two notices, and nothing els
   expect(rule?.headers).toEqual([{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]);
   // Vercel matches a source against the whole path.
   const hidden = (path: string) => new RegExp(`^${rule!.source}$`).test(path);
-  for (const path of ['/', '/privacy', '/legal']) expect(hidden(path)).toBe(false);
-  for (const path of ['/sign-in', '/oauth/consent', '/account', '/connections', '/w/abc', '/mcp', '/github/setup'])
+  for (const path of ['/', '/privacy', '/legal', '/fr', '/fr/privacy', '/fr/legal']) expect(hidden(path)).toBe(false);
+  for (const path of [
+    '/sign-in',
+    '/oauth/consent',
+    '/account',
+    '/connections',
+    '/w/abc',
+    '/mcp',
+    '/github/setup',
+    '/fr/sign-in',
+    '/fr/oauth/consent',
+    '/fr/w/abc',
+    '/france',
+  ])
     expect(hidden(path)).toBe(true);
+});
+
+const link = (path: string) => vercel.headers.find((h) => h.source === path)?.headers.find((x) => x.key === 'Link');
+
+test('each indexed page names its English, French and default addresses for search engines', () => {
+  for (const [en, fr] of [
+    ['/', '/fr'],
+    ['/legal', '/fr/legal'],
+    ['/privacy', '/fr/privacy'],
+  ] as const) {
+    const site = 'https://punaise.jellycat.fr';
+    const expected = `<${site}${en}>; rel="alternate"; hreflang="en", <${site}${fr}>; rel="alternate"; hreflang="fr", <${site}${en}>; rel="alternate"; hreflang="x-default"`;
+    expect(link(en)?.value).toBe(expected);
+    expect(link(fr)?.value).toBe(expected);
+  }
 });

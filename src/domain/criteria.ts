@@ -1,15 +1,12 @@
 // Acceptance criteria as the board and the tools show them: which are unmet, when a move into Done
-// asks first, the counts in words, and an evidence link's short label. The database holds the
-// rules (`checklist_items` checks).
+// asks first, and an evidence link's short label. The database holds the rules (`checklist_items`
+// checks).
 import { linkLabel, parseGithubLink } from './github-link.ts';
 
 /** The criteria not met yet, in their order. */
 export function unmetCriteria<T extends { done_at: string | null }>(criteria: readonly T[]): T[] {
   return criteria.filter((c) => c.done_at === null);
 }
-
-/** "2 of 5 met", as the sheet's heading and announcements say it. */
-export const criteriaWords = (met: number, total: number): string => `${met} of ${total} met`;
 
 /** The longest label `evidenceLabel` writes for a link that is not GitHub's. */
 const LABEL_MAX = 48;

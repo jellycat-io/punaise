@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { SIDEBAR_SHORTCUT_LABEL, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { Tip } from '@/components/tip';
@@ -32,15 +33,22 @@ import { WorkspacesProvider } from './workspaces-provider.tsx';
 
 /** The sidebar's toggle: a button named "Sidebar" with aria-expanded, its shortcut in a tooltip. */
 function SidebarToggle() {
-  return <Tip label={`Sidebar (${SIDEBAR_SHORTCUT_LABEL})`} render={<SidebarTrigger className="-ml-2" />} />;
+  const { t } = useTranslation();
+  return (
+    <Tip
+      label={t('shell.sidebar', { shortcut: SIDEBAR_SHORTCUT_LABEL })}
+      render={<SidebarTrigger className="-ml-2" />}
+    />
+  );
 }
 
 function NotFound() {
-  useTitle('Not found');
+  const { t } = useTranslation();
+  useTitle(t('shell.notFoundTitle'));
   return (
     <div className="p-8">
-      <h1 className="text-lg font-semibold">Nothing here</h1>
-      <p className="text-sm text-muted-foreground">This address matches no page.</p>
+      <h1 className="text-lg font-semibold">{t('shell.notFoundHeading')}</h1>
+      <p className="text-sm text-muted-foreground">{t('shell.notFoundText')}</p>
     </div>
   );
 }
@@ -57,6 +65,7 @@ const pageKey = (route: Route) => (route.name === 'board' ? `board:${route.works
 
 /** `handedOver`: the app took over from the landing page, so its first page is a navigation. */
 export function App({ handedOver = false }: { handedOver?: boolean }) {
+  const { t } = useTranslation();
   const session = useSession();
   const route = useRoute();
   const page = pageKey(route);
@@ -114,7 +123,7 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
           to="/"
           className={cn('wordmark block h-7 w-[6.125rem] shrink-0 rounded-sm font-semibold', shell && 'md:hidden')}
         >
-          <span className="sr-only forced-colors:not-sr-only">Punaise</span>
+          <span className="sr-only forced-colors:not-sr-only">{t('shell.home')}</span>
         </AppLink>
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           {shell && <Notifications userId={shell.user.id} />}
@@ -133,9 +142,7 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
         ) : route.name === 'legal' ? (
           <LegalNotice />
         ) : session === undefined ? null : session === null ? (
-          <SignIn
-            {...(route.name === 'consent' ? { reason: 'An MCP client is asking for access to your board.' } : {})}
-          />
+          <SignIn {...(route.name === 'consent' ? { reason: t('signIn.consentReason') } : {})} />
         ) : route.name === 'sign-in' ? null : route.name === 'home' ? (
           <Home userId={session.user.id} onForward={keepLoadFocus} />
         ) : route.name === 'board' ? (
@@ -170,7 +177,7 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
             href="#main"
             className="sr-only rounded-md border bg-background text-sm focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2"
           >
-            Skip to content
+            {t('shell.skip')}
           </a>
           {shell ? (
             <WorkspacesProvider userId={shell.user.id}>

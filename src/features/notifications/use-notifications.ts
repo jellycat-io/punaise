@@ -2,6 +2,7 @@
 // a card's author or assignee arrives over Realtime (RLS applies there too) and reloads through
 // the same coalescing as the board, so a burst costs two fetches and one announcement.
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   listNotifications,
   NOTIFICATIONS_PAGE,
@@ -22,8 +23,6 @@ export type NotificationsState = {
   more: boolean;
 };
 
-const newWords = (n: number) => (n === 1 ? '1 new notification.' : `${n} new notifications.`);
-
 /** The first page replaces the newest items; older pages already loaded stay below it. */
 function merge(first: Notification[], previous: Notification[]): Notification[] {
   const oldest = first.at(-1)?.id;
@@ -32,6 +31,7 @@ function merge(first: Notification[], previous: Notification[]): Notification[] 
 }
 
 export function useNotifications(userId: string) {
+  const { t } = useTranslation('settings');
   const [state, setState] = useState<NotificationsState | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Another person signed in on this tab: their list starts empty, not with the last one's.
@@ -61,7 +61,7 @@ export function useNotifications(userId: string) {
         const seen = newest.current;
         if (seen !== null) {
           const fresh = first.filter((n) => n.unread && n.id > seen).length;
-          if (fresh > 0) announceSuccess(newWords(fresh));
+          if (fresh > 0) announceSuccess(t('notifications.fresh', { count: fresh }));
         }
         newest.current = Math.max(seen ?? 0, first[0]?.id ?? 0);
         setState((previous) => ({
@@ -107,7 +107,7 @@ export function useNotifications(userId: string) {
       document.removeEventListener('visibilitychange', onVisible);
       void supabase.removeChannel(channel);
     };
-  }, [userId]);
+  }, [userId, t]);
 
   const reload = useCallback(() => refresh.current?.request(), []);
 

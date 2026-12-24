@@ -1,19 +1,13 @@
 // The label colours, in the database's order (`label_color`), with their names and the classes
 // that paint a chip: the colour's strong shade on its tint (src/styles.css, measured in
 // tests/contrast.test.ts). No teal, the MCP agent's colour, and no clay, Claude's.
+import type { TFunction } from 'i18next';
+
 export const LABEL_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink'] as const;
 export type LabelColor = (typeof LABEL_COLORS)[number];
 
-export const LABEL_COLOR_NAMES: Record<LabelColor, string> = {
-  gray: 'Gray',
-  red: 'Red',
-  orange: 'Orange',
-  yellow: 'Yellow',
-  green: 'Green',
-  blue: 'Blue',
-  purple: 'Purple',
-  pink: 'Pink',
-};
+/** A colour's name, as the label form and its announcements say it. */
+export const labelColorName = (t: TFunction<'words'>, color: LabelColor): string => t(`labelColor.${color}`);
 
 /** The chip's text and tint, and its dot, as whole class names so Tailwind finds them. */
 export const LABEL_CLASSES: Record<LabelColor, { chip: string; dot: string }> = {

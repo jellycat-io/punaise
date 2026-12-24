@@ -1,5 +1,6 @@
 // The app's keyboard shortcuts: which key press is which, when a single-key shortcut must stay
-// quiet, and the list the shortcuts sheet shows.
+// quiet, and the list the shortcuts sheet shows, its words from the settings catalogue.
+import type { TFunction } from 'i18next';
 
 /** What matching reads of a key press. */
 export type KeyPress = Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>;
@@ -42,48 +43,48 @@ export type Shortcut = {
 export type ShortcutSection = { title: string; shortcuts: Shortcut[] };
 
 /** Every shortcut, as the sheet lists them. `?` is listed even when off, marked as such. */
-export function shortcutSections(mac: boolean): ShortcutSection[] {
+export function shortcutSections(mac: boolean, t: TFunction<'settings'>): ShortcutSection[] {
   const command = mac ? '⌘' : 'Ctrl';
   const alt = mac ? '⌥ Option' : 'Alt';
   return [
     {
-      title: 'Anywhere',
+      title: t('shortcuts.anywhere.title'),
       shortcuts: [
-        { keys: [command, 'K'], what: 'Open the command palette' },
-        { keys: ['?'], what: 'Show these shortcuts', single: true },
-        { keys: [command, 'B'], what: 'Show or hide the sidebar' },
-        { keys: [alt, 'T'], what: 'Go to the notifications' },
-        { keys: ['Esc'], what: 'Close the palette, a sheet, a dialog or a menu' },
+        { keys: [command, 'K'], what: t('shortcuts.anywhere.palette') },
+        { keys: ['?'], what: t('shortcuts.anywhere.sheet'), single: true },
+        { keys: [command, 'B'], what: t('shortcuts.anywhere.sidebar') },
+        { keys: [alt, 'T'], what: t('shortcuts.anywhere.notifications') },
+        { keys: ['Esc'], what: t('shortcuts.anywhere.close') },
       ],
     },
     {
-      title: 'On a focused card',
+      title: t('shortcuts.card.title'),
       shortcuts: [
-        { keys: [alt, '↑'], what: 'Move the card up its column' },
-        { keys: [alt, '↓'], what: 'Move the card down its column' },
-        { keys: [alt, '←'], what: 'Move the card to the column on the left' },
-        { keys: [alt, '→'], what: 'Move the card to the column on the right' },
+        { keys: [alt, '↑'], what: t('shortcuts.card.up') },
+        { keys: [alt, '↓'], what: t('shortcuts.card.down') },
+        { keys: [alt, '←'], what: t('shortcuts.card.left') },
+        { keys: [alt, '→'], what: t('shortcuts.card.right') },
       ],
     },
     {
-      title: 'On a column’s menu button',
+      title: t('shortcuts.column.title'),
       shortcuts: [
-        { keys: [alt, '←'], what: 'Move the column left' },
-        { keys: [alt, '→'], what: 'Move the column right' },
+        { keys: [alt, '←'], what: t('shortcuts.column.left') },
+        { keys: [alt, '→'], what: t('shortcuts.column.right') },
       ],
     },
     {
-      title: 'In the card’s checklist',
+      title: t('shortcuts.checklist.title'),
       shortcuts: [
-        { keys: [alt, '↑'], what: 'Move the item up' },
-        { keys: [alt, '↓'], what: 'Move the item down' },
+        { keys: [alt, '↑'], what: t('shortcuts.checklist.up') },
+        { keys: [alt, '↓'], what: t('shortcuts.checklist.down') },
       ],
     },
     {
-      title: 'In the command palette',
+      title: t('shortcuts.palette.title'),
       shortcuts: [
-        { keys: ['↑', '↓'], what: 'Choose a command' },
-        { keys: ['Enter'], what: 'Run it' },
+        { keys: ['↑', '↓'], what: t('shortcuts.palette.choose') },
+        { keys: ['Enter'], what: t('shortcuts.palette.run') },
       ],
     },
   ];

@@ -1,4 +1,6 @@
+import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   listCards,
   listClaims,
@@ -47,10 +49,10 @@ export type BoardData = {
   me: { id: string; owner: boolean };
 };
 
-async function fetchBoard(workspaceId: string, cardId: string | null): Promise<BoardData> {
+async function fetchBoard(t: TFunction<'board'>, workspaceId: string, cardId: string | null): Promise<BoardData> {
   const { data: session } = await supabase.auth.getSession();
   const userId = session.session?.user.id;
-  if (!userId) throw new Error('You are signed out. Sign in to see this board.');
+  if (!userId) throw new Error(t('board.signedOut'));
   const [workspaces, columns, cards, members, labels, milestones, claims, open, role] = await Promise.all([
     listWorkspaces(supabase),
     listColumns(supabase, workspaceId),
@@ -94,6 +96,12 @@ function take(applied: { current: number }, mine: number): boolean {
  * row, and the board reloads when one arrives over Realtime (RLS applies to Realtime too).
  */
 export function useBoard(workspaceId: string, cardId: string | null) {
+  const { t } = useTranslation('board');
+  // The words in use when a fetch runs: reload and the Realtime refresh outlive the render.
+  const words = useRef(t);
+  useEffect(() => {
+    words.current = t;
+  }, [t]);
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Not an error the board shows: the page leaves for `/` (useLeaveGoneWorkspace).
@@ -114,7 +122,7 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   const reload = useCallback(() => {
     const mine = ++latest.current;
     const asked = current.current.workspaceId;
-    return fetchBoard(asked, current.current.cardId).then(
+    return fetchBoard(words.current, asked, current.current.cardId).then(
       (next) => {
         // A board of the workspace just left never shows on the next one.
         if (asked !== current.current.workspaceId || !take(applied, mine)) return;
@@ -132,7 +140,7 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   useEffect(() => {
     let live = true;
     const first = ++latest.current;
-    fetchBoard(workspaceId, cardId).then(
+    fetchBoard(words.current, workspaceId, cardId).then(
       (next) => {
         if (!live || !take(applied, first)) return;
         setData(next);
@@ -143,7 +151,7 @@ export function useBoard(workspaceId: string, cardId: string | null) {
     );
     const refresh = coalesce(() => {
       const mine = ++latest.current;
-      return fetchBoard(workspaceId, cardId).then(
+      return fetchBoard(words.current, workspaceId, cardId).then(
         (next) => {
           if (!live || !take(applied, mine)) return;
           setData(next);
@@ -157,7 +165,7 @@ export function useBoard(workspaceId: string, cardId: string | null) {
           mine > applied.current &&
           (e instanceof WorkspaceGoneError
             ? setGone(true)
-            : notifyError('The board could not refresh. Reload the page to see the latest.', {
+            : notifyError(words.current('board.refreshFailed'), {
                 id: REFRESH_FAILED,
               })),
       );

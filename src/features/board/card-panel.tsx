@@ -1,5 +1,6 @@
 import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Ellipsis, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Bone, BoneLines, Loading } from '@/components/loading';
 import { Tip } from '@/components/tip';
 import { Badge } from '@/components/ui/badge';
@@ -102,6 +103,8 @@ export function CardPanel(props: {
   onArchived: (card: CardDetail) => void;
   onDeleted: (card: CardDetail) => void;
 }) {
+  const { t } = useTranslation('card');
+  const { t: tw } = useTranslation('words');
   // The board stops passing the card when its URL closes; the sheet still shows it as it leaves.
   const [kept, setKept] = useState(props.card);
   if (props.card && props.card !== kept) setKept(props.card);
@@ -146,7 +149,7 @@ export function CardPanel(props: {
       await addComment(supabase, card.id, comment.trim());
       setComment('');
       setError(null);
-      notifySuccess('Comment posted.');
+      notifySuccess(t('comments.posted'));
       // The emptied box disables the button that had focus: focus stays in the form instead.
       commentBox.current?.focus();
       await props.onChanged();
@@ -161,7 +164,7 @@ export function CardPanel(props: {
       await updateCard(supabase, card.id, { description });
       setDescription(null);
       setError(null);
-      notifySuccess('Description saved.');
+      notifySuccess(t('sheet.descriptionSaved'));
       await props.onChanged();
     } catch (e) {
       setError((e as Error).message);
@@ -191,13 +194,17 @@ export function CardPanel(props: {
     setBusy(true);
     try {
       if (!card.column_id && !restoreTo) {
-        setError('Choose a column to restore this card to, in the Column field.');
+        setError(t('sheet.chooseRestore'));
         return;
       }
       await restoreCard(supabase, card.id, card.column_id ? undefined : (restoreTo ?? undefined));
       setError(null);
       const column = card.column ?? props.columns.find((c) => c.id === restoreTo);
-      notifySuccess(column ? `Restored “${card.title}” to ${column.name}.` : `Restored “${card.title}”.`);
+      notifySuccess(
+        column
+          ? t('sheet.restoredTo', { title: card.title, column: column.name })
+          : t('sheet.restored', { title: card.title }),
+      );
       await props.onChanged();
     } catch (e) {
       setError((e as Error).message);
@@ -214,7 +221,7 @@ export function CardPanel(props: {
       tabIndex={-1}
       className="min-w-0 rounded-sm text-base font-semibold break-words outline-none"
     >
-      {card ? card.title : <span className="sr-only">Loading the card</span>}
+      {card ? card.title : <span className="sr-only">{t('sheet.loading')}</span>}
     </h2>
   );
 
@@ -278,31 +285,33 @@ export function CardPanel(props: {
               onClick={() => void (card.archived_at ? restore() : archive())}
             >
               {card.archived_at ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
-              {card.archived_at ? 'Restore' : 'Archive'}
-              <span className="sr-only"> card</span>
+              <Trans
+                t={t}
+                i18nKey={card.archived_at ? 'sheet.restore' : 'sheet.archive'}
+                components={{ sr: <span className="sr-only" /> }}
+              />
             </Button>
             {mayDelete && (
               <Button variant="destructive" className="max-sm:hidden" onClick={() => setConfirming(true)}>
                 <Trash2 aria-hidden="true" />
-                Delete
-                <span className="sr-only"> card</span>
+                <Trans t={t} i18nKey="sheet.delete" components={{ sr: <span className="sr-only" /> }} />
               </Button>
             )}
             <DropdownMenu>
               <DropdownMenuTrigger
-                render={<Button variant="ghost" size="icon" className="sm:hidden" aria-label="Card actions" />}
+                render={<Button variant="ghost" size="icon" className="sm:hidden" aria-label={t('sheet.actions')} />}
               >
                 <Ellipsis aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-44">
                 <DropdownMenuItem onClick={() => void (card.archived_at ? restore() : archive())}>
                   {card.archived_at ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
-                  {card.archived_at ? 'Restore card' : 'Archive card'}
+                  {card.archived_at ? t('sheet.restoreCard') : t('sheet.archiveCard')}
                 </DropdownMenuItem>
                 {mayDelete && (
                   <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
                     <Trash2 aria-hidden="true" />
-                    Delete card
+                    {t('sheet.deleteCard')}
                   </DropdownMenuItem>
                 )}
               </DropdownMenuContent>
@@ -311,15 +320,15 @@ export function CardPanel(props: {
           </>
         )}
         <Tip
-          label="Close the card"
-          render={<Button variant="ghost" size="icon" aria-label="Close the card" onClick={props.onClose} />}
+          label={t('sheet.close')}
+          render={<Button variant="ghost" size="icon" aria-label={t('sheet.close')} onClick={props.onClose} />}
         >
           <X aria-hidden="true" />
         </Tip>
       </div>
       {card?.archived_at && (
         <p className="border-b bg-muted px-5 py-2 text-sm text-muted-foreground">
-          Archived {when(card.archived_at)}: it is off the board until restored.
+          {t('sheet.archived', { when: when(tw, card.archived_at) })}
         </p>
       )}
       {props.failure && (
@@ -358,9 +367,9 @@ export function CardPanel(props: {
             <div className="space-y-6 border-b bg-muted/40 px-5 py-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-b-0 lg:border-l">
               <section aria-labelledby={rowsId} className="space-y-2.5">
                 <h3 id={rowsId} className="sr-only">
-                  Properties
+                  {t('sheet.properties')}
                 </h3>
-                <PropertyRow label="Column" htmlFor={ids.column}>
+                <PropertyRow label={t('sheet.column')} htmlFor={ids.column}>
                   <div className="flex items-center gap-1">
                     <Select
                       value={card.column_id ?? restoreTo}
@@ -373,7 +382,7 @@ export function CardPanel(props: {
                       }}
                     >
                       <SelectTrigger id={ids.column} size="sm" className="min-w-0 flex-1">
-                        <SelectValue placeholder="Deleted: choose one" />
+                        <SelectValue placeholder={t('sheet.columnDeleted')} />
                       </SelectTrigger>
                       <SelectContent>
                         {props.columns.map((c) => (
@@ -387,12 +396,12 @@ export function CardPanel(props: {
                       // Disabled at an end but still focusable, so pressing the last step keeps focus here.
                       <>
                         <Tip
-                          label="Move up"
+                          label={t('move.up')}
                           render={
                             <Button
                               variant="ghost"
                               size="icon-sm"
-                              aria-label="Move up"
+                              aria-label={t('move.up')}
                               focusableWhenDisabled
                               disabled={props.place.index === 0}
                               onClick={() => props.onShift('up')}
@@ -402,12 +411,12 @@ export function CardPanel(props: {
                           <ArrowUp aria-hidden="true" />
                         </Tip>
                         <Tip
-                          label="Move down"
+                          label={t('move.down')}
                           render={
                             <Button
                               variant="ghost"
                               size="icon-sm"
-                              aria-label="Move down"
+                              aria-label={t('move.down')}
                               focusableWhenDisabled
                               disabled={props.place.index === props.place.count - 1}
                               onClick={() => props.onShift('down')}
@@ -420,7 +429,7 @@ export function CardPanel(props: {
                     )}
                   </div>
                 </PropertyRow>
-                <PropertyRow label="Claim" top>
+                <PropertyRow label={t('sheet.claim')} top>
                   <CardClaim card={card} me={props.me} onChanged={props.onChanged} onError={setError} />
                 </PropertyRow>
                 <CardDetails
@@ -447,13 +456,13 @@ export function CardPanel(props: {
             </div>
 
             <div className="space-y-6 px-5 pt-4 lg:col-start-1 lg:row-start-1">
-              <SheetSection heading="Description" htmlFor={ids.description}>
+              <SheetSection heading={t('sheet.description')} htmlFor={ids.description}>
                 <Textarea
                   id={ids.description}
                   value={description ?? card.description}
                   onChange={(e) => setDescription(e.target.value)}
                   onBlur={() => void saveDescription()}
-                  placeholder="What this card is about, and where it stands."
+                  placeholder={t('sheet.descriptionPlaceholder')}
                   maxLength={DESCRIPTION_MAX}
                   rows={4}
                 />
@@ -472,14 +481,14 @@ export function CardPanel(props: {
             <Tabs defaultValue="comments" className="gap-3 px-5 pt-6 lg:col-start-1 lg:row-start-2">
               <TabsList variant="line" className="w-full justify-start border-b">
                 <TabsTrigger value="comments" className="flex-none px-2">
-                  Comments <span className="text-muted-foreground">{card.comments.length}</span>
+                  {t('comments.tab')} <span className="text-muted-foreground">{card.comments.length}</span>
                 </TabsTrigger>
                 <TabsTrigger value="activity" className="flex-none px-2">
-                  Activity <span className="text-muted-foreground">{card.activity.length}</span>
+                  {t('comments.activity')} <span className="text-muted-foreground">{card.activity.length}</span>
                 </TabsTrigger>
               </TabsList>
               <TabsContent value="comments" className="space-y-3">
-                {card.comments.length === 0 && <p className="text-sm text-muted-foreground">No comment yet.</p>}
+                {card.comments.length === 0 && <p className="text-sm text-muted-foreground">{t('comments.none')}</p>}
                 <ul className="space-y-3">
                   {card.comments.map((c) => (
                     <CommentItem key={c.id} comment={c} />
@@ -490,14 +499,14 @@ export function CardPanel(props: {
                     ref={commentBox}
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
-                    aria-label="New comment"
+                    aria-label={t('comments.label')}
                     aria-describedby={error ? ids.error : undefined}
-                    placeholder="Write a comment"
+                    placeholder={t('comments.placeholder')}
                     maxLength={COMMENT_MAX}
                     rows={3}
                   />
                   <Button type="submit" size="sm" disabled={!comment.trim()}>
-                    Comment
+                    {t('comments.submit')}
                   </Button>
                 </form>
               </TabsContent>
@@ -526,6 +535,8 @@ export function CardPanel(props: {
 }
 
 function CommentItem({ comment }: { comment: Comment }) {
+  const { t } = useTranslation('card');
+  const { t: tw } = useTranslation('words');
   const handoff = comment.kind === 'handoff' && isHandoff(comment.data) ? comment.data : null;
   const summary = handoff ? handoffSummary(comment.body, handoff) : '';
   return (
@@ -533,18 +544,18 @@ function CommentItem({ comment }: { comment: Comment }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Who name={comment.author?.display_name} client={comment.client_name} />
         <time dateTime={comment.created_at} className="text-xs text-muted-foreground">
-          {when(comment.created_at)}
+          {when(tw, comment.created_at)}
         </time>
       </div>
       {handoff ? (
         <div className="space-y-2">
-          <Badge>Handoff</Badge>
+          <Badge>{t('comments.handoff')}</Badge>
           {summary && <p className="break-words whitespace-pre-wrap">{summary}</p>}
           {(
             [
-              ['Changed', handoff.changed],
-              ['Decided', handoff.decided],
-              ['Branch / PR', handoff.links],
+              [t('comments.changed'), handoff.changed],
+              [t('comments.decided'), handoff.decided],
+              [t('comments.links'), handoff.links],
             ] as const
           ).map(([title, items]) =>
             items.length ? (
@@ -556,7 +567,7 @@ function CommentItem({ comment }: { comment: Comment }) {
                       {/^https?:\/\//.test(item) ? (
                         <a className="underline" href={item} target="_blank" rel="noreferrer">
                           {item}
-                          <span className="sr-only"> (opens in a new tab)</span>
+                          <span className="sr-only">{t('comments.newTab')}</span>
                         </a>
                       ) : (
                         item
@@ -568,7 +579,7 @@ function CommentItem({ comment }: { comment: Comment }) {
             ) : null,
           )}
           <div>
-            <p className="text-xs font-semibold text-muted-foreground">Next step</p>
+            <p className="text-xs font-semibold text-muted-foreground">{t('comments.next')}</p>
             <p className="break-words whitespace-pre-wrap">{handoff.next}</p>
           </div>
         </div>

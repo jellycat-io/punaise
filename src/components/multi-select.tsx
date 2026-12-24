@@ -2,6 +2,7 @@
 // a named button, with the options in a list below it (grouped when they carry a group) and the
 // count of picked ones announced politely. The app's one way to pick several of a set.
 import { useId, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Combobox,
   ComboboxChip,
@@ -49,6 +50,7 @@ export function MultiSelect(props: {
   /** Ids of text each disabled option is described by. */
   disabledBy?: string | undefined;
 }) {
+  const { t } = useTranslation('settings');
   const { options, value, onChange } = props;
   const countId = useId();
   const anchor = useComboboxAnchor();
@@ -99,7 +101,7 @@ export function MultiSelect(props: {
             {(picked: MultiSelectOption[]) => (
               <>
                 {picked.map((o) => (
-                  <ComboboxChip key={o.value} removeLabel={`Remove ${o.label}`}>
+                  <ComboboxChip key={o.value} removeLabel={t('multiSelect.remove', { name: o.label })}>
                     {o.mark}
                     <span className="truncate">{o.label}</span>
                   </ComboboxChip>
@@ -114,7 +116,7 @@ export function MultiSelect(props: {
           </ComboboxValue>
         </ComboboxChips>
         <ComboboxContent anchor={anchor}>
-          <ComboboxEmpty>{props.empty ?? 'Nothing matches.'}</ComboboxEmpty>
+          <ComboboxEmpty>{props.empty ?? t('multiSelect.empty')}</ComboboxEmpty>
           <ComboboxList>
             {grouped
               ? (group: Group) => (

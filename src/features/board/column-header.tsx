@@ -2,6 +2,7 @@
 // ready column, move left or right, delete). Alt+Left and Alt+Right on the menu button move the column too.
 import { ArrowLeft, ArrowRight, CircleCheck, CirclePlay, Ellipsis, Pencil, Trash2 } from 'lucide-react';
 import { useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -40,6 +41,7 @@ export function ColumnHeader(props: {
   /** Deletes the column; throws the database's words when it refuses. */
   onDelete: () => Promise<void>;
 }) {
+  const { t } = useTranslation('board');
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(props.column.name);
   const [error, setError] = useState<string | null>(null);
@@ -66,7 +68,7 @@ export function ColumnHeader(props: {
   async function rename(event: FormEvent) {
     event.preventDefault();
     const next = name.trim();
-    if (!next) return setError('A column needs a name.');
+    if (!next) return setError(t('column.needsName'));
     if (next === column.name) return stopRenaming(true);
     saving.current = true;
     try {
@@ -105,7 +107,7 @@ export function ColumnHeader(props: {
             autoFocus
             value={name}
             maxLength={COLUMN_NAME_MAX}
-            aria-label={`Rename ${column.name}`}
+            aria-label={t('column.renameField', { column: column.name })}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
             onChange={(e) => setName(e.target.value)}
@@ -135,26 +137,30 @@ export function ColumnHeader(props: {
           {column.done && (
             <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
               <CircleCheck aria-hidden="true" className="size-3.5" />
-              Done column
+              {t('column.doneColumn')}
             </span>
           )}
           {column.ready && (
             <span className="inline-flex shrink-0 items-center gap-1 text-xs font-normal text-muted-foreground">
               <CirclePlay aria-hidden="true" className="size-3.5" />
-              Ready column
+              {t('column.readyColumn')}
             </span>
           )}
           <span className="ml-auto shrink-0 text-xs font-normal text-muted-foreground">
             {props.shown === undefined ? (
-              <>
-                {props.count}
-                <span className="sr-only"> {props.count === 1 ? 'card' : 'cards'}</span>
-              </>
+              <Trans
+                t={t}
+                i18nKey="column.count"
+                count={props.count}
+                components={{ sr: <span className="sr-only" /> }}
+              />
             ) : (
-              <>
-                {props.shown} of {props.count}
-                <span className="sr-only"> cards shown</span>
-              </>
+              <Trans
+                t={t}
+                i18nKey="column.shownOf"
+                values={{ shown: props.shown, count: props.count }}
+                components={{ sr: <span className="sr-only" /> }}
+              />
             )}
           </span>
         </h2>
@@ -171,7 +177,7 @@ export function ColumnHeader(props: {
               variant="ghost"
               size="icon-sm"
               className="shrink-0 text-muted-foreground"
-              aria-label={`Column actions, ${column.name}`}
+              aria-label={t('column.actions', { column: column.name })}
               aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight"
               data-column-menu={column.id}
               onKeyDown={(event) => {
@@ -194,19 +200,19 @@ export function ColumnHeader(props: {
               setRenaming(true);
             }}
           >
-            <Pencil aria-hidden="true" /> Rename
+            <Pencil aria-hidden="true" /> {t('column.rename')}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={props.onToggleDone}>
-            <CircleCheck aria-hidden="true" /> {column.done ? 'Unmark as done column' : 'Mark as done column'}
+            <CircleCheck aria-hidden="true" /> {column.done ? t('column.unmarkDone') : t('column.markDone')}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={props.onToggleReady}>
-            <CirclePlay aria-hidden="true" /> {column.ready ? 'Unmark as ready column' : 'Mark as ready column'}
+            <CirclePlay aria-hidden="true" /> {column.ready ? t('column.unmarkReady') : t('column.markReady')}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={props.first} onClick={() => props.onShift('left')}>
-            <ArrowLeft aria-hidden="true" /> Move left
+            <ArrowLeft aria-hidden="true" /> {t('column.moveLeft')}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={props.last} onClick={() => props.onShift('right')}>
-            <ArrowRight aria-hidden="true" /> Move right
+            <ArrowRight aria-hidden="true" /> {t('column.moveRight')}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
@@ -217,7 +223,7 @@ export function ColumnHeader(props: {
               setDeleting(true);
             }}
           >
-            <Trash2 aria-hidden="true" /> Delete column…
+            <Trash2 aria-hidden="true" /> {t('column.delete')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
@@ -226,24 +232,24 @@ export function ColumnHeader(props: {
           {props.count > 0 ? (
             <>
               <AlertDialogHeader>
-                <AlertDialogTitle className="break-words">“{column.name}” still holds cards</AlertDialogTitle>
+                <AlertDialogTitle className="break-words">
+                  {t('column.holdsTitle', { column: column.name })}
+                </AlertDialogTitle>
                 <AlertDialogDescription>
-                  {column.name} holds {props.count} {props.count === 1 ? 'card' : 'cards'}. Move, archive or delete{' '}
-                  {props.count === 1 ? 'it' : 'them'} first, then delete the column.
+                  {t('column.holds', { column: column.name, count: props.count })}
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <AlertDialogFooter>
-                <AlertDialogCancel>Close</AlertDialogCancel>
+                <AlertDialogCancel>{t('close')}</AlertDialogCancel>
               </AlertDialogFooter>
             </>
           ) : (
             <>
               <AlertDialogHeader>
-                <AlertDialogTitle className="break-words">Delete “{column.name}”?</AlertDialogTitle>
-                <AlertDialogDescription>
-                  The column is empty. Archived cards that were in it stay archived, and you choose a column for each
-                  when you restore it.
-                </AlertDialogDescription>
+                <AlertDialogTitle className="break-words">
+                  {t('column.deleteTitle', { column: column.name })}
+                </AlertDialogTitle>
+                <AlertDialogDescription>{t('column.deleteText')}</AlertDialogDescription>
               </AlertDialogHeader>
               {deleteError && (
                 <p role="alert" className="text-sm text-destructive">
@@ -251,9 +257,9 @@ export function ColumnHeader(props: {
                 </p>
               )}
               <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
                 <Button variant="destructive" onClick={() => void confirmDelete()}>
-                  Delete column
+                  {t('column.deleteButton')}
                 </Button>
               </AlertDialogFooter>
             </>

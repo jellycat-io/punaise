@@ -1,15 +1,20 @@
 import { describe, expect, test } from 'bun:test';
 import type { Activity, Column, Profile } from '../src/db/board.ts';
 import { describeActivity, sameDay, span, time, when } from '../src/features/board/activity-words.ts';
+import { tFor } from './i18n-fixture.ts';
+
+const t = tFor('en', 'words');
+const fr = tFor('fr', 'words');
 
 const activity = (kind: string, data: Record<string, unknown> = {}) => ({ kind, data }) as unknown as Activity;
 const columns = [{ id: 'col-doing', name: 'Doing' }] as Column[];
 const members = [{ id: 'ana', display_name: 'Ana' }] as Profile[];
 const say = (kind: string, data?: Record<string, unknown>) =>
-  describeActivity(activity(kind, data), columns, members, '2026-12-23');
+  describeActivity(t, activity(kind, data), columns, members, '2026-12-23');
 
 const row = (kind: string, data: Record<string, unknown>, actor: string, client: string | null = null) =>
   describeActivity(
+    t,
     { kind, data, actor_id: actor, client_name: client } as unknown as Activity,
     columns,
     members,
@@ -136,7 +141,7 @@ describe('describeActivity', () => {
 
 describe('trace times', () => {
   test('a moment is the day, the month and a 24-hour time, whatever the browser locale', () => {
-    expect(when('2026-12-23T14:05:00Z', 'UTC')).toBe('23 Dec at 14:05');
+    expect(when(t, '2026-12-23T14:05:00Z', 'UTC')).toBe('23 Dec at 14:05');
     expect(time('2026-12-23T09:05:00Z', 'UTC')).toBe('09:05');
     expect(sameDay('2026-12-23T23:30:00Z', '2026-12-24T00:30:00Z', 'UTC')).toBe(false);
     expect(sameDay('2026-12-23T23:30:00Z', '2026-12-24T00:30:00Z', 'Asia/Tokyo')).toBe(true);
@@ -145,10 +150,44 @@ describe('trace times', () => {
 
 describe('span', () => {
   test('one moment reads once', () => {
-    expect(span('2026-12-23T10:00:00Z', '2026-12-23T10:00:00Z')).not.toContain(' to ');
+    expect(span(t, '2026-12-23T10:00:00Z', '2026-12-23T10:00:00Z')).not.toContain(' to ');
   });
 
   test('a span reads from one moment to the other', () => {
-    expect(span('2026-12-23T10:00:00Z', '2026-12-23T10:30:00Z')).toContain(' to ');
+    expect(span(t, '2026-12-23T10:00:00Z', '2026-12-23T10:30:00Z')).toContain(' to ');
+  });
+});
+
+const dire = (kind: string, data?: Record<string, unknown>) =>
+  describeActivity(fr, activity(kind, data), columns, members, '2026-12-23');
+
+describe('describeActivity in French', () => {
+  test('a row reads as what the actor did', () => {
+    expect(dire('card.moved', { to: 'col-doing' })).toBe('a déplacé la carte vers Doing');
+    expect(dire('card.moved', { to: 'col-doing', criteria_unmet: 2, criteria_total: 3 })).toBe(
+      'a déplacé la carte vers Doing avec des critères non remplis (2 sur 3)',
+    );
+    expect(dire('link.added', { owner: 'o', repo: 'r', ref: '12' })).toBe('a ajouté le lien o/r#12');
+    expect(dire('card.priority_changed', { to: 'high' })).toBe('a mis la priorité à Haute');
+    expect(dire('card.due_changed', { to: '2027-01-01' })).toBe('a fixé l’échéance au 1er janv. 2027');
+    expect(dire('card.claim_released', { reason: 'done' })).toBe(
+      'a libéré la prise en charge\u00a0: la carte est terminée',
+    );
+    expect(
+      dire('checklist.item_checked', {
+        kind: 'criterion',
+        body: 'Connexion',
+        evidence_note: 'testé',
+        completes: true,
+        total: 2,
+      }),
+    ).toBe('a rempli le critère Connexion\u00a0: testé, tous les critères sont donc remplis (2/2)');
+    expect(dire('card.ready', { reason: 'archived' })).toBe(
+      'a rendu la carte prête\u00a0: plus rien ne la bloque, sa dernière carte bloquante est archivée',
+    );
+  });
+
+  test('times use the French months and " à "', () => {
+    expect(when(fr, '2026-12-23T14:05:00Z', 'UTC')).toBe('23 déc. à 14:05');
   });
 });

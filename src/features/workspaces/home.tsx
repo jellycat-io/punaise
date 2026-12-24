@@ -2,6 +2,7 @@
 // never returns to it. An account with no workspace sees one line and Create workspace.
 import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -14,6 +15,7 @@ import { NewWorkspaceForm } from './new-workspace-form.tsx';
 
 /** `onForward` runs just before `/` replaces itself with a board, unless the person asked for a retry. */
 export function Home({ userId, onForward }: { userId: string; onForward: (workspaceId: string) => void }) {
+  const { t } = useTranslation('settings');
   const { workspaces, error, reload } = useWorkspaces();
   // Set once a load that started here has answered: the list then counts as it is now, so a
   // workspace made in another tab, or one just deleted, is taken into account.
@@ -39,7 +41,7 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
   }, [target, onForward]);
 
   const empty = fresh && !error && workspaces?.length === 0;
-  useTitle(error ? 'Workspaces not loaded' : empty ? 'No workspace yet' : null);
+  useTitle(error ? t('home.notLoadedTitle') : empty ? t('home.emptyTitle') : null);
   // A retry that failed again keeps its button, and focus with it.
   useEffect(() => {
     if (retried && empty) heading.current?.focus();
@@ -48,7 +50,7 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
   if (error)
     return (
       <div className="mx-auto w-full max-w-xl space-y-3 px-4 py-10">
-        <h1 className="text-lg font-semibold">Your workspaces did not load</h1>
+        <h1 className="text-lg font-semibold">{t('home.notLoaded')}</h1>
         <div className="flex flex-wrap items-center gap-3">
           <p role="alert" className="text-sm text-destructive">
             {error}
@@ -61,14 +63,14 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
               void reload().finally(() => setRetried(true));
             }}
           >
-            Load the workspaces again
+            {t('workspaces.reload')}
           </Button>
         </div>
       </div>
     );
   if (!empty)
     return (
-      <Loading label="Opening your workspace" className="mx-auto w-full max-w-xl px-4 py-10">
+      <Loading label={t('home.opening')} className="mx-auto w-full max-w-xl px-4 py-10">
         {null}
       </Loading>
     );
@@ -76,7 +78,7 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
   return (
     <div className="mx-auto flex w-full max-w-xl flex-wrap items-center gap-3 px-4 py-10">
       <h1 ref={heading} tabIndex={-1} className="text-sm outline-none">
-        No workspace yet.
+        {t('home.empty')}
       </h1>
       <Button
         size="sm"
@@ -85,13 +87,13 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
           setCreating(true);
         }}
       >
-        <Plus aria-hidden="true" /> Create workspace
+        <Plus aria-hidden="true" /> {t('home.create')}
       </Button>
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent finalFocus={() => !created.current}>
           <DialogHeader>
-            <DialogTitle>New workspace</DialogTitle>
-            <DialogDescription>It starts with four columns: Backlog, In progress, Review and Done.</DialogDescription>
+            <DialogTitle>{t('newWorkspace.title')}</DialogTitle>
+            <DialogDescription>{t('newWorkspace.description')}</DialogDescription>
           </DialogHeader>
           <NewWorkspaceForm
             autoFocus

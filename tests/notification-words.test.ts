@@ -1,10 +1,14 @@
 import { describe, expect, test } from 'bun:test';
 import type { Json } from '../src/db/database.types.ts';
 import { bellName, notificationPhrase, shownCount } from '../src/features/notifications/notification-words.ts';
+import { tFor } from './i18n-fixture.ts';
+
+const t = tFor('en', 'words');
+const fr = tFor('fr', 'words');
 
 const today = '2026-12-23';
 const say = (kind: string, data: Record<string, unknown> = {}, column_name: string | null = null) =>
-  notificationPhrase({ kind, data: data as Json, column_name }, today);
+  notificationPhrase(t, { kind, data: data as Json, column_name }, today);
 
 describe('notificationPhrase', () => {
   test('a handoff and a note read apart', () => {
@@ -57,10 +61,28 @@ describe('notificationPhrase', () => {
 
 describe('the bell', () => {
   test('its name carries the count, past the cap in words', () => {
-    expect(bellName(null)).toBe('Notifications');
-    expect(bellName(0)).toBe('Notifications');
-    expect(bellName(3)).toBe('Notifications, 3 unread');
-    expect(bellName(100)).toBe('Notifications, more than 99 unread');
+    expect(bellName(t, null)).toBe('Notifications');
+    expect(bellName(t, 0)).toBe('Notifications');
+    expect(bellName(t, 3)).toBe('Notifications, 3 unread');
+    expect(bellName(t, 100)).toBe('Notifications, more than 99 unread');
     expect([shownCount(7), shownCount(99), shownCount(100)]).toEqual(['7', '99', '99+']);
+  });
+});
+
+const dire = (kind: string, data: Record<string, unknown> = {}, column_name: string | null = null) =>
+  notificationPhrase(fr, { kind, data: data as Json, column_name }, today);
+
+describe('French', () => {
+  test('the words around the title', () => {
+    expect(dire('card.moved', {}, 'Doing')).toEqual({ before: 'a déplacé', after: 'vers Doing' });
+    expect(dire('card.blocked')).toEqual({ before: 'a marqué', after: 'comme bloquée' });
+    expect(dire('card.due_changed', { to: '2027-01-05' }).after).toBe('au 5 janv. 2027');
+  });
+
+  test('the bell', () => {
+    expect(bellName(fr, null)).toBe('Notifications');
+    expect(bellName(fr, 1)).toBe('Notifications, 1 non lue');
+    expect(bellName(fr, 3)).toBe('Notifications, 3 non lues');
+    expect(bellName(fr, 100)).toBe('Notifications, plus de 99 non lues');
   });
 });

@@ -1,6 +1,7 @@
 // The command palette's commands as data, and how a query picks them. Each command names what it
 // does as an action; the palette carries the action out through the same board functions as the
-// rest of the UI.
+// rest of the UI. The words come from the settings catalogue through the `t` each builder takes.
+import type { TFunction } from 'i18next';
 import {
   DUES,
   EMPTY_VIEW,
@@ -10,8 +11,9 @@ import {
   type CardView,
   type FilterPriority,
 } from './card-filter.ts';
-import { DUE_LABELS, PRIORITY_LABELS, SORT_LABELS } from './card-words.ts';
-import { THEME_LABELS, type ThemeChoice } from './theme.ts';
+import type settings from '../i18n/en/settings.ts';
+import { dueLabel, priorityLabel, sortLabel } from './card-words.ts';
+import type { ThemeChoice } from './theme.ts';
 
 export type { ThemeChoice };
 
@@ -42,7 +44,7 @@ export type Command = {
   id: string;
   group: CommandGroup;
   label: string;
-  /** More words a query may match, such as "priority" for "Set priority: High". */
+  /** More words a query may match, such as "priority" for "Set priority: High", in the page's language. */
   keywords: string[];
   action: CommandAction;
 };
@@ -78,8 +80,18 @@ export type CommandContext = {
 
 const toggle = <T>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 
-/** Every command the context allows, in the order the palette lists them before a query. */
-export function buildCommands(context: CommandContext): Command[] {
+type Settings = TFunction<'settings'>;
+type Words = TFunction<'words'>;
+
+/** A command's search words, one catalogue message of words separated by spaces. */
+const keywordsOf = (t: Settings, name: keyof typeof settings.commands.keywords): string[] =>
+  t(`commands.keywords.${name}`).split(' ').filter(Boolean);
+
+/**
+ * Every command the context allows, in the order the palette lists them before a query: `t` says
+ * the commands, `cardWords` the priorities, sorts and due filters.
+ */
+export function buildCommands(context: CommandContext, t: Settings, cardWords: Words): Command[] {
   const commands: Command[] = [];
   const add = (group: CommandGroup, id: string, label: string, action: CommandAction, keywords: string[] = []) =>
     commands.push({ id, group, label, action, keywords });
@@ -89,152 +101,202 @@ export function buildCommands(context: CommandContext): Command[] {
   if (board && card && !card.archived) {
     for (const column of board.columns)
       if (column.id !== card.columnId)
-        add('Card', `move:${column.id}`, `Move to ${column.name}`, { type: 'move-card', columnId: column.id }, [
-          'column',
-        ]);
+        add(
+          'Card',
+          `move:${column.id}`,
+          t('commands.moveTo', { column: column.name }),
+          { type: 'move-card', columnId: column.id },
+          keywordsOf(t, 'move'),
+        );
     for (const member of board.members)
       if (member.id !== card.assigneeId)
         add(
           'Card',
           `assign:${member.id}`,
-          member.me ? `Assign to me (${member.name})` : `Assign to ${member.name}`,
+          member.me ? t('commands.assignMe', { name: member.name }) : t('commands.assignTo', { name: member.name }),
           { type: 'assign-card', memberId: member.id },
-          ['assignee'],
+          keywordsOf(t, 'assignee'),
         );
-    if (card.assigneeId) add('Card', 'unassign', 'Unassign', { type: 'assign-card', memberId: null }, ['assignee']);
+    if (card.assigneeId)
+      add(
+        'Card',
+        'unassign',
+        t('commands.unassign'),
+        { type: 'assign-card', memberId: null },
+        keywordsOf(t, 'assignee'),
+      );
     for (const priority of PRIORITY_ORDER)
       if (priority !== card.priority)
         add(
           'Card',
           `priority:${priority}`,
-          priority === 'none' ? 'Clear the priority' : `Set priority: ${PRIORITY_LABELS[priority]}`,
+          priority === 'none'
+            ? t('commands.clearPriority')
+            : t('commands.setPriority', { priority: priorityLabel(cardWords, priority) }),
           { type: 'set-priority', priority },
-          ['priority'],
+          keywordsOf(t, 'priority'),
         );
     add(
       'Card',
       'block',
-      card.blocked ? 'Unblock the card' : 'Mark the card blocked',
+      card.blocked ? t('commands.unblock') : t('commands.block'),
       { type: 'set-blocked', blocked: !card.blocked },
-      ['blocked'],
+      keywordsOf(t, 'blocked'),
     );
-    if (card.claim === 'none') add('Card', 'claim', 'Claim the card', { type: 'claim-card', claim: true }, ['claim']);
+    if (card.claim === 'none')
+      add('Card', 'claim', t('commands.claim'), { type: 'claim-card', claim: true }, keywordsOf(t, 'claim'));
     if (card.claim === 'mine')
-      add('Card', 'release', 'Release my claim', { type: 'claim-card', claim: false }, ['claim', 'release']);
+      add('Card', 'release', t('commands.releaseMine'), { type: 'claim-card', claim: false }, keywordsOf(t, 'release'));
     if (card.claim === 'other') {
-      add('Card', 'release', 'Release the claim…', { type: 'confirm-claim', ask: 'release' }, ['claim', 'release']);
-      add('Card', 'take-over', 'Take over the claim…', { type: 'confirm-claim', ask: 'take-over' }, ['claim']);
+      add(
+        'Card',
+        'release',
+        t('commands.releaseOther'),
+        { type: 'confirm-claim', ask: 'release' },
+        keywordsOf(t, 'release'),
+      );
+      add(
+        'Card',
+        'take-over',
+        t('commands.takeOver'),
+        { type: 'confirm-claim', ask: 'take-over' },
+        keywordsOf(t, 'claim'),
+      );
     }
-    add('Card', 'archive', 'Archive the card', { type: 'archive-card' });
+    add('Card', 'archive', t('commands.archive'), { type: 'archive-card' });
   }
 
   if (board) {
     const { view } = board;
     const set = (patch: Partial<CardView>): CommandAction => ({ type: 'set-view', view: { ...view, ...patch } });
-    const filter = (id: string, name: string, on: boolean, action: CommandAction, keywords: string[]) =>
-      add('Filter', id, `${on ? 'Remove filter' : 'Filter'}: ${name}`, action, ['filter', 'show', ...keywords]);
+    const filter = (id: string, name: string, on: boolean, action: CommandAction, extra: string[]) =>
+      add('Filter', id, on ? t('commands.filterOff', { name }) : t('commands.filterOn', { name }), action, [
+        ...keywordsOf(t, 'filter'),
+        ...extra,
+      ]);
     for (const priority of PRIORITY_ORDER)
       filter(
         `filter-priority:${priority}`,
-        PRIORITY_LABELS[priority],
+        priorityLabel(cardWords, priority),
         view.priorities.includes(priority),
         set({ priorities: toggle(view.priorities, priority) }),
-        ['priority'],
+        keywordsOf(t, 'priority'),
       );
-    filter('filter-blocked', 'Blocked', view.blocked, set({ blocked: !view.blocked }), []);
-    filter('filter-waiting', 'Waiting on others', view.waiting, set({ waiting: !view.waiting }), [
-      'blocker',
-      'dependency',
-    ]);
+    filter('filter-blocked', t('commands.blocked'), view.blocked, set({ blocked: !view.blocked }), []);
+    filter(
+      'filter-waiting',
+      t('commands.waiting'),
+      view.waiting,
+      set({ waiting: !view.waiting }),
+      keywordsOf(t, 'waiting'),
+    );
     for (const due of DUES)
-      filter(`filter-due:${due}`, DUE_LABELS[due], view.due === due, set({ due: view.due === due ? null : due }), [
-        'due',
-        'date',
-      ]);
+      filter(
+        `filter-due:${due}`,
+        dueLabel(cardWords, due),
+        view.due === due,
+        set({ due: view.due === due ? null : due }),
+        keywordsOf(t, 'due'),
+      );
     const me = board.members.find((m) => m.me);
     filter(
       'filter-assignee:me',
-      'Assigned to me',
+      t('commands.assignedToMe'),
       view.assignee === 'me',
       set({ assignee: view.assignee === 'me' ? null : 'me' }),
-      ['assignee', 'mine', ...(me ? [me.name] : [])],
+      [...keywordsOf(t, 'mine'), ...(me ? [me.name] : [])],
     );
     filter(
       'filter-assignee:none',
-      'Unassigned',
+      t('commands.unassigned'),
       view.assignee === 'none',
       set({ assignee: view.assignee === 'none' ? null : 'none' }),
-      ['assignee', 'nobody'],
+      keywordsOf(t, 'nobody'),
     );
     for (const member of board.members)
       if (!member.me)
         filter(
           `filter-assignee:${member.id}`,
-          `Assigned to ${member.name}`,
+          t('commands.assignedTo', { name: member.name }),
           view.assignee === member.id,
           set({ assignee: view.assignee === member.id ? null : member.id }),
-          ['assignee'],
+          keywordsOf(t, 'assignee'),
         );
     for (const label of board.labels)
       filter(
         `filter-label:${label.id}`,
-        `Label ${label.name}`,
+        t('commands.label', { name: label.name }),
         view.labels.includes(label.id),
         set({ labels: toggle(view.labels, label.id) }),
-        ['label', 'tag'],
+        keywordsOf(t, 'label'),
       );
     for (const milestone of board.milestones)
       filter(
         `filter-milestone:${milestone.id}`,
-        `Milestone ${milestone.name}`,
+        t('commands.milestone', { name: milestone.name }),
         view.milestone === milestone.id,
         set({ milestone: view.milestone === milestone.id ? null : milestone.id }),
-        ['milestone'],
+        keywordsOf(t, 'milestone'),
       );
     if (filtering(view))
-      add('Filter', 'clear-filters', 'Clear filters', set({ ...EMPTY_VIEW, sort: view.sort }), [
-        'filter',
-        'reset',
-        'all',
-      ]);
+      add(
+        'Filter',
+        'clear-filters',
+        t('commands.clearFilters'),
+        set({ ...EMPTY_VIEW, sort: view.sort }),
+        keywordsOf(t, 'clear'),
+      );
     for (const sort of SORTS)
       if (sort !== view.sort)
-        add('Board', `sort:${sort}`, `Sort by ${SORT_LABELS[sort].toLowerCase()}`, set({ sort }), ['sort', 'order']);
+        add(
+          'Board',
+          `sort:${sort}`,
+          t('commands.sortBy', { sort: sortLabel(cardWords, sort).toLowerCase() }),
+          set({ sort }),
+          keywordsOf(t, 'sort'),
+        );
     if (board.owner)
-      add('Board', 'settings', 'Workspace settings', { type: 'open-settings', workspaceId: board.workspaceId }, [
-        'labels',
-        'rename',
-        'repository',
-      ]);
+      add(
+        'Board',
+        'settings',
+        t('commands.settings'),
+        { type: 'open-settings', workspaceId: board.workspaceId },
+        keywordsOf(t, 'settings'),
+      );
   }
 
   for (const workspace of context.workspaces)
     if (workspace.id !== board?.workspaceId)
-      add('Go to', `workspace:${workspace.id}`, workspace.name, { type: 'open-workspace', workspaceId: workspace.id }, [
-        'workspace',
-        'board',
-      ]);
+      add(
+        'Go to',
+        `workspace:${workspace.id}`,
+        workspace.name,
+        { type: 'open-workspace', workspaceId: workspace.id },
+        keywordsOf(t, 'workspace'),
+      );
 
   for (const theme of ['light', 'dark', 'system'] as const)
     if (theme !== context.theme)
-      add('App', `theme:${theme}`, `Theme: ${THEME_LABELS[theme]}`, { type: 'set-theme', theme }, [
-        'theme',
-        'appearance',
-        'mode',
-      ]);
-  add('App', 'notifications', 'Open notifications', { type: 'open-notifications' }, ['bell', 'unread', 'inbox']);
-  add('App', 'shortcuts', 'Keyboard shortcuts', { type: 'show-shortcuts' }, ['keys', 'help', 'hotkeys']);
+      add('App', `theme:${theme}`, t(`commands.theme.${theme}`), { type: 'set-theme', theme }, keywordsOf(t, 'theme'));
+  add(
+    'App',
+    'notifications',
+    t('commands.notifications'),
+    { type: 'open-notifications' },
+    keywordsOf(t, 'notifications'),
+  );
+  add('App', 'shortcuts', t('commands.shortcuts'), { type: 'show-shortcuts' }, keywordsOf(t, 'shortcuts'));
   return commands.toSorted((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group));
 }
 
 /** The command that pins a card titled by the query, on the board on screen: listed last. */
-export function createCardCommand(context: CommandContext, query: string): Command | null {
+export function createCardCommand(context: CommandContext, query: string, t: Settings): Command | null {
   const title = query.trim();
   if (!context.board || !title) return null;
   return {
     id: 'create-card',
     group: 'Create',
-    label: `Create card “${title}”`,
+    label: t('commands.createCard', { title }),
     keywords: [],
     action: { type: 'create-card', title },
   };
@@ -278,4 +340,5 @@ export function matchCommands<C extends Pick<Command, 'label' | 'keywords'>>(
 }
 
 /** "5 results", "1 result", "No results": what the palette says as the list changes. */
-export const resultCount = (n: number) => (n === 0 ? 'No results' : `${n} ${n === 1 ? 'result' : 'results'}`);
+export const resultCount = (n: number, t: Settings): string =>
+  n === 0 ? t('commands.noResults') : t('commands.results', { count: n });

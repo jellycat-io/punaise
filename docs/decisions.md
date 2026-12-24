@@ -854,9 +854,10 @@ now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 
 The owner's calls: "The out close on the toast is weird and they should be on the bottom right",
 and one slim footer everywhere instead of the full one on pages and the slim one on boards.
 
-- **One footer, every page**, signed in or out: Privacy, Legal notice, Source, then "© 2026" with
-  the publisher and, from `sm` up, the version with its sha, in one 33 px line that never wraps
-  ("A footer on one line"). The full footer's brand block, Product and
+- **One footer, every page**, signed in or out: Privacy, Legal notice, Source, the other
+  language, then "© 2026" with the publisher and, from `sm` up, the version with its sha, in one
+  33 px line ("A footer on one line"); where the links don't fit on one line (French at 320 px),
+  it wraps instead of cutting a link off. The full footer's brand block, Product and
   Project groups are gone: the sidebar is the navigation, and the security policy and MCP setup
   are reached from the repository. The footer stays the `contentinfo` landmark with one `<nav>`,
   "Legal and source"; every link stays 24 px tall. The mark's contrast pair goes with it.
@@ -1934,11 +1935,49 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   the grid of five equal boxes read as generated; a transcript shows the tool doing the thing.
 - **Trace's collapsible parts live in `src/components/ui/trace-collapsible.tsx`**, a local
   adaptation of the stock part. Why: the card activity uses them and the landing page doesn't, so
-  in one file they put Base UI's Collapsible in the chunk both share, which took the visitor's
-  script to 101.8 kB, over its 100 kB budget; apart, it measures 97.4 kB.
+  in one file they put Base UI's Collapsible in the chunk both share, in every visitor's download.
 - **The live board ends in a slim strip** (the owner: "The bottom of the board animation in the
   hero could use some work too (the pause button and the line next to it)"): six step segments,
   the current one filling over its step and freezing on pause, then a ghost pause button beside
   the caption. The violet fill holds 3:1 on its track and on the page. Why: the outlined square
   and the bare line read as unfinished, and the segments show where the loop is without more
   text.
+
+## 2026-12-24 · French
+
+- **The app speaks English and French** (the owner: "The app is named Punaise and we don't have a
+  french translation, we should do it"): the web app, the landing page, sign-in, the legal notice,
+  the privacy notice and the MCP consent page. What agents read stays English: the MCP tools'
+  names, descriptions and messages, and the database's errors, which the UI shows as they come.
+  The plan is `docs/plans/i18n.md`.
+- **French lives under `/fr`, with `hreflang`** (the owner's pick, "/fr with hreflang"): `/fr`,
+  `/fr/legal`, `/fr/privacy` are indexed beside their English pages, each naming the three
+  addresses (`en`, `fr`, `x-default`) in a `Link` header and in the page's head; the app's routes
+  sit under `/fr` too, and links keep the prefix. Why: crawlers send no language, so only a
+  separate address gets a French page indexed.
+- **A page load at an English address moves to its French twin** for someone who picked French,
+  or a French browser with no choice yet, before the first render; whoever picked English is never
+  moved. Why: the owner's ruling (French for French browsers) without a server redirect, which
+  crawlers would never trigger anyway and which could not read the stored choice.
+- **The choice is made in the account menu and the footer and kept per browser**
+  (`punaise.lang`), as the theme. Why: the landing page and sign-in have no account to read.
+- **i18next with react-i18next** (the owner: "Go i18next/react-i18next"), namespaces per area,
+  each language a chunk loaded when needed, typed against the English catalogue so a missing key
+  fails `tsc`; `tests/i18n.test.ts` checks both catalogues hold the same keys and that the French
+  keeps its typography.
+- **No size budget for the landing page** (the owner: "nobody asked for it"). The landing page
+  keeps its own chunk apart from the app, with no supabase-js and no board code, and its size is
+  reported, not limited.
+- **"Vous", and times as "12:50"** (the owner picked both). Buttons are infinitives; French
+  typography throughout (a non-breaking space before `:` and inside « », a narrow one before `;`,
+  `?` and `!`, the apostrophe ’).
+- **A workspace created in French gets French default columns** (the owner: "French defaults"):
+  "À faire", "En cours", "En revue", "Terminé". The web app sends the page's language as the
+  insert's `Accept-Language`, which the setup trigger reads; any other caller gets the English
+  names, and no column stores the language. Neither set marks a ready or done column, so
+  `next_card` behaves as before.
+- **Dates are formatted by date-fns** (the owner: "don't forget date formats too. use date-fns if
+  it isn't already the case"), with its `enGB` and `fr` locales passed in explicitly and
+  `@date-fns/tz` for a named time zone, the viewer's by default. The app's own month tables and
+  `Intl.RelativeTimeFormat` go. Why: date-fns builds its own strings, so the words don't move
+  with the browser's ICU data, and it has the French ones.

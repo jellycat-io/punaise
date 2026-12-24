@@ -1,5 +1,6 @@
 import { Plug } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Bone, BoneLines, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { MultiSelect } from '@/components/multi-select';
@@ -20,6 +21,7 @@ type Details = { authorizationId: string; clientId: string; clientName: string; 
  * no known name gets a mark or colour here (docs/decisions.md, "Client colours after consent, no marks").
  */
 export function Consent({ authorizationId }: { authorizationId: string | null }) {
+  const { t } = useTranslation('settings');
   const [details, setDetails] = useState<Details | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
@@ -27,7 +29,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const id = useId();
-  useTitle('Authorize an MCP client');
+  useTitle(t('consent.title'));
 
   useEffect(() => {
     if (!authorizationId) return;
@@ -60,7 +62,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
   if (!authorizationId)
     return (
       <p role="alert" className="p-8 text-sm text-destructive">
-        This page needs an authorization id.
+        {t('consent.noId')}
       </p>
     );
   if (error && !details)
@@ -72,7 +74,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
   if (!details)
     return (
       <Loading
-        label="Loading the authorization"
+        label={t('consent.loading')}
         className="mx-auto mt-16 w-full max-w-md space-y-6 rounded-xl border bg-card p-6"
       >
         <div className="flex items-start gap-3">
@@ -137,45 +139,48 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
       <div className="flex items-start gap-3">
         <Plug className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 space-y-2 wrap-anywhere">
-          <h1 className="font-semibold">Authorize an MCP client</h1>
+          <h1 className="font-semibold">{t('consent.title')}</h1>
           <p className="text-sm">
-            A client that calls itself <q className="font-medium">{details.clientName}</q> is asking for access. Any app
-            can pick that name, so authorize it only if you just connected it yourself.
+            <Trans
+              t={t}
+              i18nKey="consent.claim"
+              values={{ name: details.clientName }}
+              components={{ name: <q className="font-medium" /> }}
+            />
           </p>
           <p className="text-sm text-muted-foreground">
-            It will act as you, only on the workspaces you pick and the actions you tick. Everything it does shows on
-            the board as “via {details.clientName}”. You can revoke it at any time in Connections.
+            {t('consent.scope', { via: t('clientBadge.via', { name: details.clientName }) })}
           </p>
         </div>
       </div>
 
       <div className="space-y-2">
         <label htmlFor={`${id}-ws`} className="block text-xs font-semibold text-muted-foreground uppercase">
-          Workspaces
+          {t('consent.workspaces')}
         </label>
         {workspaces.length === 0 ? (
-          !error && <p className="text-sm text-muted-foreground">Create a workspace first.</p>
+          !error && <p className="text-sm text-muted-foreground">{t('consent.noWorkspace')}</p>
         ) : (
           <MultiSelect
             id={`${id}-ws`}
             options={workspaces.map((w) => ({ value: w.id, label: w.name }))}
             value={[...chosen]}
             onChange={(value) => setChosen(new Set(value))}
-            count={(n) => (n === 0 ? 'None picked' : n === 1 ? '1 workspace picked' : `${n} workspaces picked`)}
-            placeholder="Search workspaces"
-            empty="No workspace matches."
+            count={(n) => (n === 0 ? t('consent.nonePicked') : t('consent.picked', { count: n }))}
+            placeholder={t('consent.search')}
+            empty={t('consent.noMatch')}
           />
         )}
       </div>
 
       <ActionCheckboxes
         idPrefix={id}
-        legend="Actions"
+        legend={t('consent.actions')}
         selected={actions}
         onToggle={(a) => setActions(toggle(actions, a))}
       />
 
-      <p className="text-xs break-all text-muted-foreground">Returns to {details.redirectUri}</p>
+      <p className="text-xs break-all text-muted-foreground">{t('consent.returnsTo', { uri: details.redirectUri })}</p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}
@@ -183,19 +188,19 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
       )}
       {incomplete && (
         <p id={`${id}-incomplete`} className="text-sm text-muted-foreground">
-          Pick at least one workspace and tick one action to authorize.
+          {t('consent.incomplete')}
         </p>
       )}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" disabled={busy} onClick={() => void deny()}>
-          Deny
+          {t('consent.deny')}
         </Button>
         <Button
           disabled={busy || incomplete}
           aria-describedby={incomplete ? `${id}-incomplete` : undefined}
           onClick={() => void approve()}
         >
-          Authorize
+          {t('consent.authorize')}
         </Button>
       </div>
     </div>

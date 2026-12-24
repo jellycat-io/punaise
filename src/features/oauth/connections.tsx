@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Bone, Loading } from '@/components/loading';
 import { ClientIcon } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
@@ -9,11 +10,12 @@ import { clientSource } from '@/domain/clients.ts';
 import { ago, day, moment } from '@/domain/when.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { ACTION_LABELS } from './actions.ts';
 import { GrantEditor } from './grant-editor.tsx';
 
 /** The MCP clients this user authorized, per workspace, and the way to cut them off. */
 export function Connections() {
+  const { t } = useTranslation('settings');
+  const { t: tw } = useTranslation('words');
   const [grants, setGrants] = useState<Grant[] | null>(null);
   const [uses, setUses] = useState<Map<string, ClientUse>>(new Map());
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export function Connections() {
   // The client whose Change access button takes focus when it next mounts: once its editor
   // closes, saved or cancelled, keyboard and screen-reader users stay where they were.
   const focusAfter = useRef<string | null>(null);
-  useTitle('Connections');
+  useTitle(t('connections.title'));
 
   const load = useCallback(
     () =>
@@ -47,7 +49,7 @@ export function Connections() {
     try {
       await revokeClient(supabase, clientId);
       setError(null);
-      notifySuccess(`${name} is revoked.`);
+      notifySuccess(t('connections.revoked', { name }));
     } catch (e) {
       setError((e as Error).message);
     }
@@ -60,7 +62,7 @@ export function Connections() {
   }
 
   async function saved(clientId: string, name: string) {
-    notifySuccess(`${name}'s access is saved.`);
+    notifySuccess(t('connections.saved', { name }));
     await load();
     close(clientId);
   }
@@ -80,10 +82,8 @@ export function Connections() {
   return (
     <div className="mx-auto w-full max-w-xl space-y-6 px-4 py-10">
       <div>
-        <h1 className="text-lg font-semibold">Connections</h1>
-        <p className="text-sm text-muted-foreground">
-          MCP clients you authorized. Each one sees only the workspaces and actions listed here.
-        </p>
+        <h1 className="text-lg font-semibold">{t('connections.title')}</h1>
+        <p className="text-sm text-muted-foreground">{t('connections.intro')}</p>
       </div>
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -91,7 +91,7 @@ export function Connections() {
         </p>
       )}
       {grants === null && !error && (
-        <Loading label="Loading the connections" className="space-y-6">
+        <Loading label={t('connections.loading')} className="space-y-6">
           {[0, 1].map((i) => (
             <div key={i} aria-hidden="true" className="space-y-3 rounded-xl border bg-card p-4">
               <div className="flex items-start justify-between gap-3">
@@ -107,10 +107,10 @@ export function Connections() {
           ))}
         </Loading>
       )}
-      {grants?.length === 0 && <p className="text-sm text-muted-foreground">No client authorized.</p>}
+      {grants?.length === 0 && <p className="text-sm text-muted-foreground">{t('connections.none')}</p>}
       {clients.map(([clientId, name]) => {
         const use = uses.get(clientId);
-        const hint = clientSource(use?.redirect_uris ?? null);
+        const hint = clientSource(tw, use?.redirect_uris ?? null);
         return (
           <section
             key={clientId}
@@ -134,7 +134,8 @@ export function Connections() {
                 <ClientDates id={`client-${clientId}-dates`} use={use} />
               </div>
               <Button variant="destructive" size="sm" onClick={() => void revoke(clientId, name)}>
-                Revoke<span className="sr-only"> {name}</span>
+                {t('connections.revoke')}
+                <span className="sr-only"> {name}</span>
               </Button>
             </div>
             {editing === clientId ? (
@@ -155,7 +156,7 @@ export function Connections() {
                         <span className="font-medium">{g.workspace?.name}</span>
                         {g.actions.map((a) => (
                           <Badge key={a} variant="secondary">
-                            {ACTION_LABELS[a]}
+                            {t(`grant.actions.${a}.label`)}
                           </Badge>
                         ))}
                       </li>
@@ -172,7 +173,8 @@ export function Connections() {
                   size="sm"
                   onClick={() => setEditing(clientId)}
                 >
-                  Change access<span className="sr-only"> for {name}</span>
+                  {t('connections.change')}
+                  <span className="sr-only"> {t('connections.changeFor', { name })}</span>
                 </Button>
               </>
             )}
@@ -186,18 +188,20 @@ export function Connections() {
 
 /** "Last used 3 hours ago · Connected 23 Dec 2026", each with its exact time in `<time>`. */
 function ClientDates({ id, use }: { id: string; use: ClientUse | undefined }) {
+  const { t } = useTranslation('settings');
+  const { t: tw } = useTranslation('words');
   return (
     <p id={id} className="text-sm text-muted-foreground">
       <span className="whitespace-nowrap">
         {use?.last_used_at ? (
           <>
-            Last used{' '}
-            <time dateTime={use.last_used_at} title={moment(use.last_used_at)}>
-              {ago(use.last_used_at)}
+            {t('connections.lastUsed')}{' '}
+            <time dateTime={use.last_used_at} title={moment(tw, use.last_used_at)}>
+              {ago(tw, use.last_used_at)}
             </time>
           </>
         ) : (
-          'Never used'
+          t('connections.neverUsed')
         )}
       </span>
       {use?.connected_at && (
@@ -205,9 +209,9 @@ function ClientDates({ id, use }: { id: string; use: ClientUse | undefined }) {
           <span aria-hidden="true"> · </span>
           <span className="sr-only">, </span>
           <span className="whitespace-nowrap">
-            Connected{' '}
-            <time dateTime={use.connected_at} title={moment(use.connected_at)}>
-              {day(use.connected_at)}
+            {t('connections.connected')}{' '}
+            <time dateTime={use.connected_at} title={moment(tw, use.connected_at)}>
+              {day(tw, use.connected_at)}
             </time>
           </span>
         </>

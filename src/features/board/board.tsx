@@ -1,5 +1,6 @@
 import { Archive, FolderGit2, Milestone as MilestoneIcon, Plus, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Bone, Loading } from '@/components/loading';
 import { Tip } from '@/components/tip';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -41,7 +42,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
 import { MilestonesSheet } from './milestones-sheet.tsx';
 import { BoardFilter } from './board-filter.tsx';
-import { SORT_LABELS } from '@/domain/card-words.ts';
+import { sortLabel } from '@/domain/card-words.ts';
 import { AddColumn } from './add-column.tsx';
 import { ColumnHeader } from './column-header.tsx';
 import { TileDetails } from './tile-details.tsx';
@@ -80,6 +81,8 @@ const focusCard = (cardId: string, fallback: string) =>
   );
 
 export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: string | null }) {
+  const { t } = useTranslation('board');
+  const { t: tw } = useTranslation('words');
   const { data, error, gone, reload, setData } = useBoard(workspaceId, cardId);
   const today = useToday();
   // What the sidebar's list already knows, so the loading toolbar matches the one coming.
@@ -101,7 +104,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   function changeView(next: CardView, { replace = false } = {}) {
     const search = viewSearch(next);
     navigate(cardId ? cardPath(workspaceId, cardId, search) : boardPath(workspaceId, search), { replace });
-    if (next.sort !== view.sort) announceSuccess(`Sorted by ${SORT_LABELS[next.sort].toLowerCase()}.`);
+    if (next.sort !== view.sort) announceSuccess(t('board.sorted', { sort: sortLabel(tw, next.sort).toLowerCase() }));
   }
   /** A column's cards as the board shows them: filtered, then sorted. */
   const shownIn = (columnId: string) =>
@@ -122,10 +125,12 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     if (said.current === filters) return;
     const timer = setTimeout(() => {
       said.current = filters;
-      announceSuccess(filters ? `Showing ${showing} of ${onBoard} cards.` : `Showing all ${onBoard} cards.`);
+      announceSuccess(
+        filters ? t('board.showing', { shown: showing, count: onBoard }) : t('board.showingAll', { count: onBoard }),
+      );
     }, 500);
     return () => clearTimeout(timer);
-  }, [said, filters, showing, onBoard]);
+  }, [said, filters, showing, onBoard, t]);
   useLeaveGoneWorkspace(gone);
   // A failed move, with the card it was for: the card's sheet shows only its own.
   const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
@@ -155,8 +160,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     if (!missing) return;
     // Not when the card is already leaving: the person deleted it here and was told so.
     if (leaveCard(board, () => requestAnimationFrame(() => document.getElementById(headingId)?.focus())))
-      notifyError('That card was deleted, or you can no longer see it.', { id: 'card-gone' });
-  }, [missing, board, headingId]);
+      notifyError(t('board.cardGone'), { id: 'card-gone' });
+  }, [missing, board, headingId, t]);
 
   // Moves reach the database one at a time, in the order they were made: a quick run of Alt+Arrow
   // presses lands as it was announced.
@@ -203,7 +208,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     moves.current = done.catch(() => undefined);
     done.then(
       () => {
-        if (across && !quiet) notifySuccess(`Moved “${card.title}” to ${column.name}.`);
+        if (across && !quiet) notifySuccess(t('board.moved', { title: card.title, column: column.name }));
       },
       (e: unknown) => {
         setFailure({ cardId: card.id, message: (e as Error).message });
@@ -236,19 +241,21 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     if (!column) return;
     const inColumn = shownIn(column.id);
     const at = inColumn.indexOf(card);
-    const title = `“${card.title}”`;
+    const title = card.title;
     const onTile = document.activeElement?.closest('[data-card-id]')?.getAttribute('data-card-id') === card.id;
-    if ((by === 'up' || by === 'down') && view.sort !== 'manual')
-      return announceSuccess('Reordering needs Manual sort.');
+    if ((by === 'up' || by === 'down') && view.sort !== 'manual') return announceSuccess(t('board.needsManual'));
     if (by === 'up' || by === 'down') {
       const to = by === 'up' ? at - 1 : at + 1;
       if (to < 0 || to >= inColumn.length)
-        return announceSuccess(`${title} is already ${by === 'up' ? 'first' : 'last'} in ${column.name}.`);
+        return announceSuccess(
+          t(by === 'up' ? 'board.alreadyFirst' : 'board.alreadyLast', { title, column: column.name }),
+        );
       void move(card, column, dropSlot(inColumn, card.id, to) ?? undefined, true);
-      announceSuccess(`${title} moved to ${to + 1} of ${inColumn.length} in ${column.name}.`);
+      announceSuccess(t('board.movedTo', { title, place: to + 1, count: inColumn.length, column: column.name }));
     } else {
       const next = data.columns[by === 'left' ? columnAt - 1 : columnAt + 1];
-      if (!next) return announceSuccess(`${title} is already in the ${by === 'left' ? 'first' : 'last'} column.`);
+      if (!next)
+        return announceSuccess(t(by === 'left' ? 'board.alreadyFirstColumn' : 'board.alreadyLastColumn', { title }));
       const count = shownIn(next.id).length + 1;
       // In the done column a card stops being overdue, so the filter may hide it there.
       const stillShown =
@@ -264,10 +271,10 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
         // Last in manual order; in another sort its place depends on the sort.
         announceSuccess(
           !stillShown
-            ? `${title} moved to ${next.name}, where the filter hides it.`
+            ? t('board.movedHidden', { title, column: next.name })
             : view.sort === 'manual'
-              ? `${title} moved to ${next.name}, ${count} of ${count}.`
-              : `${title} moved to ${next.name}.`,
+              ? t('board.movedLast', { title, column: next.name, count })
+              : t('board.movedSorted', { title, column: next.name }),
         );
       });
       return;
@@ -293,7 +300,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
       ...data,
       columns: [...others.slice(0, index), { ...column, position }, ...others.slice(index)],
     });
-    if (say) announceSuccess(`${column.name} moved to ${index + 1} of ${data.columns.length}.`);
+    if (say)
+      announceSuccess(t('board.columnMoved', { column: column.name, place: index + 1, count: data.columns.length }));
     const write = () => moveColumnBetween(supabase, columnId, { above: above?.id ?? null, below: below?.id ?? null });
     const done = moves.current.then(write, write);
     moves.current = done.catch(() => undefined);
@@ -311,7 +319,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     if (!column) return;
     const to = by === 'left' ? at - 1 : at + 1;
     if (to < 0 || to >= data.columns.length)
-      return announceSuccess(`${column.name} is already the ${by === 'left' ? 'first' : 'last'} column.`);
+      return announceSuccess(t(by === 'left' ? 'board.columnFirst' : 'board.columnLast', { column: column.name }));
     placeColumn(columnId, to, true);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-column-menu="${columnId}"]`)?.focus());
   }
@@ -324,7 +332,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   /** Pins a card in `column` and opens it. */
   async function pin(column: Column, title: string) {
     const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
-    notifySuccess(`Pinned “${card.title}” to ${column.name}.`);
+    notifySuccess(t('board.pinned', { title: card.title, column: column.name }));
     await reload();
     openCard(board, cardPath(workspaceId, card.id, query));
   }
@@ -355,7 +363,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           },
           createCard: async (title) => {
             const column = data.columns[0];
-            if (!column) throw new Error('Add a column before pinning a card.');
+            if (!column) throw new Error(t('board.noColumn'));
             await pin(column, title);
           },
           changeView,
@@ -373,7 +381,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     );
   if (!data)
     return (
-      <Loading label="Loading the board" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <Loading label={t('board.loading')} className="flex min-h-0 min-w-0 flex-1 flex-col">
         {/* The icons sit at the right, as in the real row: the repository's when the workspace has
             one, then milestones, archived and settings (an owner's; most boards are their owner's). */}
         <div className="flex items-center gap-1 px-6 pt-5 pb-3">
@@ -398,8 +406,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           {[3, 2, 1].map((tiles, i) => (
             <div key={i} aria-hidden="true" className="flex w-70 shrink-0 flex-col gap-2 rounded-xl bg-column p-2">
               <Bone className="m-1 h-5 w-24" />
-              {Array.from({ length: tiles }, (_, t) => (
-                <div key={t} className="space-y-2 rounded-lg border bg-card px-3 py-2.5">
+              {Array.from({ length: tiles }, (_, n) => (
+                <div key={n} className="space-y-2 rounded-lg border bg-card px-3 py-2.5">
                   <Bone className="h-4 w-full" />
                   <Bone className="h-4 w-1/2" />
                 </div>
@@ -422,13 +430,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     navigate(board);
     // Not focusCard: the tile is still drawn until the reload lands, and focus would drop with it.
     requestAnimationFrame(() => document.getElementById(archivedButtonId)?.focus());
-    notifySuccess('Card archived.', {
+    notifySuccess(t('board.cardArchived'), {
       action: {
-        label: 'Undo',
+        label: t('board.undo'),
         onClick: () =>
           void restoreCard(supabase, card.id).then(
             () => {
-              notifySuccess(`Restored “${card.title}”.`);
+              notifySuccess(t('board.restored', { title: card.title }));
               return reload();
             },
             (e: Error) => notifyError(e.message),
@@ -452,12 +460,12 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           </h1>
           {data.workspace.repository && <RepositoryLink repository={data.workspace.repository} />}
           <Tip
-            label="Milestones"
+            label={t('board.milestones')}
             render={
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Milestones"
+                aria-label={t('board.milestones')}
                 className="text-muted-foreground"
                 onClick={() => setMilestonesOpen(true)}
               />
@@ -466,13 +474,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             <MilestoneIcon aria-hidden="true" />
           </Tip>
           <Tip
-            label="Archived cards"
+            label={t('board.archived')}
             render={
               <Button
                 id={archivedButtonId}
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Archived cards"
+                aria-label={t('board.archived')}
                 className="text-muted-foreground"
                 onClick={() => setArchivedOpen(true)}
               />
@@ -482,11 +490,11 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           </Tip>
           {data.me.owner && (
             <Tip
-              label="Settings"
+              label={t('board.settings')}
               render={
                 <AppLink
                   to={`/w/${workspaceId}/settings`}
-                  aria-label="Settings"
+                  aria-label={t('board.settings')}
                   className={buttonVariants({ variant: 'ghost', size: 'icon-sm', className: 'text-muted-foreground' })}
                 />
               }
@@ -556,17 +564,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 onColumnDragStart={(event) => columnDrag.start(event, column.id)}
                 onRename={async (name) => {
                   await renameColumn(supabase, column.id, name);
-                  announceSuccess(`${column.name} renamed to ${name}.`);
+                  announceSuccess(t('board.renamed', { from: column.name, to: name }));
                   await reload();
                 }}
                 onToggleDone={() =>
                   void setDoneColumn(supabase, workspaceId, column.done ? null : column.id).then(
                     () => {
-                      announceSuccess(
-                        column.done
-                          ? `${column.name} is no longer the done column.`
-                          : `${column.name} is now the done column.`,
-                      );
+                      announceSuccess(t(column.done ? 'board.doneOff' : 'board.doneOn', { column: column.name }));
                       return reload();
                     },
                     (e: Error) => notifyError(e.message),
@@ -575,11 +579,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 onToggleReady={() =>
                   void setReadyColumn(supabase, workspaceId, column.ready ? null : column.id).then(
                     () => {
-                      announceSuccess(
-                        column.ready
-                          ? `${column.name} is no longer the ready column.`
-                          : `${column.name} is now the ready column.`,
-                      );
+                      announceSuccess(t(column.ready ? 'board.readyOff' : 'board.readyOn', { column: column.name }));
                       return reload();
                     },
                     (e: Error) => notifyError(e.message),
@@ -589,7 +589,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 onDeleteColumn={async () => {
                   const index = data.columns.indexOf(column);
                   await deleteColumn(supabase, column.id);
-                  notifySuccess(`Deleted the column “${column.name}”.`);
+                  notifySuccess(t('board.columnDeleted', { column: column.name }));
                   await reload();
                   const next = data.columns[index + 1] ?? data.columns[index - 1];
                   requestAnimationFrame(() =>
@@ -618,7 +618,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             id={addColumnId}
             onCreate={async (name) => {
               const column = await createColumn(supabase, workspaceId, name);
-              notifySuccess(`Added the column “${column.name}”.`);
+              notifySuccess(t('board.columnAdded', { column: column.name }));
               await reload();
               requestAnimationFrame(() =>
                 document.querySelector<HTMLElement>(`[data-column-menu="${column.id}"]`)?.focus(),
@@ -740,6 +740,7 @@ function BoardColumn(props: {
   onShift: (cardId: string, by: 'up' | 'down' | 'left' | 'right') => void;
   onCreate: (title: string) => Promise<void>;
 }) {
+  const { t } = useTranslation('board');
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -857,10 +858,10 @@ function BoardColumn(props: {
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            aria-label={`New card in ${props.column.name}`}
+            aria-label={t('column.newCard', { column: props.column.name })}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            placeholder="Card title"
+            placeholder={t('column.cardTitle')}
             maxLength={200}
             onKeyDown={(e) => {
               if (e.key !== 'Escape') return;
@@ -875,10 +876,10 @@ function BoardColumn(props: {
           )}
           <div className="flex gap-2">
             <Button type="submit" size="sm">
-              Pin card
+              {t('column.pin')}
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={cancel}>
-              Cancel
+              {t('cancel')}
             </Button>
           </div>
         </form>
@@ -890,7 +891,13 @@ function BoardColumn(props: {
           className="mt-1 justify-start text-muted-foreground"
           onClick={() => setAdding(true)}
         >
-          <Plus /> Add a card<span className="sr-only"> to {props.column.name}</span>
+          <Plus />{' '}
+          <Trans
+            t={t}
+            i18nKey="column.addCard"
+            values={{ column: props.column.name }}
+            components={{ sr: <span className="sr-only" /> }}
+          />
         </Button>
       )}
     </section>
@@ -902,15 +909,16 @@ function BoardColumn(props: {
  * or permission behind it, and lucide's generic glyph rather than GitHub's mark.
  */
 function RepositoryLink({ repository }: { repository: string }) {
+  const { t } = useTranslation('board');
   return (
     <Tip
-      label={`${repository} on GitHub`}
+      label={t('board.repositoryTip', { repository })}
       render={
         <a
           href={repositoryUrl(repository)}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`Open ${repository} on GitHub, in a new tab`}
+          aria-label={t('board.repositoryOpen', { repository })}
           className={buttonVariants({ variant: 'ghost', size: 'icon-sm', className: 'text-muted-foreground' })}
         />
       }

@@ -4,6 +4,7 @@
 import type { Session } from '@supabase/supabase-js';
 import { Plus, RotateCw } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   Sidebar,
@@ -35,6 +36,7 @@ export function AppSidebar(props: {
   /** Off on a signed-in `/`, which says a failed load itself. */
   announceErrors: boolean;
 }) {
+  const { t } = useTranslation('settings');
   const { session, profile, workspaceId, announceErrors } = props;
   const { workspaces, error, reload } = useWorkspaces();
   const { isMobile, setOpenMobile } = useSidebar();
@@ -48,7 +50,7 @@ export function AppSidebar(props: {
 
   return (
     <Sidebar collapsible="icon">
-      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col">
+      <nav aria-label={t('sidebar.nav')} className="flex min-h-0 flex-1 flex-col">
         {/* In the sheet, the logo stops short of the sheet's close button. */}
         <SidebarHeader className={isMobile ? 'pr-12' : undefined}>
           <SidebarMenu>
@@ -67,7 +69,7 @@ export function AppSidebar(props: {
         {/* Scrolls in the rail too, so a long list stays reachable by pointer. */}
         <SidebarContent className="group-data-[collapsible=icon]:overflow-y-auto">
           <SidebarGroup>
-            <SidebarGroupLabel render={<h2 />}>Workspaces</SidebarGroupLabel>
+            <SidebarGroupLabel render={<h2 />}>{t('sidebar.workspaces')}</SidebarGroupLabel>
             <SidebarMenu>
               {workspaces === null && !error && (
                 <>
@@ -107,14 +109,14 @@ export function AppSidebar(props: {
               })}
               <SidebarMenuItem ref={newItem}>
                 <SidebarMenuButton
-                  tooltip="New workspace"
+                  tooltip={t('newWorkspace.title')}
                   onClick={() => {
                     created.current = false;
                     setCreating(true);
                   }}
                 >
                   <Plus aria-hidden="true" />
-                  <span>New workspace</span>
+                  <span>{t('newWorkspace.title')}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -128,9 +130,9 @@ export function AppSidebar(props: {
                 </p>
                 <SidebarMenu className="pt-1">
                   <SidebarMenuItem>
-                    <SidebarMenuButton tooltip="Load the workspaces again" onClick={() => void reload()}>
+                    <SidebarMenuButton tooltip={t('workspaces.reload')} onClick={() => void reload()}>
                       <RotateCw aria-hidden="true" />
-                      <span>Load the workspaces again</span>
+                      <span>{t('workspaces.reload')}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 </SidebarMenu>
@@ -145,8 +147,8 @@ export function AppSidebar(props: {
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent finalFocus={() => !created.current && newItem.current?.querySelector('button')}>
           <DialogHeader>
-            <DialogTitle>New workspace</DialogTitle>
-            <DialogDescription>It starts with four columns: Backlog, In progress, Review and Done.</DialogDescription>
+            <DialogTitle>{t('newWorkspace.title')}</DialogTitle>
+            <DialogDescription>{t('newWorkspace.description')}</DialogDescription>
           </DialogHeader>
           <NewWorkspaceForm
             autoFocus

@@ -2,7 +2,9 @@
 // GitHub to link more, and the installations GitHub showed after a connection, to pick from. The
 // server routes and the database decide who may link what (docs/plans/github-app.md).
 import { ExternalLink } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { MultiSelect } from '@/components/multi-select';
 import { Label } from '@/components/ui/label';
@@ -24,8 +26,6 @@ import { askGithubRefresh, GITHUB_APP_SLUG, sessionToken } from '@/lib/github-ap
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const repositories = (n: number) => (n === 1 ? '1 repository' : `${n} repositories`);
-
 /** GitHub's page for the App: for an account that has it, the installation's settings. */
 const appOnGithub = (slug = '') => `https://github.com/apps/${encodeURIComponent(slug)}/installations/new`;
 
@@ -33,20 +33,20 @@ const appOnGithub = (slug = '') => `https://github.com/apps/${encodeURIComponent
  * Asks the server for a linking and goes to GitHub: its authorize page, which comes back with every
  * installation the person reaches, or with `install`, the page installing the App on an account.
  */
-async function connect(workspaceId: string, install = false): Promise<void> {
+async function connect(t: TFunction<'settings'>, workspaceId: string, install = false): Promise<void> {
   const res = await fetch('/github/start', {
     method: 'POST',
     headers: { authorization: `Bearer ${await sessionToken()}`, 'content-type': 'application/json' },
     body: JSON.stringify({ workspace: workspaceId, install }),
   });
   const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-  if (res.status === 401) throw new Error('You are signed out. Sign in again.');
-  if (!res.ok || !body.url)
-    throw new Error(body.error ? sentence(body.error) : 'GitHub could not be reached. Try again.');
+  if (res.status === 401) throw new Error(t('github.signedOut'));
+  if (!res.ok || !body.url) throw new Error(body.error ? sentence(body.error) : t('github.unreachable'));
   location.assign(body.url);
 }
 
 export function GithubAppSettings({ workspaceId, repository }: { workspaceId: string; repository: string | null }) {
+  const { t } = useTranslation('settings');
   const ids = { heading: useId(), error: useId() };
   const search = useSearch();
   const query = new URLSearchParams(search);
@@ -94,15 +94,13 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
   return (
     <section aria-labelledby={ids.heading} className="space-y-3">
       <h2 id={ids.heading} ref={heading} tabIndex={-1} className="text-sm font-semibold outline-none">
-        GitHub App
+        {t('github.heading')}
       </h2>
       {!GITHUB_APP_SLUG ? (
-        <p className="text-sm text-muted-foreground">The GitHub App is not set up on this server.</p>
+        <p className="text-sm text-muted-foreground">{t('github.notSetUp')}</p>
       ) : (
         <>
-          <p className="text-sm text-muted-foreground">
-            Shows the live state and checks of the pull requests cards link. Punaise only reads them.
-          </p>
+          <p className="text-sm text-muted-foreground">{t('github.intro')}</p>
           {choosing ? (
             <Choices
               nonce={nonce}
@@ -110,8 +108,8 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
               onLinked={async ({ covered, unlinked }) => {
                 notifySuccess(
                   [
-                    covered > 0 ? `Linked ${repositories(covered)}.` : '',
-                    unlinked.length > 0 ? `Unlinked ${unlinked.join(', ')}.` : '',
+                    covered > 0 ? t('github.linked', { count: covered }) : '',
+                    unlinked.length > 0 ? t('github.unlinked', { accounts: unlinked.join(', ') }) : '',
                   ]
                     .filter(Boolean)
                     .join(' '),
@@ -126,12 +124,12 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
             />
           ) : links === null ? (
             error ? null : (
-              <Loading label="Loading the GitHub installations">
+              <Loading label={t('github.loading')}>
                 <Bone className="h-12 w-full" />
               </Loading>
             )
           ) : links.length === 0 ? (
-            <p className="text-sm">No installation is linked.</p>
+            <p className="text-sm">{t('github.none')}</p>
           ) : (
             <ul className="divide-y rounded-xl border">
               {links.map((link) => (
@@ -139,7 +137,7 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
                   <div className="min-w-0 flex-1 basis-40">
                     <p className="truncate text-sm font-medium">{link.account}</p>
                     <p className="text-sm text-muted-foreground">
-                      {link.suspended ? 'Suspended on GitHub' : repositories(link.repositories)}
+                      {link.suspended ? t('github.suspended') : t('github.repositories', { count: link.repositories })}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -149,32 +147,32 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
                       rel="noopener noreferrer"
                       className="rounded-sm py-1 text-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      Change on GitHub
+                      {t('github.change')}
                       <ExternalLink aria-hidden="true" className="ml-1 inline size-3.5 align-[-2px]" />
-                      <span className="sr-only"> for {link.account} (opens GitHub in a new tab)</span>
+                      <span className="sr-only"> {t('github.changeFor', { account: link.account })}</span>
                     </a>
                     <Button
                       variant="outline"
                       size="sm"
-                      aria-label={`Update repositories for ${link.account}`}
-                      onClick={() => void run(() => connect(workspaceId))}
+                      aria-label={t('github.updateFor', { account: link.account })}
+                      onClick={() => void run(() => connect(t, workspaceId))}
                     >
-                      Update repositories
+                      {t('github.update')}
                     </Button>
                     <Button
                       variant="outline"
                       size="sm"
-                      aria-label={`Disconnect ${link.account}`}
+                      aria-label={t('github.disconnectFrom', { account: link.account })}
                       onClick={() =>
                         void run(async () => {
                           await unlinkGithubInstallation(supabase, workspaceId, link.installationId);
-                          notifySuccess(`Disconnected ${link.account}.`);
+                          notifySuccess(t('github.disconnected', { account: link.account }));
                           heading.current?.focus();
                           await load();
                         })
                       }
                     >
-                      Disconnect
+                      {t('github.disconnect')}
                     </Button>
                   </div>
                 </li>
@@ -183,17 +181,14 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
           )}
           {!choosing && (
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => void run(() => connect(workspaceId))}>Connect GitHub</Button>
-              <Button variant="outline" onClick={() => void run(() => connect(workspaceId, true))}>
-                Install on GitHub
+              <Button onClick={() => void run(() => connect(t, workspaceId))}>{t('github.connect')}</Button>
+              <Button variant="outline" onClick={() => void run(() => connect(t, workspaceId, true))}>
+                {t('github.install')}
               </Button>
             </div>
           )}
           {!choosing && links && links.length > 0 && (
-            <p className="text-sm text-muted-foreground">
-              To change which repositories this workspace reads, choose Update repositories. To give the App more, add
-              them on GitHub first.
-            </p>
+            <p className="text-sm text-muted-foreground">{t('github.howToChange')}</p>
           )}
           {error && (
             <p id={ids.error} role="alert" className="text-sm text-destructive">
@@ -221,6 +216,7 @@ function Choices(props: {
   onLinked: (saved: { covered: number; unlinked: string[] }) => Promise<void>;
   onClose: () => void;
 }) {
+  const { t } = useTranslation('settings');
   const { nonce, repository, onLinked, onClose } = props;
   const ids = { heading: useId(), hint: useId(), error: useId(), why: useId(), drop: useId() };
   const heading = useRef<HTMLHeadingElement>(null);
@@ -277,7 +273,7 @@ function Choices(props: {
     if (toSend.length === 0) {
       // Cleared first, so pressing again announces it again.
       setError(null);
-      queueMicrotask(() => setError(unchanged ? 'Nothing has changed.' : 'Pick a repository to link.'));
+      queueMicrotask(() => setError(unchanged ? t('github.unchanged') : t('github.pickOne')));
       return;
     }
     setBusy(true);
@@ -319,23 +315,21 @@ function Choices(props: {
       className="space-y-3 rounded-xl border p-4"
     >
       <h3 id={ids.heading} ref={heading} tabIndex={-1} className="text-sm font-semibold outline-none">
-        Choose what to link
+        {t('github.chooseHeading')}
       </h3>
       <p id={ids.hint} className="text-sm text-muted-foreground">
-        Punaise reads pull request status from the repositories you pick, for every member of this workspace.
+        {t('github.chooseHint')}
       </p>
       {loadError ? (
         <p role="alert" className="text-sm text-destructive">
           {loadError}
         </p>
       ) : choices === null ? (
-        <Loading label="Loading what GitHub showed">
+        <Loading label={t('github.loadingChoices')}>
           <Bone className="h-6 w-full" />
         </Loading>
       ) : choices.length === 0 ? (
-        <p className="text-sm">
-          GitHub showed no installation of the App you can reach. Close this, then install it with Install on GitHub.
-        </p>
+        <p className="text-sm">{t('github.noInstallation')}</p>
       ) : (
         <RepositoryPicker
           choices={choices}
@@ -351,7 +345,7 @@ function Choices(props: {
       )}
       {!error && choices && choices.length > 0 && toSend.length === 0 && (
         <p id={ids.why} className="text-sm text-muted-foreground">
-          {unchanged ? 'Nothing has changed.' : 'Pick a repository to link.'}
+          {unchanged ? t('github.unchanged') : t('github.pickOne')}
         </p>
       )}
       {error && (
@@ -375,11 +369,11 @@ function Choices(props: {
                     : undefined
             }
           >
-            Link selected
+            {t('github.linkSelected')}
           </Button>
         )}
         <Button variant="outline" onClick={() => void close()}>
-          {loadError || choices?.length === 0 ? 'Close' : 'Cancel'}
+          {loadError || choices?.length === 0 ? t('github.close') : t('github.cancel')}
         </Button>
       </div>
     </div>
@@ -396,6 +390,7 @@ function RepositoryPicker(props: {
   describedBy: string;
   onChange: (picked: Set<string>) => void;
 }) {
+  const { t } = useTranslation('settings');
   const { choices, picked, dropping, dropId, describedBy, onChange } = props;
   const input = useId();
   const options = choices.flatMap((c) =>
@@ -404,26 +399,26 @@ function RepositoryPicker(props: {
   const empty = choices.filter((c) => c.repos.length === 0).map((c) => c.account);
   return (
     <div className="space-y-2">
-      <Label htmlFor={input}>Repositories</Label>
+      <Label htmlFor={input}>{t('github.repositoriesLabel')}</Label>
       <MultiSelect
         id={input}
         options={options}
         value={[...picked]}
         onChange={(value) => onChange(new Set(value))}
-        count={(n) => (n === 0 ? 'None picked' : `${repositories(n)} picked`)}
-        placeholder="Search repositories"
-        empty="No repository matches."
+        count={(n) => (n === 0 ? t('github.nonePicked') : t('github.picked', { count: n }))}
+        placeholder={t('github.search')}
+        empty={t('github.noMatch')}
         describedBy={describedBy}
       />
       <div id={dropId} aria-live="polite">
         {dropping.map((c) => (
           <p key={c.installationId} className="text-sm text-muted-foreground">
-            Saving unlinks {repositories(c.others)} another owner linked in {c.account}, which GitHub does not show you.
+            {t('github.dropping', { count: c.others, account: c.account })}
           </p>
         ))}
       </div>
       {empty.length > 0 && (
-        <p className="text-sm text-muted-foreground">GitHub showed you no repository in {empty.join(', ')}.</p>
+        <p className="text-sm text-muted-foreground">{t('github.emptyIn', { accounts: empty.join(', ') })}</p>
       )}
     </div>
   );

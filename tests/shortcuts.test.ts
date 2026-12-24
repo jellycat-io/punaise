@@ -7,6 +7,9 @@ import {
   TYPING,
   type KeyPress,
 } from '../src/domain/shortcuts.ts';
+import { tFor } from './i18n-fixture.ts';
+
+const t = tFor('en', 'settings');
 
 const press = (key: string, mods: Partial<KeyPress> = {}): KeyPress => ({
   key,
@@ -19,7 +22,7 @@ const press = (key: string, mods: Partial<KeyPress> = {}): KeyPress => ({
 
 // Matches the way Element.closest would for the element itself, by its own selector text.
 const at = (selector: string) => ({ closest: (s: string) => (s.split(', ').includes(selector) ? {} : null) });
-const all = (mac: boolean) => shortcutSections(mac).flatMap((s) => s.shortcuts);
+const all = (mac: boolean) => shortcutSections(mac, t).flatMap((s) => s.shortcuts);
 
 describe('isPaletteKey', () => {
   test('Cmd+K on a Mac, Ctrl+K elsewhere, either case', () => {
@@ -96,6 +99,15 @@ describe('shortcutSections', () => {
     const lines = all(false).map((s) => s.keys.join('+'));
     expect(lines).toContain('Ctrl+K');
     expect(lines).toContain('Alt+←');
+  });
+
+  test('says the same shortcuts in French, keys unchanged', () => {
+    const fr = shortcutSections(true, tFor('fr', 'settings'));
+    const lines = fr.flatMap((s) => s.shortcuts).map((s) => `${s.keys.join('+')} ${s.what}`);
+    expect(lines).toContain('⌘+K Ouvrir la palette de commandes');
+    expect(lines).toContain('⌥ Option+↑ Monter la carte dans sa colonne');
+    expect(fr.map((s) => s.title)).toContain('Partout');
+    expect(lines).toHaveLength(all(true).length);
   });
 
   test('every single-key shortcut is marked, so the setting can name it', () => {

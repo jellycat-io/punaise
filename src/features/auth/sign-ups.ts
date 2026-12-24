@@ -1,7 +1,10 @@
 // Whether Supabase Auth takes new accounts, and plain words for its refusals. The setting lives in
-// Supabase alone (`disable_signup`); the sign-in page reads it rather than keeping a copy.
+// Supabase alone (`disable_signup`); the sign-in page reads it rather than keeping a copy. The two
+// constants below are the English texts and also mark those cases: the page shows them in its
+// language (`signInText` in sign-in.tsx).
 
 export const SIGN_UPS_CLOSED = 'New accounts are closed for now. Existing accounts sign in as usual.';
+export const SIGN_IN_FAILED = 'Sign-in failed. Try again.';
 
 // Supabase Auth's codes for a sign-in that would create an account while sign-ups are off, from
 // GitHub or an email link: `signup_disabled`, and `otp_disabled` for an email-only refusal.
@@ -20,10 +23,7 @@ export function signInErrorFromUrl(href: string): string | null {
   const url = new URL(href);
   for (const params of [url.searchParams, new URLSearchParams(url.hash.slice(1))]) {
     if (params.has('error')) {
-      return signInErrorText(
-        params.get('error_code') ?? undefined,
-        params.get('error_description') ?? 'Sign-in failed. Try again.',
-      );
+      return signInErrorText(params.get('error_code') ?? undefined, params.get('error_description') ?? SIGN_IN_FAILED);
     }
   }
   return null;

@@ -1,6 +1,7 @@
 // Known MCP clients by the name they registered with. The name is self-declared, so it only picks
 // a colour for a client the person already granted, never at consent (docs/decisions.md,
 // "Client colours after consent, no marks").
+import type { TFunction } from 'i18next';
 
 export type KnownClient = 'claude' | 'codex';
 
@@ -27,10 +28,10 @@ const CLAUDE_WEB_CALLBACKS = new Set([
  * client on the person's machine can register under any name. `redirectUris` is Supabase's
  * comma-separated list.
  */
-export function clientSource(redirectUris: string | null): 'Claude.ai or Desktop' | null {
+export function clientSource(t: TFunction<'words'>, redirectUris: string | null): string | null {
   const uris = (redirectUris ?? '')
     .split(',')
     .map((u) => u.trim())
     .filter(Boolean);
-  return uris.length > 0 && uris.every((u) => CLAUDE_WEB_CALLBACKS.has(u)) ? 'Claude.ai or Desktop' : null;
+  return uris.length > 0 && uris.every((u) => CLAUDE_WEB_CALLBACKS.has(u)) ? t('clients.claudeWeb') : null;
 }

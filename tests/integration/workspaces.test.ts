@@ -50,6 +50,29 @@ async function repositoryLog(db: board.Db, workspaceId: string) {
 describe.skipIf(process.env.PUNAISE_DB !== '1')('workspaces', () => {
   afterEach(cleanUp);
 
+  test('a new workspace gets its default columns in the page’s language, English by default', async () => {
+    const max = await testUser('max');
+    const names = async (language?: 'en' | 'fr') => {
+      const ws = await board.createWorkspace(max.db, `Lang ${language ?? 'none'}`, null, language);
+      const columns = await board.listColumns(max.db, ws.id);
+      return columns.map((c) => [c.name, c.done, c.ready]);
+    };
+    expect(await names('fr')).toEqual([
+      ['À faire', false, false],
+      ['En cours', false, false],
+      ['En revue', false, false],
+      ['Terminé', false, false],
+    ]);
+    const english = [
+      ['Backlog', false, false],
+      ['In progress', false, false],
+      ['Review', false, false],
+      ['Done', false, false],
+    ];
+    expect(await names('en')).toEqual(english);
+    expect(await names()).toEqual(english);
+  });
+
   test('an owner renames a workspace, and the log says from what to what', async () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');

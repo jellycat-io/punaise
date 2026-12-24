@@ -1,21 +1,22 @@
 // Creating a workspace: one form for the dialogs of the sidebar and of an empty `/`, a name and an
 // optional GitHub repository. A new workspace joins the shell's list and its board opens.
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { navigate } from '@/app/navigation.ts';
+import { currentLocale, currentPath, navigate } from '@/app/navigation.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
 import { createWorkspace, WORKSPACE_NAME_MAX } from '@/db/board.ts';
 import { parseGithubRepository } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { sentence } from '@/lib/utils.ts';
 
 /** What was refused, said next to the field it is about. */
 type Refusal = { field: 'name' | 'repository'; message: string };
 
 export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean; onCreated?: () => void }) {
+  const { t } = useTranslation('settings');
   const { reload } = useWorkspaces();
   const [name, setName] = useState('');
   const [repository, setRepository] = useState('');
@@ -27,24 +28,23 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
   async function create(event: FormEvent) {
     event.preventDefault();
     if (repository.trim() !== '') {
-      const parsed = parseGithubRepository(repository);
-      if (!parsed.ok) {
-        setRefusal({ field: 'repository', message: sentence(parsed.error) });
+      if (!parseGithubRepository(repository).ok) {
+        setRefusal({ field: 'repository', message: t('repository.invalid') });
         repositoryField.current?.focus();
         return;
       }
     }
     setBusy(true);
     try {
-      const workspace = await createWorkspace(supabase, name.trim(), repository);
+      const workspace = await createWorkspace(supabase, name.trim(), repository, currentLocale());
       setName('');
       setRepository('');
       setRefusal(null);
-      notifySuccess(`Created ${workspace.name}.`);
+      notifySuccess(t('newWorkspace.created', { name: workspace.name }));
       await reload();
       onCreated?.();
       // A signed-in `/` would only forward to the new board again, so the board takes its place.
-      navigate(`/w/${workspace.id}`, { replace: location.pathname === '/' });
+      navigate(`/w/${workspace.id}`, { replace: currentPath() === '/' });
     } catch (e) {
       setRefusal({ field: 'name', message: (e as Error).message });
     } finally {
@@ -63,7 +63,7 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
   return (
     <form className="space-y-4" onSubmit={(e) => void create(e)}>
       <div className="space-y-2">
-        <Label htmlFor={ids.name}>Name</Label>
+        <Label htmlFor={ids.name}>{t('newWorkspace.name')}</Label>
         <Input
           id={ids.name}
           autoFocus={autoFocus}
@@ -79,7 +79,11 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
       </div>
       <div className="space-y-2">
         <Label htmlFor={ids.repository}>
-          GitHub repository <span className="font-normal text-muted-foreground">(optional)</span>
+          <Trans
+            t={t}
+            i18nKey="newWorkspace.repository"
+            components={{ muted: <span className="font-normal text-muted-foreground" /> }}
+          />
         </Label>
         <Input
           id={ids.repository}
@@ -96,12 +100,12 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
           aria-describedby={invalid('repository') ? `${ids.hint} ${ids.error}` : ids.hint}
         />
         <p id={ids.hint} className="text-sm text-muted-foreground">
-          owner/name or a GitHub URL
+          {t('repository.hint')}
         </p>
         {error('repository')}
       </div>
       <Button type="submit" disabled={busy}>
-        Create
+        {t('newWorkspace.create')}
       </Button>
     </form>
   );

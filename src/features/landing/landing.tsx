@@ -2,20 +2,19 @@
 // connect an agent. Its own chunk: nothing here reaches supabase-js or the board (docs/plans/landing.md).
 import { ArrowDown, ArrowRight, Check, Copy } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Footer } from '@/app/footer.tsx';
 import { AppLink } from '@/app/link.tsx';
 import { hasNavigated, openFrom } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
-import { SIGN_UPS_CLOSED, signUpsClosed } from '@/features/auth/sign-ups.ts';
+import { signUpsClosed } from '@/features/auth/sign-ups.ts';
 import { ThemeControl } from '@/features/theme.tsx';
 import { DemoBoard } from './demo-board.tsx';
 import { PinField } from './pin-field.tsx';
 import { Code } from './code.tsx';
 import { SessionTranscript } from './session-transcript.tsx';
 import { cn } from '@/lib/utils.ts';
-
-const HEADING = 'A kanban board your coding agent can read.';
 
 /** Warms the app's chunk, so the sign-in page opens without a wait. */
 const preloadApp = () => void import('@/app/app.tsx');
@@ -65,6 +64,7 @@ function useSignUpsClosed(): boolean {
  * block takes focus, so it scrolls by keyboard where its lines are wider than the screen.
  */
 function CopyBlock({ label, text }: { label: string; text: string }) {
+  const { t } = useTranslation('landing');
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const statusId = useId();
   useEffect(() => {
@@ -88,7 +88,7 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
           variant="ghost"
           size="icon-sm"
           className="m-2 shrink-0"
-          aria-label={`Copy ${label}`}
+          aria-label={t('copy.button', { label })}
           aria-describedby={statusId}
           onClick={() =>
             void navigator.clipboard.writeText(text).then(
@@ -101,11 +101,7 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
         </Button>
       </div>
       <p id={statusId} role="status" className={state === 'failed' ? 'mt-2 text-sm text-destructive' : 'sr-only'}>
-        {state === 'copied'
-          ? 'Copied'
-          : state === 'failed'
-            ? 'Copying failed. Select the lines and copy them instead.'
-            : ''}
+        {state === 'copied' ? t('copy.copied') : state === 'failed' ? t('copy.failed') : ''}
       </p>
     </div>
   );
@@ -115,7 +111,9 @@ const PLUGIN = '/plugin marketplace add jellycat-io/punaise\n/plugin install pun
 const CODEX = '[mcp_servers.punaise]\nurl = "https://punaise.jellycat.fr/mcp"';
 
 export function Landing() {
-  useTitle(HEADING.replace(/\.$/, ''));
+  const { t } = useTranslation(['landing', 'common']);
+  const heading = t('heading');
+  useTitle(heading.replace(/\.$/, ''));
   const closed = useSignUpsClosed();
   const main = useRef<HTMLElement>(null);
   const copy = useRef<HTMLDivElement>(null);
@@ -130,14 +128,14 @@ export function Landing() {
         href="#main"
         className="sr-only rounded-md border bg-background text-sm focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2"
       >
-        Skip to content
+        {t('common:shell.skip')}
       </a>
       <header className="relative z-10 flex items-center gap-3 border-b bg-background px-4 py-2.5 sm:gap-4 sm:px-6">
         <AppLink to="/" className="wordmark block h-7 w-[6.125rem] shrink-0 rounded-sm font-semibold">
           <span className="sr-only forced-colors:not-sr-only">Punaise</span>
         </AppLink>
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-          <SignInLink className={buttonVariants({ size: 'sm', variant: 'ghost' })}>Sign in</SignInLink>
+          <SignInLink className={buttonVariants({ size: 'sm', variant: 'ghost' })}>{t('header.signIn')}</SignInLink>
           <ThemeControl />
         </div>
       </header>
@@ -148,11 +146,10 @@ export function Landing() {
             {/* The box the pin field keeps clear: the copy itself, without the padding. */}
             <div ref={copy} className="flex flex-col items-center">
               <h1 id="landing-heading" className="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-                {HEADING}
+                {heading}
               </h1>
               <p className="mt-6 max-w-xl text-lg text-pretty text-muted-foreground">
-                Punaise is a small board with an MCP server. A Claude Code or Codex session calls <Code>next_card</Code>
-                , gets the top card in Ready, and holds a claim on it for 4 hours while it works.
+                <Trans t={t} i18nKey="hero.subline" components={{ code: <Code /> }} />
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3">
                 {/* The glow is the pin field's violet; it brightens on hover and focus, and only the arrow moves. */}
@@ -163,16 +160,18 @@ export function Landing() {
                     'shadow-[0_0_28px_-6px_var(--color-primary)] transition-[background-color,box-shadow] hover:shadow-[0_0_36px_-2px_var(--color-primary)] focus-visible:shadow-[0_0_36px_-2px_var(--color-primary)]',
                   )}
                 >
-                  Sign in
+                  {t('hero.signIn')}
                   <ArrowRight className="transition-transform motion-safe:group-hover:translate-x-0.75 motion-safe:group-focus-visible:translate-x-0.75" />
                 </SignInLink>
                 <a href="#demo" className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), HERO_ACTION)}>
-                  Watch it run
+                  {t('hero.watch')}
                   <ArrowDown className="transition-transform motion-safe:group-hover:translate-y-0.5 motion-safe:group-focus-visible:translate-y-0.5" />
                 </a>
               </div>
               {/* Two lines reserved, so the notice arriving never moves the page. */}
-              <p className="mt-3 min-h-10 max-w-sm text-sm text-muted-foreground">{closed ? SIGN_UPS_CLOSED : ''}</p>
+              <p className="mt-3 min-h-10 max-w-sm text-sm text-muted-foreground">
+                {closed ? t('common:signIn.closed') : ''}
+              </p>
             </div>
           </div>
           <div id="demo" className="relative mx-auto max-w-3xl scroll-mt-6 px-6 pb-16">
@@ -182,29 +181,28 @@ export function Landing() {
 
         <section id="how" aria-labelledby="how-heading" className="mx-auto max-w-5xl px-6 py-16">
           <h2 id="how-heading" className="text-2xl font-semibold tracking-tight">
-            A session, abridged
+            {t('transcript.heading')}
           </h2>
           <SessionTranscript />
         </section>
 
         <section aria-labelledby="connect-heading" className="mx-auto max-w-5xl px-6 pb-20">
           <h2 id="connect-heading" className="text-2xl font-semibold tracking-tight">
-            Connect your agent
+            {t('connect.heading')}
           </h2>
           {/* min-w-0 on each item, so a long line scrolls inside its block instead of widening the page. */}
           <div className="mt-6 grid gap-8 md:grid-cols-2">
             <div className="min-w-0">
               <p className="text-sm text-muted-foreground">
-                Claude Code: install the plugin. It adds <Code>/punaise:pickup</Code> and <Code>/punaise:handoff</Code>.
+                <Trans t={t} i18nKey="connect.claude" components={{ code: <Code /> }} />
               </p>
-              <CopyBlock label="the plugin commands" text={PLUGIN} />
+              <CopyBlock label={t('connect.claudeLabel')} text={PLUGIN} />
             </div>
             <div className="min-w-0">
               <p className="text-sm text-muted-foreground">
-                Codex: add the server to <Code>~/.codex/config.toml</Code>, then run{' '}
-                <Code>codex mcp login punaise</Code>.
+                <Trans t={t} i18nKey="connect.codex" components={{ code: <Code /> }} />
               </p>
-              <CopyBlock label="the Codex configuration" text={CODEX} />
+              <CopyBlock label={t('connect.codexLabel')} text={CODEX} />
             </div>
           </div>
         </section>

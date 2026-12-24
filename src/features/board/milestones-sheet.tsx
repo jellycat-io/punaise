@@ -4,6 +4,7 @@
 // the board to it, and is deleted behind a confirmation.
 import { ArrowDown, ArrowUp, CircleCheck, Ellipsis, ListFilter, Pencil, RotateCcw, Trash2 } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -36,6 +37,7 @@ import {
   type Label,
   type MilestoneWithProgress,
 } from '@/db/board.ts';
+import { isOverdue } from '@/domain/due.ts';
 import { milestoneDue, progressText } from '@/domain/milestone-words.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
@@ -65,6 +67,7 @@ type Props = {
 };
 
 export function MilestonesSheet(props: Props) {
+  const { t } = useTranslation('board');
   const headingId = useId();
   const nameId = useId();
   const dueId = useId();
@@ -97,10 +100,10 @@ export function MilestonesSheet(props: Props) {
   async function create(event: FormEvent) {
     event.preventDefault();
     const next = name.trim();
-    if (!next) return setError('A milestone needs a name.');
+    if (!next) return setError(t('milestones.needsName'));
     const ok = await run(
       () => createMilestone(supabase, props.workspaceId, { name: next, dueOn: due || null }),
-      `Milestone ${next} added.`,
+      t('milestones.added', { name: next }),
     );
     if (ok) {
       setName('');
@@ -121,7 +124,7 @@ export function MilestonesSheet(props: Props) {
           above: others[to - 1]?.id ?? null,
           below: others[to]?.id ?? null,
         }),
-      `${m.name} moved to ${to + 1} of ${open.length}.`,
+      t('milestones.moved', { name: m.name, place: to + 1, count: open.length }),
     ).then(() => requestAnimationFrame(() => menuButtonOf(m.id)?.focus()));
   }
 
@@ -136,9 +139,9 @@ export function MilestonesSheet(props: Props) {
       <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader className="border-b">
           <SheetTitle id={headingId} tabIndex={-1} className="outline-none">
-            Milestones
+            {t('milestones.title')}
           </SheetTitle>
-          <SheetDescription>Group cards toward a goal. Progress counts the cards in the done column.</SheetDescription>
+          <SheetDescription>{t('milestones.description')}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--toast-reach,0px))]">
           <MilestoneOffer
@@ -153,8 +156,8 @@ export function MilestonesSheet(props: Props) {
               {error}
             </p>
           )}
-          {open.length === 0 && <p className="text-sm text-muted-foreground">No open milestone.</p>}
-          <ul className="space-y-2" aria-label="Open milestones">
+          {open.length === 0 && <p className="text-sm text-muted-foreground">{t('milestones.noneOpen')}</p>}
+          <ul className="space-y-2" aria-label={t('milestones.openList')}>
             {open.map((m, at) => (
               <MilestoneRow
                 key={m.id}
@@ -172,11 +175,11 @@ export function MilestonesSheet(props: Props) {
           </ul>
 
           <form className="space-y-2 rounded-lg border border-dashed p-3" onSubmit={(e) => void create(e)}>
-            <h3 className="text-sm font-medium">New milestone</h3>
+            <h3 className="text-sm font-medium">{t('milestones.new')}</h3>
             <div className="flex flex-wrap items-end gap-2">
               <div className="min-w-40 flex-1 space-y-1">
                 <label htmlFor={nameId} className="block text-xs text-muted-foreground">
-                  Name
+                  {t('milestones.name')}
                 </label>
                 <Input
                   id={nameId}
@@ -189,21 +192,21 @@ export function MilestonesSheet(props: Props) {
               </div>
               <div className="space-y-1">
                 <label htmlFor={dueId} className="block text-xs text-muted-foreground">
-                  Due date <span className="sr-only">(optional)</span>
+                  <Trans t={t} i18nKey="milestones.due" components={{ sr: <span className="sr-only" /> }} />
                 </label>
                 <Input id={dueId} type="date" className="w-auto" value={due} onChange={(e) => setDue(e.target.value)} />
               </div>
-              <Button type="submit">Add milestone</Button>
+              <Button type="submit">{t('milestones.add')}</Button>
             </div>
           </form>
 
           {closed.length > 0 && (
             <Collapsible>
               <CollapsibleTrigger render={<Button variant="ghost" size="sm" className="text-muted-foreground" />}>
-                Closed ({closed.length})
+                {t('milestones.closedCount', { count: closed.length })}
               </CollapsibleTrigger>
               <CollapsibleContent>
-                <ul className="mt-2 space-y-2" aria-label="Closed milestones">
+                <ul className="mt-2 space-y-2" aria-label={t('milestones.closedList')}>
                   {closed.map((m) => (
                     <MilestoneRow
                       key={m.id}
@@ -242,6 +245,8 @@ function MilestoneRow(props: {
   /** Focus goes elsewhere once the row is deleted. */
   onGone: () => void;
 }) {
+  const { t } = useTranslation('board');
+  const { t: tw } = useTranslation('words');
   const m = props.milestone;
   const closed = m.closed_at !== null;
   const ids = { name: useId(), due: useId(), title: useId() };
@@ -255,8 +260,8 @@ function MilestoneRow(props: {
   // The menu gives focus back to its button, except when the item chosen moves it on.
   const focusMoves = useRef(false);
   const deleted = useRef(false);
-  const progress = progressText(m, props.hasDone);
-  const dueText = milestoneDue(m, props.today);
+  const progress = progressText(tw, m, props.hasDone);
+  const dueText = milestoneDue(tw, m, props.today);
 
   function stopEditing() {
     setEditing(false);
@@ -278,13 +283,15 @@ function MilestoneRow(props: {
   async function save(event: FormEvent) {
     event.preventDefault();
     const next = name.trim();
-    if (!next) return setRowError('A milestone needs a name.');
+    if (!next) return setRowError(t('milestones.needsName'));
     const change = {
       ...(next !== m.name ? { name: next } : {}),
       ...((due || null) !== m.due_on ? { dueOn: due || null } : {}),
     };
     if (Object.keys(change).length === 0) return stopEditing();
-    if (await props.run(() => updateMilestone(supabase, m.id, change), `Milestone ${next} saved.`, setRowError))
+    if (
+      await props.run(() => updateMilestone(supabase, m.id, change), t('milestones.saved', { name: next }), setRowError)
+    )
       stopEditing();
   }
 
@@ -298,7 +305,7 @@ function MilestoneRow(props: {
           <div className="flex flex-wrap items-end gap-2">
             <div className="min-w-40 flex-1 space-y-1">
               <label htmlFor={ids.name} className="block text-xs text-muted-foreground">
-                Name
+                {t('milestones.name')}
               </label>
               <Input
                 id={ids.name}
@@ -316,7 +323,7 @@ function MilestoneRow(props: {
             </div>
             <div className="space-y-1">
               <label htmlFor={ids.due} className="block text-xs text-muted-foreground">
-                Due date <span className="sr-only">(optional)</span>
+                <Trans t={t} i18nKey="milestones.due" components={{ sr: <span className="sr-only" /> }} />
               </label>
               <Input id={ids.due} type="date" className="w-auto" value={due} onChange={(e) => setDue(e.target.value)} />
             </div>
@@ -328,10 +335,10 @@ function MilestoneRow(props: {
           )}
           <div className="flex gap-2">
             <Button type="submit" size="sm">
-              Save
+              {t('milestones.save')}
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={stopEditing}>
-              Cancel
+              {t('cancel')}
             </Button>
           </div>
         </form>
@@ -344,7 +351,7 @@ function MilestoneRow(props: {
               </h4>
               {dueText && (
                 <p
-                  className={`text-xs ${dueText.startsWith('Overdue') ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
+                  className={`text-xs ${m.due_on !== null && isOverdue(m.due_on, props.today, closed) ? 'font-medium text-destructive' : 'text-muted-foreground'}`}
                 >
                   {dueText}
                 </p>
@@ -362,7 +369,7 @@ function MilestoneRow(props: {
                     variant="ghost"
                     size="icon-sm"
                     className="shrink-0 text-muted-foreground"
-                    aria-label={`Milestone actions, ${m.name}`}
+                    aria-label={t('milestones.actions', { name: m.name })}
                     aria-keyshortcuts={closed ? undefined : 'Alt+ArrowUp Alt+ArrowDown'}
                     data-milestone-menu={m.id}
                     onKeyDown={(event) => {
@@ -386,15 +393,15 @@ function MilestoneRow(props: {
                     setEditing(true);
                   }}
                 >
-                  <Pencil aria-hidden="true" /> Edit name and date
+                  <Pencil aria-hidden="true" /> {t('milestones.edit')}
                 </DropdownMenuItem>
                 {!closed && (
                   <>
                     <DropdownMenuItem disabled={props.first} onClick={() => props.onShift('up')}>
-                      <ArrowUp aria-hidden="true" /> Move up
+                      <ArrowUp aria-hidden="true" /> {t('milestones.moveUp')}
                     </DropdownMenuItem>
                     <DropdownMenuItem disabled={props.last} onClick={() => props.onShift('down')}>
-                      <ArrowDown aria-hidden="true" /> Move down
+                      <ArrowDown aria-hidden="true" /> {t('milestones.moveDown')}
                     </DropdownMenuItem>
                   </>
                 )}
@@ -405,13 +412,13 @@ function MilestoneRow(props: {
                     void props
                       .run(
                         () => updateMilestone(supabase, m.id, { closed: !closed }),
-                        closed ? `${m.name} reopened.` : `${m.name} closed.`,
+                        closed ? t('milestones.reopened', { name: m.name }) : t('milestones.closed', { name: m.name }),
                       )
                       .then(() => requestAnimationFrame(() => menuButtonOf(m.id)?.focus() ?? props.onGone()));
                   }}
                 >
                   {closed ? <RotateCcw aria-hidden="true" /> : <CircleCheck aria-hidden="true" />}
-                  {closed ? 'Reopen' : 'Close'}
+                  {closed ? t('milestones.reopen') : t('milestones.close')}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem
@@ -421,34 +428,41 @@ function MilestoneRow(props: {
                     void askDelete();
                   }}
                 >
-                  <Trash2 aria-hidden="true" /> Delete…
+                  <Trash2 aria-hidden="true" /> {t('milestones.delete')}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
-          <Progress value={m.total === 0 ? 0 : (m.done / m.total) * 100} aria-label={`${m.name}: ${progress}`}>
+          <Progress
+            value={m.total === 0 ? 0 : (m.done / m.total) * 100}
+            aria-label={t('milestones.progress', { name: m.name, progress })}
+          >
             <span className="text-xs text-muted-foreground" aria-hidden="true">
               {progress}
             </span>
           </Progress>
           <Button variant="outline" size="sm" onClick={props.onShow}>
-            <ListFilter aria-hidden="true" /> Show on board<span className="sr-only">: {m.name}</span>
+            <ListFilter aria-hidden="true" />{' '}
+            <Trans
+              t={t}
+              i18nKey="milestones.show"
+              values={{ name: m.name }}
+              components={{ sr: <span className="sr-only" /> }}
+            />
           </Button>
         </>
       )}
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogContent finalFocus={() => (deleted.current ? false : menuButton.current)}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">Delete “{m.name}”?</AlertDialogTitle>
+            <AlertDialogTitle className="break-words">{t('milestones.deleteTitle', { name: m.name })}</AlertDialogTitle>
             <AlertDialogDescription>
               {uses === null
-                ? 'Counting its cards…'
+                ? t('milestones.counting')
                 : uses === 0
-                  ? 'No card is in it.'
-                  : uses === 1
-                    ? 'The 1 card in it loses the milestone and stays where it is.'
-                    : `The ${uses} cards in it lose the milestone and stay where they are.`}{' '}
-              To keep it in the history instead, close it.
+                  ? t('milestones.noCards')
+                  : t('milestones.uses', { count: uses })}{' '}
+              {t('milestones.keepNote')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {rowError && (
@@ -457,12 +471,12 @@ function MilestoneRow(props: {
             </p>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
             <Button
               variant="destructive"
               onClick={() =>
                 void props
-                  .run(() => deleteMilestone(supabase, m.id), `Milestone ${m.name} deleted.`, setRowError)
+                  .run(() => deleteMilestone(supabase, m.id), t('milestones.deleted', { name: m.name }), setRowError)
                   .then((ok) => {
                     if (!ok) return;
                     deleted.current = true;
@@ -471,7 +485,7 @@ function MilestoneRow(props: {
                   })
               }
             >
-              Delete milestone
+              {t('milestones.deleteButton')}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

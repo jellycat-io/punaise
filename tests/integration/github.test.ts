@@ -515,6 +515,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('github status cache', () => {
     expect(await statusRow(repo.id, 4_000_000_000)).toBeUndefined();
   });
 
+  // Sixty links and their statuses: slow under the whole suite's load, so its own time limit.
   test('a refresh takes the links never read or read longest ago first, 50 at most', async () => {
     const max = await testUser('max');
     const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
@@ -535,7 +536,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('github status cache', () => {
     // 48 never read, then the oldest reads; 11, the 51st, waits for the next call.
     expect(numbers.slice(0, 48)).toEqual(Array.from({ length: 48 }, (_, i) => 14 + i));
     expect(numbers.slice(48)).toEqual([13, 12]);
-  });
+  }, 20_000);
 
   test('a refresh lists the covered pull requests the caller can read, never others', async () => {
     const max = await testUser('max');

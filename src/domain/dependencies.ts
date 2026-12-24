@@ -1,5 +1,6 @@
 // Card dependencies as the board shows them: which blockers are open, whether a new link would
 // close a loop (the guard's own walk, so the picker can say so before asking), and the words.
+import type { TFunction } from 'i18next';
 
 /** One link: `card` waits on `blocker`. */
 export type Link = { card_id: string | null; blocker_id: string | null };
@@ -27,7 +28,6 @@ export function wouldLoop(links: readonly Link[], card: string, blocker: string)
 }
 
 /** "Waiting on 2" for the tile; with `long`, "Waiting on 2 cards" for its description. */
-export function waitingWords(open: number, long = false): string {
-  if (!long) return `Waiting on ${open}`;
-  return `Waiting on ${open} ${open === 1 ? 'card' : 'cards'}`;
+export function waitingWords(t: TFunction<'words'>, open: number, long = false): string {
+  return long ? t('waiting.long', { count: open }) : t('waiting.short', { count: open });
 }

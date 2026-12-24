@@ -177,8 +177,8 @@ Today the build is one script, 1,084 kB (325 kB gzip), with one 108 kB styleshee
   `Button`, `signUpsClosed` and a handful of lucide icons. It imports nothing from `src/db/`,
   `src/lib/supabase.ts` or `src/features/board/`; a unit test in `tests/landing-bundle.test.ts`
   builds the site in memory and fails if the visitor's chunks pull in supabase-js.
-- **Budget**: entry plus landing chunk at most 100 kB gzip of script (React and React DOM are most
-  of it). Measured on the production build and written into this plan's "State".
+- **No size budget** (the owner: none was asked for). The test reports the visitor's script size
+  and gates only what it imports.
 - **Hover or focus on Sign in** fetches the app's chunk ahead of the click (`import()` warms the
   cache), so the sign-in page opens without a wait.
 - **Fonts**: the page uses Geist regular and semibold, the two weights every page of the app
@@ -244,8 +244,8 @@ In the browser, on the `web` dev server and then on `vite preview` of the produc
 - **Keyboard and screen reader**: the tab order above; the pause button's name and state; the
   caption read once per step when reached, never announced on its own; VoiceOver reads the page
   in order with no "image" or empty group from the canvas.
-- **Bundle**: the production build's chunk sizes against the budget, and the network panel at `/`
-  signed out shows no request for the app's chunk until Sign in is hovered or focused.
+- **Bundle**: the network panel at `/` signed out shows no request for the app's chunk until Sign
+  in is hovered or focused.
 - **The check** passes in both locales: `bun harness/q.ts check -- bun run check`, then again with
   `TZ=UTC LANG=en_US.UTF-8`.
 
@@ -263,17 +263,14 @@ Built and committed apart, each reviewed by the `reviewer` helper before its com
 
 ## Search engines
 
-`/`, `/privacy` and `/legal` are indexed; nothing else is. `index.html` loses its
-`<meta name="robots">`, since one file serves every path, and `vercel.json` sends
-`X-Robots-Tag: noindex, nofollow` on every path but those three: `/sign-in`, `/oauth/consent`,
+`/`, `/privacy` and `/legal` and their French twins under `/fr` are indexed; nothing else is.
+`index.html` has no `<meta name="robots">`, since one file serves every path, and `vercel.json`
+sends `X-Robots-Tag: noindex, nofollow` on every path but those six: `/sign-in`, `/oauth/consent`,
 boards, cards, account pages, `/mcp` and `/github/` stay out. `tests/security-headers.test.ts`
 pins the header and the paths it skips. This ships with the landing page, not before, so `/` is
 never indexed while it is still the sign-in page.
 
 ## Still open
 
-- The visitor's script budget is 100 kB gzip, up from the 90 first planned: the entry, React and
-  the shadcn Button already measure 89.8 kB with the page's text alone. The owner's call whether
-  100 stands.
 - A waitlist, if the owner wants one: its GDPR basis, retention and the privacy notice's line
   come first.

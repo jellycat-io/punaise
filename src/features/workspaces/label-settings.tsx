@@ -2,6 +2,7 @@
 // in place, and a form for a new one. Any member may change it on the web (board management);
 // deleting asks first and names how many cards carry the label.
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -24,7 +25,6 @@ import {
   type Label as LabelRow,
   type LabelColor,
 } from '@/db/board.ts';
-import { LABEL_COLOR_NAMES } from '@/domain/label-palette.ts';
 import { LabelChip } from '@/features/board/label-chip.tsx';
 import { ColorMenu, NewLabelForm } from '@/features/board/label-form.tsx';
 import { announceSuccess } from '@/lib/notify.ts';
@@ -32,6 +32,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { sentence } from '@/lib/utils.ts';
 
 export function LabelSettings({ workspaceId }: { workspaceId: string }) {
+  const { t } = useTranslation('settings');
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const heading = useId();
@@ -59,7 +60,7 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
   return (
     <section aria-labelledby={heading} className="space-y-3">
       <h2 id={heading} className="text-sm font-semibold">
-        Labels
+        {t('labels.heading')}
       </h2>
       {error && (
         <p role="alert" className="text-sm text-destructive">
@@ -67,7 +68,7 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
         </p>
       )}
       {labels === null ? (
-        <Loading label="Loading the labels" className="divide-y rounded-xl border">
+        <Loading label={t('labels.loading')} className="divide-y rounded-xl border">
           {[0, 1, 2].map((i) => (
             <div key={i} aria-hidden="true" className="flex items-center gap-3 px-4 py-3">
               <Bone className="h-5 w-20 rounded-full" />
@@ -76,7 +77,7 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
           ))}
         </Loading>
       ) : labels.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No labels yet. Cards can carry up to 10.</p>
+        <p className="text-sm text-muted-foreground">{t('labels.empty')}</p>
       ) : (
         <ul className="divide-y rounded-xl border">
           {labels.map((label) => (
@@ -94,12 +95,12 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
           ))}
         </ul>
       )}
-      <h3 className="text-sm font-medium">New label</h3>
+      <h3 className="text-sm font-medium">{t('labels.new')}</h3>
       <NewLabelForm
         workspaceId={workspaceId}
         nameRef={newName}
         onCreated={async (label) => {
-          announceSuccess(`Label ${label.name} created.`);
+          announceSuccess(t('labels.created', { name: label.name }));
           await reload();
         }}
       />
@@ -113,6 +114,7 @@ function LabelRowItem(props: {
   onError: (message: string) => void;
   onDeleted: () => void;
 }) {
+  const { t } = useTranslation('settings');
   const { label } = props;
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(label.name);
@@ -128,12 +130,12 @@ function LabelRowItem(props: {
   async function rename(event: FormEvent) {
     event.preventDefault();
     const next = name.trim();
-    if (!next) return setRenameError('A label needs a name.');
+    if (!next) return setRenameError(t('labels.nameRequired'));
     if (next === label.name) return stopRenaming();
     try {
       await updateLabel(supabase, label.id, { name: next });
       stopRenaming();
-      await props.onChanged(`Label ${label.name} renamed to ${next}.`);
+      await props.onChanged(t('labels.renamed', { name: label.name, next }));
     } catch (e) {
       setRenameError(sentence((e as Error).message.replace(/^update label: /, '')));
     }
@@ -148,7 +150,7 @@ function LabelRowItem(props: {
   async function recolour(color: LabelColor) {
     try {
       await updateLabel(supabase, label.id, { color });
-      await props.onChanged(`Label ${label.name} is now ${LABEL_COLOR_NAMES[color].toLowerCase()}.`);
+      await props.onChanged(t('labels.recoloured', { name: label.name, color: t(`labels.colors.${color}`) }));
     } catch (e) {
       props.onError((e as Error).message);
     }
@@ -169,7 +171,7 @@ function LabelRowItem(props: {
       {renaming ? (
         <form className="flex min-w-0 flex-1 basis-60 flex-wrap gap-2" onSubmit={(e) => void rename(e)}>
           <Label htmlFor={ids.field} className="sr-only">
-            New name for {label.name}
+            {t('labels.newName', { name: label.name })}
           </Label>
           <Input
             id={ids.field}
@@ -193,7 +195,7 @@ function LabelRowItem(props: {
             aria-invalid={renameError ? true : undefined}
             aria-describedby={renameError ? ids.error : undefined}
           />
-          <Button type="submit">Save</Button>
+          <Button type="submit">{t('labels.save')}</Button>
           <Button
             type="button"
             variant="outline"
@@ -202,7 +204,7 @@ function LabelRowItem(props: {
               stopRenaming();
             }}
           >
-            Cancel
+            {t('labels.cancel')}
           </Button>
           {renameError && (
             <p id={ids.error} role="alert" className="w-full text-sm text-destructive">
@@ -225,15 +227,17 @@ function LabelRowItem(props: {
                 setRenaming(true);
               }}
             >
-              Rename<span className="sr-only"> {label.name}</span>
+              {t('labels.rename')}
+              <span className="sr-only"> {label.name}</span>
             </Button>
             <ColorMenu
               value={label.color}
               onChange={(color) => void recolour(color)}
-              name={`Colour of ${label.name}`}
+              name={t('labels.colour', { name: label.name })}
             />
             <Button variant="outline" size="sm" onClick={() => void askDelete()}>
-              Delete<span className="sr-only"> {label.name}</span>
+              {t('labels.delete')}
+              <span className="sr-only"> {label.name}</span>
             </Button>
           </div>
         </>
@@ -241,20 +245,18 @@ function LabelRowItem(props: {
       <AlertDialog open={deleting} onOpenChange={setDeleting}>
         <AlertDialogContent finalFocus={() => !deleted.current}>
           <AlertDialogHeader>
-            <AlertDialogTitle className="break-words">Delete the label {label.name}?</AlertDialogTitle>
+            <AlertDialogTitle className="break-words">{t('labels.deleteTitle', { name: label.name })}</AlertDialogTitle>
             <AlertDialogDescription>
               {uses === null
-                ? 'Counting the cards that carry it…'
+                ? t('labels.counting')
                 : uses === 0
-                  ? 'No card carries it.'
-                  : uses === 1
-                    ? 'It comes off the 1 card that carries it.'
-                    : `It comes off the ${uses} cards that carry it.`}{' '}
-              This cannot be undone.
+                  ? t('labels.unused')
+                  : t('labels.uses', { count: uses })}{' '}
+              {t('labels.final')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('labels.cancel')}</AlertDialogCancel>
             <Button
               variant="destructive"
               onClick={() => {
@@ -263,7 +265,7 @@ function LabelRowItem(props: {
                     await deleteLabel(supabase, label.id);
                     deleted.current = true;
                     setDeleting(false);
-                    await props.onChanged(`Label ${label.name} deleted.`);
+                    await props.onChanged(t('labels.deleted', { name: label.name }));
                     props.onDeleted();
                   } catch (e) {
                     setDeleting(false);
@@ -272,7 +274,7 @@ function LabelRowItem(props: {
                 })();
               }}
             >
-              Delete label
+              {t('labels.deleteLabel')}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>

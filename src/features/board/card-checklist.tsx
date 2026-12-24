@@ -13,6 +13,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -39,43 +40,15 @@ import {
   type ChecklistKind,
   type Evidence,
 } from '@/db/board.ts';
-import { criteriaWords, evidenceLabel, isEvidenceUrl } from '@/domain/criteria.ts';
+import { evidenceLabel, isEvidenceUrl } from '@/domain/criteria.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { progressWords } from './checklist.ts';
 import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
 import { DROP_SLOT, itemTargetAt, useDrag, withSlot } from './use-drag.ts';
 import { SheetSection } from './sheet-section.tsx';
 
-/** What each list says: the checklist's tasks, or the card's acceptance criteria. */
-const WORDS = {
-  task: {
-    heading: 'Checklist',
-    progress: progressWords,
-    add: 'Add a checklist item',
-    placeholder: 'Add an item',
-    empty: null,
-    max: CHECKLIST_MAX,
-    full: `A card holds at most ${CHECKLIST_MAX} checklist items.`,
-    on: 'checked',
-    off: 'unchecked',
-    edited: 'Checklist item changed to',
-    blank: 'A checklist item needs text.',
-  },
-  criterion: {
-    heading: 'Acceptance criteria',
-    progress: criteriaWords,
-    add: 'Add a criterion',
-    placeholder: 'Add a criterion',
-    empty: 'No criteria yet. Say what done means.',
-    max: CRITERIA_MAX,
-    full: `A card holds at most ${CRITERIA_MAX} acceptance criteria.`,
-    on: 'met',
-    off: 'unmet',
-    edited: 'Criterion changed to',
-    blank: 'A criterion needs text.',
-  },
-} as const;
+/** How many items each list holds: the checklist's tasks, or the card's acceptance criteria. */
+const MAX = { task: CHECKLIST_MAX, criterion: CRITERIA_MAX } as const;
 
 export function CardChecklist(props: {
   cardId: string;
@@ -87,8 +60,19 @@ export function CardChecklist(props: {
   onError: (message: string | null) => void;
 }) {
   const { items } = props;
+  const { t } = useTranslation('card');
   const kind = props.kind ?? 'task';
-  const words = WORDS[kind];
+  // The list's words, under `checklist.task` or `checklist.criterion` in the catalogue.
+  const words = {
+    heading: t(`checklist.${kind}.heading`),
+    progress: (count: number, total: number) => t(`checklist.${kind}.progress`, { count, total }),
+    add: t(`checklist.${kind}.add`),
+    placeholder: t(`checklist.${kind}.placeholder`),
+    empty: kind === 'criterion' ? t('checklist.criterion.empty') : null,
+    max: MAX[kind],
+    full: t(`checklist.${kind}.full`, { max: MAX[kind] }),
+    blank: t(`checklist.${kind}.blank`),
+  };
   const ids = { heading: useId(), add: useId() };
   const [draft, setDraft] = useState('');
   const addField = useRef<HTMLInputElement>(null);
@@ -151,7 +135,7 @@ export function CardChecklist(props: {
     setDraft('');
     await enqueue(
       () => () => addChecklistItem(supabase, props.cardId, text, null, kind),
-      () => `${text} added, ${progress()}.`,
+      () => t('checklist.added', { body: text, progress: progress() }),
     );
   }
 
@@ -168,7 +152,7 @@ export function CardChecklist(props: {
         const others = now.filter((i) => i.id !== id);
         const index = item ? to(at, others) : null;
         if (!item || index === null || index === at || index < 0 || index >= now.length) return null;
-        said = `${item.body} moved to ${index + 1} of ${now.length}.`;
+        said = t('checklist.moved', { body: item.body, position: index + 1, total: now.length });
         return () =>
           moveChecklistItemBetween(supabase, id, {
             above: others[index - 1]?.id ?? null,
@@ -211,7 +195,7 @@ export function CardChecklist(props: {
         next = (now[at + 1] ?? now[at - 1])?.id;
         return () => removeChecklistItem(supabase, id);
       },
-      () => `${body} removed, ${progress()}.`,
+      () => t('checklist.removed', { body, progress: progress() }),
       () => {
         const target = next && list.current?.querySelector<HTMLElement>(`[data-item-toggle="${next}"]`);
         (target || addField.current)?.focus();
@@ -260,13 +244,13 @@ export function CardChecklist(props: {
                       on = current.done_at === null;
                       return () => updateChecklistItem(supabase, item.id, { done: on });
                     },
-                    () => `${item.body} ${on ? words.on : words.off}, ${progress()}.`,
+                    () => t(`checklist.${kind}.${on ? 'on' : 'off'}`, { body: item.body, progress: progress() }),
                   );
                 }}
                 onEdit={(body) =>
                   enqueue(
                     () => () => updateChecklistItem(supabase, item.id, { body }),
-                    () => `${words.edited} ${body}.`,
+                    () => t(`checklist.${kind}.edited`, { body }),
                   )
                 }
                 onEvidence={
@@ -274,7 +258,8 @@ export function CardChecklist(props: {
                     ? (evidence) =>
                         enqueue(
                           () => () => updateChecklistItem(supabase, item.id, { evidence }),
-                          () => (evidence ? `Evidence saved for ${item.body}.` : `Evidence cleared for ${item.body}.`),
+                          () =>
+                            t(evidence ? 'checklist.evidenceSaved' : 'checklist.evidenceCleared', { body: item.body }),
                           undefined,
                           false,
                         )
@@ -311,7 +296,7 @@ export function CardChecklist(props: {
           />
           {/* Kept enabled while saving, so focus never drops to the page. */}
           <Button type="submit" variant="outline">
-            Add
+            {t('checklist.add')}
           </Button>
         </form>
       ) : (
@@ -340,6 +325,7 @@ function ChecklistRow(props: {
   /** A criterion's evidence save, null clearing it; absent on a checklist item. */
   onEvidence?: ((evidence: Evidence | null) => Promise<string | null>) | undefined;
 }) {
+  const { t } = useTranslation('card');
   const { item } = props;
   const [editing, setEditing] = useState<string | null>(null);
   const [proving, setProving] = useState(false);
@@ -383,7 +369,7 @@ function ChecklistRow(props: {
         draggable
         onDragStart={(event) => props.onDragStart(event, row.current)}
         aria-hidden="true"
-        title="Drag to reorder"
+        title={t('checklist.drag')}
         className="flex h-7 w-4 shrink-0 cursor-grab items-center justify-center text-muted-foreground"
       >
         <GripVertical className="size-4" />
@@ -408,7 +394,7 @@ function ChecklistRow(props: {
           onClick={() => setEditing(item.body)}
         >
           {item.body}
-          <span className="sr-only">, edit</span>
+          <span className="sr-only">{t('checklist.edit')}</span>
         </button>
       ) : (
         <form
@@ -419,7 +405,7 @@ function ChecklistRow(props: {
           }}
         >
           <label htmlFor={ids.field} className="sr-only">
-            Edit {item.body}
+            {t('checklist.editLabel', { body: item.body })}
           </label>
           <Input
             id={ids.field}
@@ -453,7 +439,7 @@ function ChecklistRow(props: {
               variant="ghost"
               size="icon-sm"
               className="shrink-0 text-muted-foreground"
-              aria-label={`Item actions, ${item.body}`}
+              aria-label={t('checklist.actions', { body: item.body })}
               aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
             />
           }
@@ -462,10 +448,10 @@ function ChecklistRow(props: {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-44">
           <DropdownMenuItem disabled={props.first} onClick={() => props.onMove(-1)}>
-            <ArrowUp aria-hidden="true" /> Move up
+            <ArrowUp aria-hidden="true" /> {t('move.up')}
           </DropdownMenuItem>
           <DropdownMenuItem disabled={props.last} onClick={() => props.onMove(1)}>
-            <ArrowDown aria-hidden="true" /> Move down
+            <ArrowDown aria-hidden="true" /> {t('move.down')}
           </DropdownMenuItem>
           {props.onEvidence && (
             <DropdownMenuItem
@@ -473,18 +459,18 @@ function ChecklistRow(props: {
               // Once the menu has closed and given focus back, so the popover's own focus holds.
               onClick={() => requestAnimationFrame(() => setProving(true))}
             >
-              <FileCheck aria-hidden="true" /> {met ? 'Evidence…' : 'Evidence: tick it first'}
+              <FileCheck aria-hidden="true" /> {met ? t('checklist.evidence') : t('checklist.evidenceFirst')}
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />
           <DropdownMenuItem variant="destructive" onClick={props.onRemove}>
-            <Trash2 aria-hidden="true" /> Remove
+            <Trash2 aria-hidden="true" /> {t('checklist.remove')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
       {proven && (
         <p id={ids.evidence} className="basis-full pr-8 pb-1 pl-[3.25rem] text-xs break-words text-muted-foreground">
-          <span className="sr-only">Evidence: </span>
+          <span className="sr-only">{t('checklist.evidenceSr')}</span>
           {item.evidence_note}
           {item.evidence_note && item.evidence_url && ' · '}
           {item.evidence_url && (
@@ -495,7 +481,7 @@ function ChecklistRow(props: {
               className="underline underline-offset-2 hover:text-foreground"
             >
               {evidenceLabel(item.evidence_url)}
-              <span className="sr-only">, opens in a new tab</span>
+              <span className="sr-only">{t('checklist.newTab')}</span>
             </a>
           )}
         </p>
@@ -518,6 +504,7 @@ function EvidenceForm(props: {
   /** Resolves to the refusal's words, or null once saved. */
   onSave: (evidence: Evidence | null) => Promise<string | null>;
 }) {
+  const { t } = useTranslation('card');
   const { item } = props;
   const [note, setNote] = useState(item.evidence_note ?? '');
   const [url, setUrl] = useState(item.evidence_url ?? '');
@@ -531,7 +518,7 @@ function EvidenceForm(props: {
     event.preventDefault();
     if (saving) return;
     const link = url.trim();
-    if (link && !isEvidenceUrl(link)) return setError('The link must be an https URL.');
+    if (link && !isEvidenceUrl(link)) return setError(t('checklist.notHttps'));
     const given = note.trim() || link ? { note: note.trim() || null, url: link || null } : null;
     // Open until saved: a refusal keeps what was typed, with its reason in the form.
     setSaving(true);
@@ -552,12 +539,12 @@ function EvidenceForm(props: {
         className="w-80 max-w-[calc(100vw-2rem)] gap-3"
       >
         <PopoverHeader>
-          <PopoverTitle className="break-words">Evidence for {item.body}</PopoverTitle>
+          <PopoverTitle className="break-words">{t('checklist.evidenceTitle', { body: item.body })}</PopoverTitle>
         </PopoverHeader>
         <form className="space-y-3" onSubmit={(e) => void save(e)} noValidate>
           <div className="space-y-1">
             <label htmlFor={ids.note} className="text-xs font-medium">
-              Note
+              {t('checklist.note')}
             </label>
             <Textarea
               id={ids.note}
@@ -566,12 +553,12 @@ function EvidenceForm(props: {
               onChange={(e) => setNote(e.target.value)}
               maxLength={EVIDENCE_NOTE_MAX}
               rows={2}
-              placeholder="What shows it is met"
+              placeholder={t('checklist.notePlaceholder')}
             />
           </div>
           <div className="space-y-1">
             <label htmlFor={ids.url} className="text-xs font-medium">
-              Link
+              {t('checklist.link')}
             </label>
             <Input
               id={ids.url}
@@ -601,10 +588,10 @@ function EvidenceForm(props: {
           )}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" size="sm" onClick={props.onClose}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button type="submit" size="sm" aria-disabled={saving || undefined}>
-              Save
+              {t('checklist.save')}
             </Button>
           </div>
         </form>

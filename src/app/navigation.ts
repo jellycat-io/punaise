@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from 'react';
+import { localeOf, stripLocale, withLocale, type Locale } from '@/i18n/locale.ts';
 import { matchRoute, type Route } from './routes.ts';
+
+// Paths in the app's code are unprefixed (`/privacy`); the functions here add the page's
+// language prefix (`/fr/privacy`) on the way into the history, so a link stays in its language.
 
 // Every in-app navigation fires popstate, the app's own included (navigate below).
 let navigated = false;
@@ -19,8 +23,22 @@ const snapshot = () => location.pathname + location.search;
 export function useRoute(): Route {
   const href = useSyncExternalStore(subscribe, snapshot);
   const url = new URL(href, location.origin);
-  return matchRoute(url.pathname, url.search);
+  return matchRoute(stripLocale(url.pathname), url.search);
 }
+
+/** The page's language, from its path. */
+export const currentLocale = (): Locale => localeOf(location.pathname);
+
+const localeSnapshot = () => localeOf(location.pathname);
+
+/** The page's language, re-read on every navigation. */
+export const useLocale = (): Locale => useSyncExternalStore(subscribe, localeSnapshot);
+
+/** The page's path without its language prefix: `/fr/w/…` is `/w/…`. */
+export const currentPath = (): string => stripLocale(location.pathname);
+
+/** An unprefixed in-app path in the page's language, for an `href`. */
+export const localized = (path: string): string => withLocale(path, currentLocale());
 
 const searchSnapshot = () => location.search;
 
@@ -31,17 +49,22 @@ export function useSearch(): string {
 
 /** `replace` swaps the current history entry, for a page that is gone and must not come back on Back. */
 export function navigate(path: string, { replace = false } = {}): void {
-  if (replace) history.replaceState(null, '', path);
-  else history.pushState(null, '', path);
+  go(localized(path), replace);
+}
+
+/** Moves to `href` as it is, prefix included. */
+export function go(href: string, replace = false): void {
+  if (replace) history.replaceState(null, '', href);
+  else history.pushState(null, '', href);
   dispatchEvent(new PopStateEvent('popstate'));
 }
 
 /** The history state of an entry pushed from another page: the path it came from. */
 type OpenedEntry = { openedFrom: string };
 
-/** Opens `path` from the page at `from`, remembering `from` in the new entry. */
+/** Opens `path` from the page at `from` (both unprefixed), remembering `from` in the new entry. */
 export function openFrom(from: string, path: string): void {
-  history.pushState({ openedFrom: from } satisfies OpenedEntry, '', path);
+  history.pushState({ openedFrom: from } satisfies OpenedEntry, '', localized(path));
   dispatchEvent(new PopStateEvent('popstate'));
 }
 

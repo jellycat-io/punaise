@@ -4,6 +4,7 @@
 // region, as reorders do, with no toast. Every save goes through the sheet's queue (card-saver.ts).
 import { Plus, X } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import { MultiSelect } from '@/components/multi-select';
 import { Tip } from '@/components/tip';
@@ -29,11 +30,10 @@ import { LABEL_CLASSES } from '@/domain/label-palette.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { NewLabelForm } from './label-form.tsx';
 import type { CardSaver } from './card-saver.ts';
-import { PRIORITY_LABELS } from '@/domain/card-words.ts';
+import { priorityLabel } from '@/domain/card-words.ts';
 
 const NOBODY = 'nobody';
 const NO_MILESTONE = 'none';
-const milestoneLabel = (m: Milestone) => (m.closed_at === null ? m.name : `${m.name} (closed)`);
 
 /** One property: its name on the left, its control on the right. */
 export function PropertyRow(props: { label: ReactNode; htmlFor?: string; top?: boolean; children: ReactNode }) {
@@ -73,8 +73,12 @@ export function CardDetails(props: {
   /** The database's refusal, shown by the sheet; null clears it. */
   onError: (message: string | null) => void;
 }) {
+  const { t } = useTranslation('card');
+  const { t: tw } = useTranslation('words');
   const { card, saver } = props;
   const { save, enqueue } = saver;
+  const milestoneLabel = (m: Milestone) =>
+    m.closed_at === null ? m.name : t('details.milestoneClosed', { name: m.name });
   const ids = {
     priority: useId(),
     assignee: useId(),
@@ -94,10 +98,13 @@ export function CardDetails(props: {
   async function saveDue(partial: boolean) {
     if (due === null && !partial) return;
     setDue(null);
-    if (partial) return props.onError('Choose a whole date, or use Clear to remove it.');
+    if (partial) return props.onError(t('details.dueWhole'));
     const next = due || null;
     if (next === card.due_on) return;
-    await save({ dueOn: next }, next ? `Due date set to ${formatDue(next, props.today)}.` : 'Due date cleared.');
+    await save(
+      { dueOn: next },
+      next ? t('details.dueSet', { date: formatDue(tw, next, props.today) }) : t('details.dueCleared'),
+    );
   }
 
   const people = props.members.map((m) => ({ value: m.id, label: m.display_name }));
@@ -109,7 +116,7 @@ export function CardDetails(props: {
     setPending((p) => ({ ...p, [label.id]: on }));
     void enqueue(
       () => setCardLabels(supabase, card.id, on ? { add: [label.id] } : { remove: [label.id] }),
-      on ? `Label ${label.name} added.` : `Label ${label.name} removed.`,
+      t(on ? 'details.labelAdded' : 'details.labelRemoved', { name: label.name }),
     ).then(() =>
       // A later toggle of the same label keeps its own pending value.
       setPending((p) => {
@@ -121,13 +128,13 @@ export function CardDetails(props: {
   }
   return (
     <>
-      <PropertyRow label="Priority" htmlFor={ids.priority}>
+      <PropertyRow label={t('details.priority')} htmlFor={ids.priority}>
         <Select
           value={card.priority}
-          items={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))}
+          items={PRIORITIES.map((p) => ({ value: p, label: priorityLabel(tw, p) }))}
           onValueChange={(value) => {
             if (!value || value === card.priority) return;
-            void save({ priority: value }, `Priority set to ${PRIORITY_LABELS[value]}.`);
+            void save({ priority: value }, t('details.prioritySet', { priority: priorityLabel(tw, value) }));
           }}
         >
           <SelectTrigger id={ids.priority} size="sm" className="w-full">
@@ -136,23 +143,23 @@ export function CardDetails(props: {
           <SelectContent>
             {PRIORITIES.map((p) => (
               <SelectItem key={p} value={p}>
-                {PRIORITY_LABELS[p]}
+                {priorityLabel(tw, p)}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </PropertyRow>
 
-      <PropertyRow label="Assignee" htmlFor={ids.assignee}>
+      <PropertyRow label={t('details.assignee')} htmlFor={ids.assignee}>
         <Select
           value={card.assignee_id ?? NOBODY}
-          items={[{ value: NOBODY, label: 'Nobody' }, ...people]}
+          items={[{ value: NOBODY, label: t('details.nobody') }, ...people]}
           onValueChange={(value) => {
             if (!value || value === (card.assignee_id ?? NOBODY)) return;
             const member = props.members.find((m) => m.id === value);
             void save(
               { assigneeId: member ? member.id : null },
-              member ? `Assigned to ${member.display_name}.` : 'Unassigned.',
+              member ? t('details.assigned', { name: member.display_name }) : t('details.unassigned'),
             );
           }}
         >
@@ -160,7 +167,7 @@ export function CardDetails(props: {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={NOBODY}>Nobody</SelectItem>
+            <SelectItem value={NOBODY}>{t('details.nobody')}</SelectItem>
             {props.members.map((m) => (
               <SelectItem key={m.id} value={m.id}>
                 <MemberAvatar size="sm" name={m.display_name} avatarUrl={m.avatar_url} />
@@ -171,11 +178,11 @@ export function CardDetails(props: {
         </Select>
       </PropertyRow>
 
-      <PropertyRow label="Milestone" htmlFor={ids.milestone}>
+      <PropertyRow label={t('details.milestone')} htmlFor={ids.milestone}>
         <Select
           value={card.milestone_id ?? NO_MILESTONE}
           items={[
-            { value: NO_MILESTONE, label: 'None' },
+            { value: NO_MILESTONE, label: t('details.noMilestone') },
             ...offered.map((m) => ({ value: m.id, label: milestoneLabel(m) })),
           ]}
           onValueChange={(value) => {
@@ -183,7 +190,7 @@ export function CardDetails(props: {
             const milestone = props.milestones.find((m) => m.id === value);
             void save(
               { milestoneId: milestone ? milestone.id : null },
-              milestone ? `Milestone set to ${milestone.name}.` : 'Milestone cleared.',
+              milestone ? t('details.milestoneSet', { name: milestone.name }) : t('details.milestoneCleared'),
             );
           }}
         >
@@ -191,7 +198,7 @@ export function CardDetails(props: {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={NO_MILESTONE}>None</SelectItem>
+            <SelectItem value={NO_MILESTONE}>{t('details.noMilestone')}</SelectItem>
             {offered.map((m) => (
               <SelectItem key={m.id} value={m.id} disabled={m.closed_at !== null}>
                 {milestoneLabel(m)}
@@ -201,7 +208,7 @@ export function CardDetails(props: {
         </Select>
       </PropertyRow>
 
-      <PropertyRow label="Due date" htmlFor={ids.due}>
+      <PropertyRow label={t('details.due')} htmlFor={ids.due}>
         <div className="flex items-center gap-1">
           <Input
             id={ids.due}
@@ -218,15 +225,15 @@ export function CardDetails(props: {
           />
           {card.due_on && (
             <Tip
-              label="Clear the due date"
+              label={t('details.clearDue')}
               render={
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  aria-label="Clear the due date"
+                  aria-label={t('details.clearDue')}
                   onClick={() => {
                     setDue(null);
-                    void save({ dueOn: null }, 'Due date cleared.');
+                    void save({ dueOn: null }, t('details.dueCleared'));
                   }}
                 />
               }
@@ -237,7 +244,7 @@ export function CardDetails(props: {
         </div>
       </PropertyRow>
 
-      <PropertyRow label="Labels" htmlFor={ids.labels} top>
+      <PropertyRow label={t('details.labels')} htmlFor={ids.labels} top>
         <div className="space-y-1.5">
           <MultiSelect
             id={ids.labels}
@@ -257,19 +264,19 @@ export function CardDetails(props: {
                 if (on !== carries(l.id)) toggle(l, on);
               }
             }}
-            count={(n) => (n === 0 ? 'None' : n === 1 ? '1 label' : `${n} labels`)}
-            placeholder="Search labels"
-            empty={props.labels.length === 0 ? 'No labels yet' : 'No label matches.'}
+            count={(n) => (n === 0 ? t('details.labelsNone') : t('details.labelsCount', { count: n }))}
+            placeholder={t('details.searchLabels')}
+            empty={props.labels.length === 0 ? t('details.noLabels') : t('details.noLabelMatch')}
             describedBy={full ? ids.cap : undefined}
             disabledBy={ids.cap}
           />
           {full && (
             <p id={ids.cap} className="text-sm text-muted-foreground">
-              A card carries at most {LABELS_PER_CARD} labels.
+              {t('details.labelsCap', { max: LABELS_PER_CARD })}
             </p>
           )}
           <Button ref={labelsButton} variant="outline" size="sm" disabled={full} onClick={() => setCreating(true)}>
-            <Plus aria-hidden="true" /> New label
+            <Plus aria-hidden="true" /> {t('details.newLabel')}
           </Button>
           <Popover open={creating} onOpenChange={setCreating}>
             <PopoverContent
@@ -280,7 +287,7 @@ export function CardDetails(props: {
               finalFocus={() => document.getElementById(ids.labels)}
             >
               <PopoverHeader>
-                <PopoverTitle>Create a label</PopoverTitle>
+                <PopoverTitle>{t('details.createLabel')}</PopoverTitle>
               </PopoverHeader>
               <NewLabelForm
                 compact
@@ -290,7 +297,7 @@ export function CardDetails(props: {
                   setCreating(false);
                   await enqueue(
                     () => setCardLabels(supabase, card.id, { add: [label.id] }),
-                    `Label ${label.name} created and added.`,
+                    t('details.labelCreated', { name: label.name }),
                   );
                 }}
               />
@@ -304,6 +311,7 @@ export function CardDetails(props: {
 
 /** The card's own block: Blocked, and why while it is, shown with the dependencies. */
 export function CardBlock({ card, saver }: { card: Card; saver: CardSaver }) {
+  const { t } = useTranslation('card');
   const ids = { blocked: useId(), reason: useId() };
   const [reason, setReason] = useState<string | null>(null);
 
@@ -312,7 +320,7 @@ export function CardBlock({ card, saver }: { card: Card; saver: CardSaver }) {
     const next = reason.trim() || null;
     setReason(null);
     if (next === card.blocked_reason) return;
-    await saver.save({ blockedReason: next }, next ? 'Block reason saved.' : 'Block reason cleared.');
+    await saver.save({ blockedReason: next }, next ? t('block.reasonSaved') : t('block.reasonCleared'));
   }
 
   return (
@@ -324,17 +332,21 @@ export function CardBlock({ card, saver }: { card: Card; saver: CardSaver }) {
           aria-labelledby={`${ids.blocked}-label`}
           checked={card.blocked_at !== null}
           onCheckedChange={(checked) =>
-            void saver.save({ blocked: checked }, checked ? 'Card marked blocked.' : 'Card unblocked.')
+            void saver.save({ blocked: checked }, checked ? t('block.marked') : t('block.unblocked'))
           }
         />
         <label id={`${ids.blocked}-label`} htmlFor={ids.blocked} className="text-sm font-medium">
-          Blocked
+          {t('block.blocked')}
         </label>
       </div>
       {card.blocked_at !== null && (
         <div className="space-y-1.5">
           <label htmlFor={ids.reason} className="text-sm font-medium">
-            Why it is blocked <span className="font-normal text-muted-foreground">(optional)</span>
+            <Trans
+              t={t}
+              i18nKey="block.why"
+              components={{ muted: <span className="font-normal text-muted-foreground" /> }}
+            />
           </label>
           <Textarea
             id={ids.reason}

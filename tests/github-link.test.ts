@@ -6,9 +6,12 @@ import {
   ONLY_PULL_REQUESTS,
   parseGithubLink,
   parseGithubRepository,
+  refusalWords,
   repositoryUrl,
   type GithubLink,
 } from '../src/domain/github-link.ts';
+import { sentence } from '../src/lib/utils.ts';
+import { tFor } from './i18n-fixture.ts';
 
 const ok = (input: string): GithubLink => {
   const parsed = parseGithubLink(input);
@@ -181,5 +184,41 @@ describe('parseGithubRepository', () => {
 
   test('builds the repository page', () => {
     expect(repositoryUrl('jellycat-io/punaise')).toBe('https://github.com/jellycat-io/punaise');
+  });
+});
+
+const t = tFor('en', 'words');
+const fr = tFor('fr', 'words');
+const refused = (parsed: ReturnType<typeof parseGithubLink> | ReturnType<typeof parseGithubRepository>) => {
+  if (parsed.ok) throw new Error('accepted');
+  return parsed;
+};
+
+describe('refusalWords', () => {
+  test('says in English what the server says, as a sentence', () => {
+    for (const input of [
+      '',
+      'x'.repeat(2001),
+      'o/r#12',
+      'https://gitlab.com/o/r/pull/1',
+      'https://github.com/o/r/issues/1',
+      'https://github.com/-bad/r/pull/1',
+      'https://github.com/o/has%20space/pull/1',
+      'https://github.com/o/r/pull/0',
+    ]) {
+      const parsed = refused(parseGithubLink(input));
+      expect(refusalWords(t, parsed.refusal)).toBe(sentence(parsed.error));
+    }
+    for (const input of ['', 'owner/.git', '-bad/repo', 'owner/..']) {
+      const parsed = refused(parseGithubRepository(input));
+      expect(refusalWords(t, parsed.refusal)).toBe(sentence(parsed.error));
+    }
+  });
+
+  test('says it in French', () => {
+    expect(refusalWords(fr, refused(parseGithubLink('')).refusal)).toBe('Collez un lien de pull request.');
+    expect(refusalWords(fr, refused(parseGithubLink('https://github.com/-bad/r/pull/1')).refusal)).toBe(
+      '«\u00a0-bad\u00a0» n’est pas un nom de compte GitHub.',
+    );
   });
 });

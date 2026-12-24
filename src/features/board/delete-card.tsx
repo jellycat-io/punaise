@@ -1,6 +1,7 @@
 // Deleting a card for good, behind a confirmation that names it: one dialog for the card panel
 // and the archived cards. Cancel comes first, so Enter on an unread dialog deletes nothing.
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -21,6 +22,7 @@ export function DeleteCardDialog(props: {
   onOpenChange: (open: boolean) => void;
   onDeleted: () => void;
 }) {
+  const { t } = useTranslation('card');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   // Once the card is gone, whoever handles onDeleted places focus: the button that opened this
@@ -36,7 +38,7 @@ export function DeleteCardDialog(props: {
       setError(null);
       deleted.current = true;
       props.onOpenChange(false);
-      notifySuccess(`Deleted “${props.card.title}”.`);
+      notifySuccess(t('delete.deleted', { title: props.card.title }));
       props.onDeleted();
     } catch (e) {
       setError((e as Error).message);
@@ -55,11 +57,8 @@ export function DeleteCardDialog(props: {
     >
       <AlertDialogContent finalFocus={() => !deleted.current}>
         <AlertDialogHeader>
-          <AlertDialogTitle className="break-words">Delete “{props.card.title}”?</AlertDialogTitle>
-          <AlertDialogDescription>
-            The card, its comments and its links are deleted for good. This cannot be undone. To hide it from the board
-            instead, archive it.
-          </AlertDialogDescription>
+          <AlertDialogTitle className="break-words">{t('delete.title', { title: props.card.title })}</AlertDialogTitle>
+          <AlertDialogDescription>{t('delete.text')}</AlertDialogDescription>
         </AlertDialogHeader>
         {error && (
           <p role="alert" className="text-sm text-destructive">
@@ -67,9 +66,9 @@ export function DeleteCardDialog(props: {
           </p>
         )}
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
           <Button variant="destructive" onClick={() => void confirm()}>
-            Delete card
+            {t('delete.confirm')}
           </Button>
         </AlertDialogFooter>
       </AlertDialogContent>

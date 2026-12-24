@@ -1,7 +1,7 @@
 // Acceptance criteria as the board reads them: the unmet ones, when a move into Done asks, the
 // words, the evidence link's label.
 import { describe, expect, test } from 'bun:test';
-import { criteriaWords, evidenceLabel, isEvidenceUrl, unmetCriteria, unmetOnDone } from '../src/domain/criteria.ts';
+import { evidenceLabel, isEvidenceUrl, unmetCriteria, unmetOnDone } from '../src/domain/criteria.ts';
 
 describe('unmetCriteria', () => {
   test('keeps the unticked ones in order', () => {
@@ -12,13 +12,6 @@ describe('unmetCriteria', () => {
     ];
     expect(unmetCriteria(items).map((i) => i.id)).toEqual(['a', 'c']);
     expect(unmetCriteria([])).toEqual([]);
-  });
-});
-
-describe('criteriaWords', () => {
-  test('says met out of total', () => {
-    expect(criteriaWords(2, 5)).toBe('2 of 5 met');
-    expect(criteriaWords(0, 1)).toBe('0 of 1 met');
   });
 });
 

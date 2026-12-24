@@ -3,6 +3,7 @@
 // `src/domain/commands.ts`; each runs through the board's own handlers or `src/db/board.ts`.
 import { FileText } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   Command,
   CommandDialog,
@@ -30,8 +31,7 @@ import {
 } from '@/domain/commands.ts';
 import { viewSearch } from '@/domain/card-filter.ts';
 import { ownWebClaim } from '@/domain/claim-words.ts';
-import { PRIORITY_LABELS } from '@/domain/card-words.ts';
-import { THEME_LABELS } from '@/domain/theme.ts';
+import { priorityLabel } from '@/domain/card-words.ts';
 import { boardBridge, cardFieldSave, claimAsk } from '@/features/board/board-bridge.ts';
 import { useToday } from '@/features/board/use-today.ts';
 import { setTheme, useTheme } from '@/features/theme-store.ts';
@@ -42,15 +42,16 @@ import { supabase } from '@/lib/supabase.ts';
 const SEARCH_DELAY = 250;
 const ANNOUNCE_DELAY = 500;
 
-const GROUP_HEADINGS: Record<Group, string> = {
-  Card: 'This card',
-  Board: 'This board',
-  Filter: 'Filter',
-  Cards: 'Cards',
-  'Go to': 'Workspaces',
-  App: 'App',
-  Create: 'Create',
-};
+/** Each group's heading, as its catalogue key. */
+const GROUP_HEADINGS = {
+  Card: 'palette.groups.card',
+  Board: 'palette.groups.board',
+  Filter: 'palette.groups.filter',
+  Cards: 'palette.groups.cards',
+  'Go to': 'palette.groups.workspaces',
+  App: 'palette.groups.app',
+  Create: 'palette.groups.create',
+} as const satisfies Record<Group, string>;
 
 /** Commands that hand focus to what they open, rather than back to where the palette opened. */
 const MOVES_FOCUS = new Set<CommandAction['type']>([
@@ -67,6 +68,8 @@ const MOVES_FOCUS = new Set<CommandAction['type']>([
 type Found = { query: string; cards: (BoardCard & { workspace: string })[] };
 
 export function CommandPalette({ userId }: { userId: string }) {
+  const { t } = useTranslation('settings');
+  const { t: tw } = useTranslation('words');
   const open = overlay.use() === 'palette';
   const bridge = boardBridge.use();
   const theme = useTheme();
@@ -145,11 +148,11 @@ export function CommandPalette({ userId }: { userId: string }) {
 
   const cards = found?.query === term && term.length >= 2 ? found.cards : [];
   const searching = open && term.length >= 2 && found?.query !== term;
-  const create = createCardCommand(context, query);
+  const create = createCardCommand(context, query, t);
   // Best match first; the groups follow, each where its best command ranks, and Create comes last
   // so Enter never pins a card when a command matches.
   const commands: PaletteCommand[] = [
-    ...matchCommands(buildCommands(context), query),
+    ...matchCommands(buildCommands(context, t, tw), query),
     ...cards.map((c): PaletteCommand => ({
       id: `card:${c.id}`,
       group: 'Cards',
@@ -182,13 +185,13 @@ export function CommandPalette({ userId }: { userId: string }) {
     }
     if (!query) return;
     const timer = setTimeout(() => {
-      const words = resultCount(count);
-      if (said.current === `${query}\n${words}`) return;
-      said.current = `${query}\n${words}`;
-      announceSuccess(`${words}.`);
+      const results = resultCount(count, t);
+      if (said.current === `${query}\n${results}`) return;
+      said.current = `${query}\n${results}`;
+      announceSuccess(`${results}.`);
     }, ANNOUNCE_DELAY);
     return () => clearTimeout(timer);
-  }, [open, query, count]);
+  }, [open, query, count, t]);
 
   function setOpen(next: boolean, event?: Event) {
     if (next) {
@@ -253,7 +256,7 @@ export function CommandPalette({ userId }: { userId: string }) {
       case 'claim-card': {
         if (!bridge || !card) return;
         await (action.claim ? claimCard(supabase, card.id) : releaseClaim(supabase, card.id));
-        announceSuccess(action.claim ? 'Card claimed.' : 'Claim released.');
+        announceSuccess(action.claim ? t('palette.claimed') : t('palette.released'));
         return bridge.reload();
       }
       case 'confirm-claim':
@@ -263,27 +266,37 @@ export function CommandPalette({ userId }: { userId: string }) {
         return bridge?.changeView(action.view);
       case 'assign-card': {
         const member = bridge?.members.find((m) => m.id === action.memberId);
-        return save({ assigneeId: action.memberId }, member ? `Assigned to ${member.display_name}.` : 'Unassigned.');
+        return save(
+          { assigneeId: action.memberId },
+          member ? t('palette.assigned', { name: member.display_name }) : t('palette.unassigned'),
+        );
       }
       case 'set-priority':
-        return save({ priority: action.priority }, `Priority set to ${PRIORITY_LABELS[action.priority]}.`);
+        return save(
+          { priority: action.priority },
+          t('palette.prioritySet', { priority: priorityLabel(tw, action.priority) }),
+        );
       case 'set-blocked':
-        return save({ blocked: action.blocked }, action.blocked ? 'Card marked blocked.' : 'Card unblocked.');
+        return save({ blocked: action.blocked }, action.blocked ? t('palette.blocked') : t('palette.unblocked'));
       case 'set-theme':
         setTheme(action.theme);
-        return announceSuccess(`Theme set to ${THEME_LABELS[action.theme]}.`);
+        return announceSuccess(t(`palette.themeSet.${action.theme}`));
       case 'show-shortcuts':
       case 'open-notifications':
         return;
     }
   }
 
-  const where = bridge?.card ? `on “${bridge.card.title}”` : bridge ? 'on this board' : '';
+  const description = bridge?.card
+    ? t('palette.descriptionCard', { title: bridge.card.title })
+    : bridge
+      ? t('palette.descriptionBoard')
+      : t('palette.description');
   const renderGroup = (group: Group) => {
     const items = commands.filter((c) => c.group === group);
     if (!items.length) return null;
     return (
-      <CommandGroup key={group} heading={GROUP_HEADINGS[group]}>
+      <CommandGroup key={group} heading={t(GROUP_HEADINGS[group])}>
         {items.map((command) => (
           <CommandItem key={command.id} value={command.id} onSelect={() => void run(command.action)}>
             {command.group === 'Cards' ? <FileText aria-hidden="true" /> : null}
@@ -307,8 +320,8 @@ export function CommandPalette({ userId }: { userId: string }) {
         afterClose.current = null;
         then?.();
       }}
-      title="Command palette"
-      description={`Search commands, workspaces and cards${where ? `, or act ${where}` : ''}. Arrow keys choose, Enter runs.`}
+      title={t('palette.title')}
+      description={description}
       finalFocus={() => (returnFocus.current ? overlayReturn() : false)}
       className="sm:max-w-lg"
     >
@@ -316,7 +329,7 @@ export function CommandPalette({ userId }: { userId: string }) {
         shouldFilter={false}
         loop
         vimBindings={false}
-        label="Commands"
+        label={t('palette.commands')}
         value={selected}
         onValueChange={setSelected}
       >
@@ -325,10 +338,10 @@ export function CommandPalette({ userId }: { userId: string }) {
           autoFocus
           value={query}
           onValueChange={setQuery}
-          placeholder="Type a command or search…"
+          placeholder={t('palette.placeholder')}
         />
         <CommandList>
-          {!searching && <CommandEmpty>No results.</CommandEmpty>}
+          {!searching && <CommandEmpty>{t('palette.empty')}</CommandEmpty>}
           {/* Where the cards will show: after the matching commands, before Create. */}
           {groups.filter((g) => g !== 'Create').map((group) => renderGroup(group))}
           {searching && (

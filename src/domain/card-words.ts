@@ -1,20 +1,12 @@
 // A card's priority, a board's sort and a due filter as the app says them, one copy for the board,
 // the card sheet and the command palette.
+import type { TFunction } from 'i18next';
 import type { CardSort, DueFilter, FilterPriority } from './card-filter.ts';
 
-export const PRIORITY_LABELS: Record<FilterPriority, string> = {
-  none: 'No priority',
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  urgent: 'Urgent',
-};
+type Words = TFunction<'words'>;
 
-export const SORT_LABELS: Record<CardSort, string> = {
-  manual: 'Manual',
-  priority: 'Priority',
-  due: 'Due date',
-  updated: 'Last edited',
-};
+export const priorityLabel = (t: Words, priority: FilterPriority): string => t(`priority.${priority}`);
 
-export const DUE_LABELS: Record<DueFilter, string> = { overdue: 'Overdue', week: 'Due this week', none: 'No due date' };
+export const sortLabel = (t: Words, sort: CardSort): string => t(`sort.${sort}`);
+
+export const dueLabel = (t: Words, due: DueFilter): string => t(`dueFilter.${due}`);

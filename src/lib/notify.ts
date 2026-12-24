@@ -1,6 +1,7 @@
 // Toasts and what screen readers hear of them. Sonner's own region is silenced (ui/sonner.tsx):
 // the Toaster's two live regions say each message once, politely for news and assertively for
 // errors, and they stay audible while a modal sheet hides the rest of the page.
+import { t as translate } from 'i18next';
 import { XIcon } from 'lucide-react';
 import { createElement } from 'react';
 import { toast } from 'sonner';
@@ -29,7 +30,7 @@ let made = 0;
 const closeButton = (id: string | number) =>
   createElement(
     'button',
-    { type: 'button', 'data-close': '', 'aria-label': 'Close the notification', onClick: () => toast.dismiss(id) },
+    { type: 'button', 'data-close': '', 'aria-label': translate('notify.close'), onClick: () => toast.dismiss(id) },
     createElement(XIcon, { 'aria-hidden': true }),
   );
 

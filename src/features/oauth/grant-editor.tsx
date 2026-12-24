@@ -1,6 +1,7 @@
 // Connections' in-place edit of one client's grants: every workspace of the person's, each a
 // group of the consent page's action checkboxes. A workspace with nothing ticked is removed.
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Bone, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { listWorkspaces, type Workspace } from '@/db/board.ts';
@@ -23,6 +24,7 @@ export function GrantEditor({
   onSaved: () => void;
   onCancel: () => void;
 }) {
+  const { t } = useTranslation('settings');
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
   const [chosen, setChosen] = useState<Map<string, Set<GrantAction>>>(
     () => new Map(grants.map((g) => [g.workspace_id, new Set(g.actions)])),
@@ -45,7 +47,7 @@ export function GrantEditor({
   const first = workspaces?.[0]?.id;
   useEffect(() => {
     if (workspaces === null) return;
-    if (first) document.getElementById(`${id}-${first}-action-${ACTIONS[0]?.value}`)?.focus();
+    if (first) document.getElementById(`${id}-${first}-action-${ACTIONS[0]}`)?.focus();
     else cancel.current?.focus();
   }, [workspaces, first, id]);
 
@@ -68,9 +70,13 @@ export function GrantEditor({
   }
 
   return (
-    <form onSubmit={(e) => void save(e)} aria-label={`Access for ${clientName}`} className="space-y-4">
+    <form
+      onSubmit={(e) => void save(e)}
+      aria-label={t('grantEditor.label', { name: clientName })}
+      className="space-y-4"
+    >
       {workspaces === null && !error && (
-        <Loading label="Loading the workspaces" className="space-y-2">
+        <Loading label={t('grantEditor.loading')} className="space-y-2">
           <Bone className="h-3 w-24" />
           {[0, 1, 2].map((i) => (
             <div key={i} aria-hidden="true" className="flex items-start gap-2">
@@ -93,7 +99,7 @@ export function GrantEditor({
             legend={
               <>
                 {w.name}
-                {actions.size === 0 && <span className="font-normal normal-case"> · no access</span>}
+                {actions.size === 0 && <span className="font-normal normal-case"> · {t('grantEditor.noAccess')}</span>}
               </>
             }
             selected={actions}
@@ -103,9 +109,7 @@ export function GrantEditor({
       })}
       {workspaces !== null && (
         <p id={`${id}-note`} aria-live="polite" className="text-sm text-muted-foreground">
-          {empty
-            ? 'Tick at least one action, or revoke the client.'
-            : 'A workspace with no action ticked is removed. A removed action stops working at the client’s next call.'}
+          {empty ? t('grantEditor.empty') : t('grantEditor.note')}
         </p>
       )}
       {error && (
@@ -115,7 +119,7 @@ export function GrantEditor({
       )}
       <div className="flex justify-end gap-2">
         <Button ref={cancel} type="button" variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
+          {t('grantEditor.cancel')}
         </Button>
         <Button
           type="submit"
@@ -125,7 +129,8 @@ export function GrantEditor({
           aria-busy={busy}
           aria-describedby={empty ? `${id}-note` : undefined}
         >
-          Save<span className="sr-only"> access for {clientName}</span>
+          {t('grantEditor.save')}
+          <span className="sr-only"> {t('grantEditor.saveFor', { name: clientName })}</span>
         </Button>
       </div>
     </form>

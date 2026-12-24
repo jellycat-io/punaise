@@ -1,9 +1,10 @@
 // The account menu at the sidebar's foot: the person's avatar, name and email open Account,
-// Connections and Sign out. The theme control stays in the header (docs/decisions.md,
+// Connections, the language and Sign out. The theme control stays in the header (docs/decisions.md,
 // "The account menu").
 import type { Session } from '@supabase/supabase-js';
 import { ChevronsUpDown, Keyboard, LogOut, Plug, UserRound } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import {
   DropdownMenu,
@@ -12,6 +13,8 @@ import {
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuLinkItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
@@ -20,10 +23,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import type { Profile } from '@/db/board.ts';
 import { notifyError } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { LOCALES, type Locale } from '@/i18n/locale.ts';
+import { LANGUAGE_NAMES, switchLocale } from './language.ts';
 import { AppLink } from './link.tsx';
+import { useLocale } from './navigation.ts';
 import { openOverlay } from './shortcuts.ts';
 
 export function AccountMenu({ session, profile }: { session: Session; profile: Profile | null }) {
+  const { t } = useTranslation();
+  const locale = useLocale();
   const { isMobile, state, setOpenMobile } = useSidebar();
   // Controlled so a link item closes the menu in its own click, before the new page takes focus.
   const [open, setOpen] = useState(false);
@@ -34,7 +42,7 @@ export function AccountMenu({ session, profile }: { session: Session; profile: P
   };
 
   const email = session.user.email ?? '';
-  const name = profile?.display_name || email || 'Your account';
+  const name = profile?.display_name || email || t('account.yourAccount');
 
   // The button's name is its visible text, the name and email; collapsed to the rail, the
   // tooltip shows the name, so what is seen stays part of what is read.
@@ -71,10 +79,10 @@ export function AccountMenu({ session, profile }: { session: Session; profile: P
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
               <DropdownMenuLinkItem render={<AppLink to="/account" onClick={close} />}>
-                <UserRound aria-hidden="true" /> Account
+                <UserRound aria-hidden="true" /> {t('account.account')}
               </DropdownMenuLinkItem>
               <DropdownMenuLinkItem render={<AppLink to="/connections" onClick={close} />}>
-                <Plug aria-hidden="true" /> Connections
+                <Plug aria-hidden="true" /> {t('account.connections')}
               </DropdownMenuLinkItem>
               <DropdownMenuItem
                 onClick={() => {
@@ -83,18 +91,35 @@ export function AccountMenu({ session, profile }: { session: Session; profile: P
                   openOverlay('shortcuts', trigger.current);
                 }}
               >
-                <Keyboard aria-hidden="true" /> Keyboard shortcuts
+                <Keyboard aria-hidden="true" /> {t('account.shortcuts')}
               </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>{t('language.label')}</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={locale}
+                onValueChange={(value: Locale) => {
+                  close();
+                  void switchLocale(value);
+                }}
+              >
+                {LOCALES.map((l) => (
+                  <DropdownMenuRadioItem key={l} value={l} lang={l}>
+                    {LANGUAGE_NAMES[l]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() =>
                 void supabase.auth.signOut().then(({ error }) => {
-                  if (error) notifyError('You are still signed in: signing out failed. Try again.');
+                  if (error) notifyError(t('account.signOutFailed'));
                 })
               }
             >
-              <LogOut aria-hidden="true" /> Sign out
+              <LogOut aria-hidden="true" /> {t('account.signOut')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

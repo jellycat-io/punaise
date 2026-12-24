@@ -2,6 +2,7 @@
 // menu (each colour named in words with its swatch) and the new-label form.
 import { ChevronDown } from 'lucide-react';
 import { useId, useState, type FormEvent, type Ref } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -13,7 +14,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { createLabel, LABEL_NAME_MAX, type Label as LabelRow, type LabelColor } from '@/db/board.ts';
-import { LABEL_CLASSES, LABEL_COLOR_NAMES, LABEL_COLORS } from '@/domain/label-palette.ts';
+import { LABEL_CLASSES, LABEL_COLORS, labelColorName } from '@/domain/label-palette.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { cn, sentence } from '@/lib/utils.ts';
 
@@ -29,6 +30,8 @@ export function ColorMenu(props: {
   name: string;
   id?: string;
 }) {
+  const { t } = useTranslation('board');
+  const { t: tw } = useTranslation('words');
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -37,12 +40,12 @@ export function ColorMenu(props: {
             id={props.id}
             type="button"
             variant="outline"
-            aria-label={`${props.name}: ${LABEL_COLOR_NAMES[props.value]}`}
+            aria-label={t('label.colourOf', { name: props.name, colour: labelColorName(tw, props.value) })}
           />
         }
       >
         <Swatch color={props.value} />
-        {LABEL_COLOR_NAMES[props.value]}
+        {labelColorName(tw, props.value)}
         <ChevronDown aria-hidden="true" className="text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-40">
@@ -55,7 +58,7 @@ export function ColorMenu(props: {
           {LABEL_COLORS.map((color) => (
             <DropdownMenuRadioItem key={color} value={color} closeOnClick>
               <Swatch color={color} />
-              {LABEL_COLOR_NAMES[color]}
+              {labelColorName(tw, color)}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
@@ -72,6 +75,7 @@ export function NewLabelForm(props: {
   /** Stacked, for the card sheet's popover; side by side in the settings. */
   compact?: boolean;
 }) {
+  const { t } = useTranslation('board');
   const [name, setName] = useState('');
   const [color, setColor] = useState<LabelColor>('gray');
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +86,7 @@ export function NewLabelForm(props: {
     event.preventDefault();
     event.stopPropagation();
     if (busy) return;
-    if (!name.trim()) return setError('A label needs a name.');
+    if (!name.trim()) return setError(t('label.needsName'));
     setBusy(true);
     try {
       const label = await createLabel(supabase, props.workspaceId, { name, color });
@@ -101,7 +105,7 @@ export function NewLabelForm(props: {
     <form className="space-y-2" onSubmit={(e) => void create(e)}>
       <div className={cn('flex gap-2', props.compact ? 'flex-col' : 'flex-wrap items-end')}>
         <div className={cn('min-w-0 space-y-1.5', !props.compact && 'flex-1 basis-40')}>
-          <Label htmlFor={ids.name}>Label name</Label>
+          <Label htmlFor={ids.name}>{t('label.name')}</Label>
           <Input
             id={ids.name}
             ref={props.nameRef}
@@ -118,13 +122,13 @@ export function NewLabelForm(props: {
         </div>
         <div className="space-y-1.5">
           <span id={ids.color} className="block text-sm font-medium">
-            Colour
+            {t('label.colour')}
           </span>
-          <ColorMenu value={color} onChange={setColor} name="Colour" />
+          <ColorMenu value={color} onChange={setColor} name={t('label.colour')} />
         </div>
         {/* Kept enabled while saving, so focus never drops to the page. */}
         <Button type="submit" className={props.compact ? 'self-start' : undefined}>
-          Create label
+          {t('label.create')}
         </Button>
       </div>
       {error && (

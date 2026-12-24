@@ -2,6 +2,8 @@
 // anything renders, from the address and the keys in local storage, so a signed-in person never
 // sees the landing page flash and a visitor never downloads the app.
 
+import { stripLocale } from '@/i18n/locale.ts';
+
 export type Entry = 'landing' | 'app';
 
 /** supabase-js keeps the session under `sb-<project ref>-auth-token`; its PKCE verifiers carry a suffix. */
@@ -17,7 +19,7 @@ const AUTH_FRAGMENT = ['access_token', 'error'];
  * landing page itself when that session is dead.
  */
 export function entryFor(location: { pathname: string; search: string; hash: string }, keys: readonly string[]): Entry {
-  if ((location.pathname.replace(/\/+$/, '') || '/') !== '/') return 'app';
+  if (stripLocale(location.pathname.replace(/\/+$/, '') || '/') !== '/') return 'app';
   const query = new URLSearchParams(location.search);
   const fragment = new URLSearchParams(location.hash.replace(/^#/, ''));
   if (AUTH_QUERY.some((key) => query.has(key)) || AUTH_FRAGMENT.some((key) => fragment.has(key))) return 'app';

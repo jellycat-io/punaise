@@ -1,9 +1,18 @@
 import type { ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useTitle } from '@/app/title.ts';
 
-/** A fact from publisher.ts, or a visible blank while the owner has not filled it. */
-export function Fact({ value, missing }: { value: string | null; missing: string }) {
-  return value ?? <mark className="rounded-sm bg-muted px-1 text-foreground">[to fill: {missing}]</mark>;
+type Missing = 'name' | 'status' | 'address' | 'email' | 'phone' | 'director';
+
+/** A fact from publisher.ts, or a visible blank, named in the page's language, while it is unset. */
+export function Fact({ value, missing }: { value: string | null; missing: Missing }) {
+  const { t } = useTranslation();
+  if (value !== null) return value;
+  return (
+    <mark className="rounded-sm bg-muted px-1 text-foreground">
+      {t('legal.toFill', { what: t(`legal.missing.${missing}`) })}
+    </mark>
+  );
 }
 
 export function LegalPage({ title, children }: { title: string; children: ReactNode }) {

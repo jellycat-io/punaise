@@ -1,6 +1,7 @@
 // The question a move into the done column asks when the card's acceptance criteria are not all
 // met. Nothing moves until it is answered; Cancel, the safe choice, has the focus.
 import { useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -18,6 +19,7 @@ type Question = { title: string; column: string; met: number; total: number };
 
 /** `confirm` resolves true to move, false to stay; `dialog` is rendered once by the board. */
 export function useDoneCheck() {
+  const { t } = useTranslation('board');
   // The question stays set after an answer, so the dialog keeps its words while it fades out.
   const [question, setQuestion] = useState<Question | null>(null);
   const [open, setOpen] = useState(false);
@@ -47,17 +49,20 @@ export function useDoneCheck() {
       <AlertDialogContent initialFocus={cancel}>
         <AlertDialogHeader>
           <AlertDialogTitle className="break-words">
-            Move “{question?.title}” to {question?.column} with {question ? question.total - question.met : 0} of{' '}
-            {question?.total} criteria unmet?
+            {t('doneCheck.title', {
+              title: question?.title ?? '',
+              column: question?.column ?? '',
+              unmet: question ? question.total - question.met : 0,
+              total: question?.total ?? '',
+            })}
           </AlertDialogTitle>
           <AlertDialogDescription>
-            Its acceptance criteria say what done means for this card, and {question?.met} of {question?.total} are met.
-            The card's activity will record the move with the unmet count.
+            {t('doneCheck.text', { met: question?.met ?? '', total: question?.total ?? '' })}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel ref={cancel}>Cancel</AlertDialogCancel>
-          <Button onClick={() => answer(true)}>Move anyway</Button>
+          <AlertDialogCancel ref={cancel}>{t('cancel')}</AlertDialogCancel>
+          <Button onClick={() => answer(true)}>{t('doneCheck.moveAnyway')}</Button>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

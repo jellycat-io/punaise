@@ -2,8 +2,10 @@
 // to the cards they created or are assigned (docs/decisions.md, "Notifications").
 import { Bell } from 'lucide-react';
 import { useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Bone, BoneLines, Loading } from '@/components/loading';
 import { AppLink } from '@/app/link.tsx';
+import { currentPath } from '@/app/navigation.ts';
 import { boardPath, cardPath } from '@/app/routes.ts';
 import { closeOverlay, openOverlay, overlay, overlayReturn } from '@/app/shortcuts.ts';
 import { ClientBadge } from '@/components/client-badge.tsx';
@@ -19,8 +21,10 @@ import { bellName, notificationPhrase, shownCount } from './notification-words.t
 import { useNotifications } from './use-notifications.ts';
 
 function Item({ item, today, onOpen }: { item: Notification; today: string; onOpen: (item: Notification) => void }) {
-  const { before, after } = notificationPhrase(item, today);
-  const actor = item.actor_name ?? 'A deleted user';
+  const { t } = useTranslation('settings');
+  const { t: tw } = useTranslation('words');
+  const { before, after } = notificationPhrase(tw, item, today);
+  const actor = item.actor_name ?? t('notifications.deletedUser');
   const to = item.card_id ? cardPath(item.workspace_id, item.card_id) : boardPath(item.workspace_id);
   return (
     <li>
@@ -35,14 +39,16 @@ function Item({ item, today, onOpen }: { item: Notification; today: string; onOp
         <MemberAvatar name={actor} avatarUrl={item.actor_avatar} size="sm" className="mt-0.5" />
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className={cn('wrap-anywhere', item.unread ? 'font-medium' : 'text-muted-foreground')}>
-            {item.unread && <span className="sr-only">Unread: </span>}
+            {item.unread && <span className="sr-only">{t('notifications.unread')} </span>}
             <span className="text-foreground">{actor}</span> {before}{' '}
-            <span className="text-foreground">“{item.card_title ?? 'a card'}”</span>
+            <span className="text-foreground">
+              {t('notifications.cardTitle', { title: item.card_title ?? t('notifications.aCard') })}
+            </span>
             {after ? ` ${after}` : ''}
           </span>
           {item.client_name && <ClientBadge name={item.client_name} />}
           <span className="text-xs text-muted-foreground">
-            {item.workspace_name} · <time dateTime={item.created_at}>{when(item.created_at)}</time>
+            {item.workspace_name} · <time dateTime={item.created_at}>{when(tw, item.created_at)}</time>
           </span>
         </span>
         {item.unread && <span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-primary" />}
@@ -52,6 +58,8 @@ function Item({ item, today, onOpen }: { item: Notification; today: string; onOp
 }
 
 export function Notifications({ userId }: { userId: string }) {
+  const { t } = useTranslation('settings');
+  const { t: tw } = useTranslation('words');
   const open = overlay.use() === 'notifications';
   const today = useToday();
   const { state, error, reload, loadOlder, markOpened, markAllRead } = useNotifications(userId);
@@ -76,7 +84,7 @@ export function Notifications({ userId }: { userId: string }) {
   function opened(item: Notification) {
     // A card that opens takes focus in its sheet; a deleted card's board, or the card already on
     // screen, opens nothing new, so focus goes back where the panel was opened from.
-    returnFocus.current = !item.card_id || location.pathname === cardPath(item.workspace_id, item.card_id);
+    returnFocus.current = !item.card_id || currentPath() === cardPath(item.workspace_id, item.card_id);
     closeOverlay('notifications');
     markOpened(item).catch((e: Error) => notifyError(e.message));
   }
@@ -85,7 +93,12 @@ export function Notifications({ userId }: { userId: string }) {
     <Popover open={open} onOpenChange={(next, details) => setOpen(next, details.event)}>
       <PopoverTrigger
         render={
-          <Button variant="ghost" size="icon" className="relative text-muted-foreground" aria-label={bellName(unread)}>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="relative text-muted-foreground"
+            aria-label={bellName(tw, unread)}
+          >
             <Bell />
             {unread ? (
               <span
@@ -106,7 +119,7 @@ export function Notifications({ userId }: { userId: string }) {
         finalFocus={() => (returnFocus.current ? overlayReturn() : false)}
       >
         <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
-          <PopoverTitle className="text-sm font-semibold">Notifications</PopoverTitle>
+          <PopoverTitle className="text-sm font-semibold">{t('notifications.title')}</PopoverTitle>
           {/* Not disabled: focus stays on it once everything is read. */}
           <Button
             variant="ghost"
@@ -115,19 +128,19 @@ export function Notifications({ userId }: { userId: string }) {
             className="aria-disabled:opacity-50"
             onClick={() => unread && markAllRead().catch((e: Error) => notifyError(e.message))}
           >
-            Mark all read
+            {t('notifications.markAllRead')}
           </Button>
         </div>
         <div ref={list} className="max-h-[min(28rem,70dvh)] overflow-y-auto p-1">
           {error && !state ? (
             <div role="alert" className="flex flex-col items-start gap-2 p-3 text-sm">
-              <p>Notifications could not load.</p>
+              <p>{t('notifications.failed')}</p>
               <Button variant="outline" size="sm" onClick={reload}>
-                Try again
+                {t('notifications.retry')}
               </Button>
             </div>
           ) : !state ? (
-            <Loading label="Loading the notifications">
+            <Loading label={t('notifications.loading')}>
               {[0, 1, 2].map((i) => (
                 <div key={i} aria-hidden="true" className="flex gap-3 px-3 py-2.5">
                   <Bone className="mt-0.5 size-6 shrink-0 rounded-full" />
@@ -139,11 +152,9 @@ export function Notifications({ userId }: { userId: string }) {
               ))}
             </Loading>
           ) : state.items.length === 0 ? (
-            <p className="p-3 text-sm text-muted-foreground">
-              Nothing yet. Comments, handoffs and changes to the cards you created or are assigned show here.
-            </p>
+            <p className="p-3 text-sm text-muted-foreground">{t('notifications.empty')}</p>
           ) : (
-            <ul aria-label="Notifications, newest first" className="flex flex-col">
+            <ul aria-label={t('notifications.list')} className="flex flex-col">
               {state.items.map((item) => (
                 <Item key={item.id} item={item} today={today} onOpen={opened} />
               ))}
@@ -157,7 +168,7 @@ export function Notifications({ userId }: { userId: string }) {
                 className="w-full"
                 onClick={() => loadOlder().catch((e: Error) => notifyError(e.message))}
               >
-                Show older
+                {t('notifications.older')}
               </Button>
             </div>
           )}

@@ -8,6 +8,9 @@ const at = (href: string) => {
 
 test('a visitor at / with nothing stored gets the landing page', () => {
   expect(entryFor(at('/'), [])).toBe('landing');
+  expect(entryFor(at('/fr'), [])).toBe('landing');
+  expect(entryFor(at('/fr/'), [])).toBe('landing');
+  expect(entryFor(at('/fr/legal'), [])).toBe('app');
   expect(entryFor(at('/'), ['punaise.theme', 'sb-abc-auth-token-code-verifier'])).toBe('landing');
 });
 

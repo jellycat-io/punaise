@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test';
-import { exitTo, leaveCard, openCard } from '../src/app/navigation.ts';
+import { exitTo, leaveCard, navigate, openCard } from '../src/app/navigation.ts';
 
 const board = '/w/11111111-2222-3333-4444-555555555555';
 const card = `${board}/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee`;
@@ -9,7 +9,10 @@ const card = `${board}/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee`;
  * with Back's popstate fired later, as a browser does.
  */
 class FakeHistory {
-  entries: { path: string; state: unknown }[] = [{ path: '/', state: null }];
+  entries: { path: string; state: unknown }[];
+  constructor(start = '/') {
+    this.entries = [{ path: start, state: null }];
+  }
   index = 0;
   pendingBack = false;
   get state() {
@@ -37,12 +40,35 @@ class FakeHistory {
   }
 }
 
-const original = { history: globalThis.history, PopStateEvent: globalThis.PopStateEvent };
+const original = {
+  history: globalThis.history,
+  location: globalThis.location,
+  PopStateEvent: globalThis.PopStateEvent,
+};
 let fake: FakeHistory;
 afterAll(() => Object.assign(globalThis, original));
-beforeEach(() => {
-  fake = new FakeHistory();
-  Object.assign(globalThis, { history: fake, PopStateEvent: Event });
+/** The fake history, and a location that reads its current entry's path. */
+function startAt(path = '/') {
+  fake = new FakeHistory(path);
+  const location = {
+    get pathname() {
+      return fake.path.split('?')[0];
+    },
+  };
+  Object.assign(globalThis, { history: fake, location, PopStateEvent: Event });
+}
+beforeEach(() => startAt());
+
+test('on a French page, paths keep the /fr prefix and the remembered board stays unprefixed', () => {
+  startAt(`/fr${board}`);
+  openCard(board, card);
+  expect(fake.path).toBe(`/fr${card}`);
+  expect(fake.state).toEqual({ openedFrom: board });
+  navigate('/privacy');
+  expect(fake.path).toBe('/fr/privacy');
+  startAt('/legal');
+  navigate('/privacy');
+  expect(fake.path).toBe('/privacy');
 });
 
 test('a card opened from its board leaves by going back to that board entry', () => {

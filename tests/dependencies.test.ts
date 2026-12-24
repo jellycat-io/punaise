@@ -1,6 +1,10 @@
 // Dependencies as the board reads them: open blockers, the loop check, the words.
 import { describe, expect, test } from 'bun:test';
 import { openBlockers, waitingWords, wouldLoop } from '../src/domain/dependencies.ts';
+import { tFor } from './i18n-fixture.ts';
+
+const t = tFor('en', 'words');
+const fr = tFor('fr', 'words');
 
 const link = (card_id: string, blocker_id: string) => ({ card_id, blocker_id });
 
@@ -29,8 +33,11 @@ describe('wouldLoop', () => {
 
 describe('waitingWords', () => {
   test('short for the tile, long for its description', () => {
-    expect(waitingWords(2)).toBe('Waiting on 2');
-    expect(waitingWords(1, true)).toBe('Waiting on 1 card');
-    expect(waitingWords(3, true)).toBe('Waiting on 3 cards');
+    expect(waitingWords(t, 2)).toBe('Waiting on 2');
+    expect(waitingWords(t, 1, true)).toBe('Waiting on 1 card');
+    expect(waitingWords(t, 3, true)).toBe('Waiting on 3 cards');
+    expect(waitingWords(fr, 2)).toBe('Attend 2');
+    expect(waitingWords(fr, 1, true)).toBe('Attend 1 carte');
+    expect(waitingWords(fr, 3, true)).toBe('Attend 3 cartes');
   });
 });

@@ -9,6 +9,12 @@ import {
   resultCount,
   type CommandContext,
 } from '../src/domain/commands.ts';
+import { tFor } from './i18n-fixture.ts';
+
+const t = tFor('en', 'settings');
+const words = tFor('en', 'words');
+const fr = tFor('fr', 'settings');
+const frWords = tFor('fr', 'words');
 
 const card = {
   title: 'Fix the login',
@@ -44,8 +50,9 @@ const context = (patch: Partial<CommandContext> = {}): CommandContext => ({
   board: null,
   ...patch,
 });
-const ids = (c: CommandContext) => buildCommands(c).map((x) => x.id);
-const byId = (c: CommandContext, id: string) => buildCommands(c).find((x) => x.id === id);
+const build = (c: CommandContext) => buildCommands(c, t, words);
+const ids = (c: CommandContext) => build(c).map((x) => x.id);
+const byId = (c: CommandContext, id: string) => build(c).find((x) => x.id === id);
 
 describe('buildCommands', () => {
   test('off a board: workspaces, themes, notifications and the shortcuts, nothing for a board or card', () => {
@@ -60,7 +67,7 @@ describe('buildCommands', () => {
   });
 
   test('groups come in order: the card, the board, workspaces, filters, the app', () => {
-    const groups = buildCommands(context({ board: { ...board, card } })).map((c) => c.group);
+    const groups = build(context({ board: { ...board, card } })).map((c) => c.group);
     expect([...new Set(groups)]).toEqual(['Card', 'Board', 'Go to', 'Filter', 'App']);
   });
 
@@ -119,7 +126,7 @@ describe('buildCommands', () => {
 
   test('an archived card offers no card command', () => {
     const c = context({ board: { ...board, card: { ...card, archived: true } } });
-    expect(buildCommands(c).some((x) => x.group === 'Card')).toBe(false);
+    expect(build(c).some((x) => x.group === 'Card')).toBe(false);
   });
 
   test('me is named as me', () => {
@@ -171,13 +178,13 @@ describe('buildCommands', () => {
 
 describe('createCardCommand', () => {
   test('pins a card titled by the query, trimmed, on a board only', () => {
-    expect(createCardCommand(context({ board }), '  Write docs ')).toMatchObject({
+    expect(createCardCommand(context({ board }), '  Write docs ', t)).toMatchObject({
       label: 'Create card “Write docs”',
       group: 'Create',
       action: { type: 'create-card', title: 'Write docs' },
     });
-    expect(createCardCommand(context(), 'Write docs')).toBeNull();
-    expect(createCardCommand(context({ board }), '   ')).toBeNull();
+    expect(createCardCommand(context(), 'Write docs', t)).toBeNull();
+    expect(createCardCommand(context({ board }), '   ', t)).toBeNull();
   });
 });
 
@@ -227,7 +234,40 @@ describe('matching', () => {
 });
 
 test('resultCount says none, one or many', () => {
-  expect(resultCount(0)).toBe('No results');
-  expect(resultCount(1)).toBe('1 result');
-  expect(resultCount(12)).toBe('12 results');
+  expect(resultCount(0, t)).toBe('No results');
+  expect(resultCount(1, t)).toBe('1 result');
+  expect(resultCount(12, t)).toBe('12 results');
+  expect(resultCount(0, fr)).toBe('Aucun résultat');
+  expect(resultCount(1, fr)).toBe('1 résultat');
+  expect(resultCount(12, fr)).toBe('12 résultats');
+});
+
+const frBuild = (c: CommandContext) => buildCommands(c, fr, frWords);
+const frById = (c: CommandContext, id: string) => frBuild(c).find((x) => x.id === id);
+
+describe('in French', () => {
+  test('labels are French, names kept as typed', () => {
+    const c = context({ board: { ...board, card } });
+    expect(frById(c, 'move:doing')?.label).toBe('Déplacer vers Doing');
+    expect(frById(c, 'assign:ana')?.label).toBe('M’assigner (Ana)');
+    expect(frById(c, 'claim')?.label).toBe('Prendre en charge la carte');
+    expect(frById(c, 'theme:dark')?.label).toBe('Thème\u00a0: sombre');
+    expect(frById(context({ board }), 'filter-label:l1')?.label).toBe('Filtrer\u00a0: Étiquette Bug');
+  });
+
+  test('the same ids and groups as in English', () => {
+    const c = context({ board: { ...board, card } });
+    expect(frBuild(c).map((x) => [x.id, x.group])).toEqual(build(c).map((x) => [x.id, x.group]));
+  });
+
+  test('French keywords find a command, accents or not', () => {
+    const move = frById(context({ board: { ...board, card } }), 'move:doing');
+    expect(matchCommands(move ? [move] : [], 'colonne')).toHaveLength(1);
+    const due = frById(context({ board }), 'filter-due:overdue');
+    expect(matchCommands(due ? [due] : [], 'echeance')).toHaveLength(1);
+  });
+
+  test('the create command quotes the title in guillemets', () => {
+    expect(createCardCommand(context({ board }), 'Écrire', fr)?.label).toBe('Créer la carte «\u00a0Écrire\u00a0»');
+  });
 });

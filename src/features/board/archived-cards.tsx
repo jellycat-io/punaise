@@ -3,6 +3,7 @@
 // by its author or a workspace owner.
 import { ArchiveRestore, Trash2 } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Bone, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -14,8 +15,6 @@ import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { DeleteCardDialog } from './delete-card.tsx';
 
-const when = (iso: string) => dayMonth(iso);
-
 export function ArchivedCards(props: {
   workspaceId: string;
   columns: Column[];
@@ -24,6 +23,8 @@ export function ArchivedCards(props: {
   canDelete: (card: Card) => boolean;
   onChanged: () => Promise<void>;
 }) {
+  const { t } = useTranslation('board');
+  const { t: tw } = useTranslation('words');
   const [cards, setCards] = useState<Card[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Card | null>(null);
@@ -60,12 +61,14 @@ export function ArchivedCards(props: {
     try {
       const target = card.column_id ?? targets[card.id];
       if (!target) {
-        setError(`Choose a column to restore “${card.title}” to.`);
+        setError(t('archived.chooseFirst', { title: card.title }));
         return;
       }
       await restoreCard(supabase, card.id, card.column_id ? undefined : target);
       const column = props.columns.find((c) => c.id === target)?.name;
-      notifySuccess(column ? `Restored “${card.title}” to ${column}.` : `Restored “${card.title}”.`);
+      notifySuccess(
+        column ? t('archived.restoredTo', { title: card.title, column }) : t('board.restored', { title: card.title }),
+      );
       // The button goes with its row: focus stays in the sheet, on its heading.
       document.getElementById(headingId)?.focus();
       await Promise.all([load(), props.onChanged()]);
@@ -87,9 +90,9 @@ export function ArchivedCards(props: {
       <SheetContent side="right" className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md">
         <SheetHeader className="border-b">
           <SheetTitle id={headingId} tabIndex={-1} className="outline-none">
-            Archived cards
+            {t('archived.title')}
           </SheetTitle>
-          <SheetDescription>Off the board, with their comments and links. Restore one to put it back.</SheetDescription>
+          <SheetDescription>{t('archived.description')}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-3 overflow-y-auto px-4 pt-4 pb-[calc(1rem+var(--toast-reach,0px))]">
           {error && (
@@ -98,7 +101,7 @@ export function ArchivedCards(props: {
             </p>
           )}
           {cards === null && !error && (
-            <Loading label="Loading the archived cards" className="space-y-2">
+            <Loading label={t('archived.loading')} className="space-y-2">
               {[0, 1, 2].map((i) => (
                 <div key={i} aria-hidden="true" className="space-y-2 rounded-lg border bg-card p-3">
                   <Bone className="h-4 w-2/3" />
@@ -107,7 +110,7 @@ export function ArchivedCards(props: {
               ))}
             </Loading>
           )}
-          {cards?.length === 0 && <p className="text-sm text-muted-foreground">No archived card.</p>}
+          {cards?.length === 0 && <p className="text-sm text-muted-foreground">{t('archived.empty')}</p>}
           <ul className="space-y-2">
             {cards?.map((card) => (
               <li key={card.id} className="space-y-2 rounded-lg border bg-card p-3 text-sm">
@@ -115,14 +118,14 @@ export function ArchivedCards(props: {
                   <span className="min-w-0 font-medium break-words">{card.title}</span>
                   {card.archived_at && (
                     <time dateTime={card.archived_at} className="shrink-0 text-xs text-muted-foreground">
-                      {when(card.archived_at)}
+                      {dayMonth(tw, card.archived_at)}
                     </time>
                   )}
                 </div>
                 {!card.column_id && (
                   <div className="space-y-1">
                     <p className="text-xs text-muted-foreground" id={`${card.id}-column-hint`}>
-                      Its column was deleted. Choose one to restore it to.
+                      {t('archived.columnGone')}
                     </p>
                     <Select
                       value={targets[card.id] ?? null}
@@ -132,10 +135,10 @@ export function ArchivedCards(props: {
                       <SelectTrigger
                         size="sm"
                         className="w-full"
-                        aria-label={`Column to restore “${card.title}” to`}
+                        aria-label={t('archived.columnFor', { title: card.title })}
                         aria-describedby={`${card.id}-column-hint`}
                       >
-                        <SelectValue placeholder="Choose a column" />
+                        <SelectValue placeholder={t('archived.chooseColumn')} />
                       </SelectTrigger>
                       <SelectContent>
                         {props.columns.map((c) => (
@@ -149,11 +152,23 @@ export function ArchivedCards(props: {
                 )}
                 <div className="flex flex-wrap gap-2">
                   <Button variant="outline" size="sm" onClick={() => void restore(card)}>
-                    <ArchiveRestore /> Restore<span className="sr-only"> “{card.title}”</span>
+                    <ArchiveRestore />{' '}
+                    <Trans
+                      t={t}
+                      i18nKey="archived.restore"
+                      values={{ title: card.title }}
+                      components={{ sr: <span className="sr-only" /> }}
+                    />
                   </Button>
                   {props.canDelete(card) && (
                     <Button variant="destructive" size="sm" onClick={() => setDeleting(card)}>
-                      <Trash2 /> Delete<span className="sr-only"> “{card.title}”</span>
+                      <Trash2 />{' '}
+                      <Trans
+                        t={t}
+                        i18nKey="archived.delete"
+                        values={{ title: card.title }}
+                        components={{ sr: <span className="sr-only" /> }}
+                      />
                     </Button>
                   )}
                 </div>

@@ -5,7 +5,9 @@
 // them, since the list's arrow keys skip disabled options. Changes are said through the polite live
 // region; a refusal through the sheet's alert, with the picker left open.
 import { Plus, X } from 'lucide-react';
+import type { TFunction } from 'i18next';
 import { useId, useRef, useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
@@ -25,26 +27,14 @@ import { SheetSection } from './sheet-section.tsx';
 
 type Side = 'blocked_by' | 'blocks';
 
-const WORDS: Record<Side, { heading: string; add: string; title: string; empty: string }> = {
-  blocked_by: {
-    heading: 'Blocked by',
-    add: 'Add blocker',
-    title: 'Add a card this one waits on',
-    empty: 'Waits on no card.',
-  },
-  blocks: {
-    heading: 'Blocks',
-    add: 'Add a card it blocks',
-    title: 'Add a card that waits on this one',
-    empty: 'No card waits on it.',
-  },
-};
+/** Each list's words, under `dependencies.<key>` in the catalogue. */
+const WORDS = { blocked_by: 'blockedBy', blocks: 'blocks' } as const satisfies Record<Side, string>;
 
 /** The other card's state, in words. */
-function stateOf(side: Side, d: DependencyRef): string | null {
-  if (d.archived) return 'Archived';
-  if (side === 'blocked_by') return d.open ? 'Open' : 'Done';
-  return d.open ? 'Waiting' : null;
+function stateOf(t: TFunction<'card'>, side: Side, d: DependencyRef): string | null {
+  if (d.archived) return t('dependencies.archived');
+  if (side === 'blocked_by') return d.open ? t('dependencies.open') : t('dependencies.done');
+  return d.open ? t('dependencies.waiting') : null;
 }
 
 /** The picker filters on the title only: the option's value is the card's id. */
@@ -65,10 +55,11 @@ export function CardDependencies(props: {
   /** What comes first under the heading: the card's own block. */
   children?: ReactNode;
 }) {
+  const { t } = useTranslation('card');
   const { children, ...lists } = props;
   const links: Link[] = props.cards.flatMap((c) => c.blocked_by.map((b) => ({ card_id: c.id, blocker_id: b.id })));
   return (
-    <SheetSection heading="Dependencies">
+    <SheetSection heading={t('dependencies.heading')}>
       {children}
       {(['blocked_by', 'blocks'] as const).map((side) => (
         <DependencyList key={side} side={side} links={links} {...lists} />
@@ -78,8 +69,15 @@ export function CardDependencies(props: {
 }
 
 function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: Side; links: Link[] }) {
+  const { t } = useTranslation('card');
   const { card, side } = props;
-  const words = WORDS[side];
+  const key = WORDS[side];
+  const words = {
+    heading: t(`dependencies.${key}.heading`),
+    add: t(`dependencies.${key}.add`),
+    title: t(`dependencies.${key}.title`),
+    empty: t(`dependencies.${key}.empty`),
+  };
   const items = card[side];
   const ids = { heading: useId(), note: useId() };
   const [picking, setPicking] = useState(false);
@@ -107,7 +105,7 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
    */
   async function change(run: () => Promise<void>, said: string, done?: () => void): Promise<boolean> {
     if (busy) {
-      announceSuccess('Still saving the last change.');
+      announceSuccess(t('dependencies.stillSaving'));
       return false;
     }
     setBusy(true);
@@ -135,7 +133,9 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
         side === 'blocked_by'
           ? addDependency(supabase, card.workspace_id, card.id, other.id)
           : addDependency(supabase, card.workspace_id, other.id, card.id),
-      side === 'blocked_by' ? `Now blocked by ${other.title}.` : `${other.title} now waits on this card.`,
+      side === 'blocked_by'
+        ? t('dependencies.nowBlockedBy', { title: other.title })
+        : t('dependencies.nowWaits', { title: other.title }),
       () => setPicking(false),
     );
   }
@@ -147,7 +147,7 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
     void change(
       () =>
         side === 'blocked_by' ? removeDependency(supabase, card.id, d.id) : removeDependency(supabase, d.id, card.id),
-      `${d.title} removed from ${words.heading}.`,
+      t('dependencies.removed', { title: d.title, list: words.heading }),
     ).then((made) =>
       requestAnimationFrame(() => {
         const row = made ? next : d;
@@ -166,7 +166,7 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
       {items.length > 0 ? (
         <ul aria-labelledby={ids.heading} className="space-y-1.5">
           {items.map((d, index) => {
-            const state = stateOf(side, d);
+            const state = stateOf(t, side, d);
             return (
               <li
                 key={d.id}
@@ -189,7 +189,7 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
                   size="icon-sm"
                   data-remove={d.id}
                   disabled={busy}
-                  aria-label={`Remove ${d.title} from ${words.heading}`}
+                  aria-label={t('dependencies.remove', { title: d.title, list: words.heading })}
                   onClick={() => remove(d, index)}
                 >
                   <X />
@@ -220,11 +220,11 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
               <Command filter={byTitle} label={words.title}>
                 <CommandInput
                   ref={search}
-                  placeholder="Find a card"
+                  placeholder={t('dependencies.find')}
                   aria-describedby={loops > 0 ? ids.note : undefined}
                 />
                 <CommandList>
-                  <CommandEmpty>No card matches.</CommandEmpty>
+                  <CommandEmpty>{t('dependencies.noMatch')}</CommandEmpty>
                   {options.map((o) => (
                     <CommandItem
                       key={o.card.id}
@@ -235,7 +235,7 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
                     >
                       <span className="min-w-0 flex-1 truncate">{o.card.title}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">
-                        {o.loops ? 'would loop' : o.column}
+                        {o.loops ? t('dependencies.wouldLoop') : o.column}
                       </span>
                     </CommandItem>
                   ))}
@@ -243,8 +243,7 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
               </Command>
               {loops > 0 && (
                 <p id={ids.note} className="px-1 text-xs text-muted-foreground">
-                  {loops === 1 ? '1 card would close a loop, so it' : `${loops} cards would close a loop, so they`}{' '}
-                  can't be picked.
+                  {t('dependencies.loops', { count: loops })}
                 </p>
               )}
             </PopoverContent>

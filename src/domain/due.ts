@@ -1,6 +1,7 @@
 // Due dates as calendar dates (`YYYY-MM-DD`, no time), judged against a given today: the
 // viewer's local date on the web, the caller's or UTC's over MCP. ISO dates compare as strings.
-import { MONTHS } from './when.ts';
+import type { TFunction } from 'i18next';
+import { day, dayMonth } from './when.ts';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -34,8 +35,8 @@ export function isDueThisWeek(due: string | null, today: string): boolean {
 }
 
 /** "3 Jan", with the year when it is not today's: "3 Jan 2028". */
-export function formatDue(due: string, today: string): string {
-  const [year, month, day] = due.split('-');
-  const short = `${Number(day)} ${MONTHS[Number(month) - 1]}`;
-  return year === today.slice(0, 4) ? short : `${short} ${year}`;
+export function formatDue(t: TFunction<'words'>, due: string, today: string): string {
+  // Noon UTC formatted in UTC: the calendar day as written, whatever the viewer's zone.
+  const at = `${due}T12:00:00Z`;
+  return due.slice(0, 4) === today.slice(0, 4) ? dayMonth(t, at, 'UTC') : day(t, at, 'UTC');
 }

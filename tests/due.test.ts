@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { formatDue, isDueThisWeek, isIsoDate, isOverdue, localDate, weekEnd } from '../src/domain/due.ts';
+import { tFor } from './i18n-fixture.ts';
+
+const t = tFor('en', 'words');
+const fr = tFor('fr', 'words');
 
 describe('due dates', () => {
   test('a local date is the calendar day where the viewer is', () => {
@@ -40,7 +44,9 @@ describe('due dates', () => {
   });
 
   test('a due date reads as a day and month, with the year when it is not this one', () => {
-    expect(formatDue('2026-01-03', '2026-12-23')).toBe('3 Jan');
-    expect(formatDue('2027-01-03', '2026-12-23')).toBe('3 Jan 2027');
+    expect(formatDue(t, '2026-01-03', '2026-12-23')).toBe('3 Jan');
+    expect(formatDue(t, '2027-01-03', '2026-12-23')).toBe('3 Jan 2027');
+    expect(formatDue(fr, '2026-01-03', '2026-12-23')).toBe('3 janv.');
+    expect(formatDue(fr, '2027-02-01', '2026-12-23')).toBe('1er févr. 2027');
   });
 });

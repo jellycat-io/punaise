@@ -176,10 +176,20 @@ function repositoryFrom(input: string | null | undefined, what: string): string 
   return parsed.repository;
 }
 
-/** A new workspace, with its GitHub repository when one is given (`owner/name` or its URL). */
-export async function createWorkspace(db: Db, name: string, repository?: string | null): Promise<Workspace> {
+/**
+ * A new workspace, with its GitHub repository when one is given (`owner/name` or its URL). Its
+ * default columns are named in `language`, sent as the insert's Accept-Language, which the
+ * database reads; always sent, so a browser's own header never picks the names.
+ */
+export async function createWorkspace(
+  db: Db,
+  name: string,
+  repository?: string | null,
+  language: 'en' | 'fr' = 'en',
+): Promise<Workspace> {
   const row = { name, repository: repositoryFrom(repository, 'create workspace') };
-  return must(await db.from('workspaces').insert(row).select().single(), 'create workspace');
+  const insert = db.from('workspaces').insert(row).setHeader('Accept-Language', language);
+  return must(await insert.select().single(), 'create workspace');
 }
 
 /** The longest workspace name the database accepts (`workspaces_name_check`). */

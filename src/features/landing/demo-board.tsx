@@ -3,24 +3,31 @@
 // it (2.2.2); reduced motion shows the last step, with every step listed.
 import { Bot, Check, CircleCheck, CircleDashed, GitPullRequest, Pause, Play } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import {
   COLUMNS,
-  DEMO_CARD,
   DEMO_CRITERIA,
   DEMO_STEPS,
-  STILL_CARDS,
   columnCards,
   stepDuration,
   type BoardCard,
+  type DemoCaption,
   type DemoStep,
 } from '@/domain/landing-demo.ts';
 import { useReducedMotion } from '@/hooks/use-reduced-motion.ts';
 import { cn } from '@/lib/utils.ts';
 
+/** A step's caption; the tool names in it are English inside a French sentence too. */
+function Caption({ step }: { step: DemoCaption }) {
+  const { t } = useTranslation('landing');
+  return <Trans t={t} i18nKey={`demo.captions.${step}`} components={{ tool: <span lang="en" /> }} />;
+}
+
 const LAST = DEMO_STEPS.length - 1;
 
 function PrBadge({ pr }: { pr: DemoStep['pr'] }) {
+  const { t } = useTranslation('landing');
   if (pr === 'none') return null;
   const passing = pr === 'passing';
   const Glyph = passing ? CircleCheck : CircleDashed;
@@ -34,7 +41,7 @@ function PrBadge({ pr }: { pr: DemoStep['pr'] }) {
       <GitPullRequest className="size-3" />
       #42
       <Glyph className="size-3" />
-      <span>{passing ? 'Checks passing' : 'Checks running'}</span>
+      <span>{passing ? t('demo.checksPassing') : t('demo.checksRunning')}</span>
     </span>
   );
 }
@@ -50,6 +57,7 @@ function ClaimBadge() {
 
 /** The moving card, the same in both layouts. */
 function DemoCard({ step }: { step: DemoStep }) {
+  const { t } = useTranslation('landing');
   return (
     <div
       className={cn(
@@ -57,7 +65,7 @@ function DemoCard({ step }: { step: DemoStep }) {
         step.claimed && 'ring-2 ring-primary',
       )}
     >
-      <p className="text-sm leading-snug font-medium">{DEMO_CARD}</p>
+      <p className="text-sm leading-snug font-medium">{t('demo.card')}</p>
       <ul className="mt-2 space-y-1">
         {DEMO_CRITERIA.map((criterion, i) => (
           <li key={criterion} className="flex items-start gap-1.5 text-xs leading-tight text-muted-foreground">
@@ -69,7 +77,7 @@ function DemoCard({ step }: { step: DemoStep }) {
             >
               {i < step.met && <Check className="size-2.5" strokeWidth={3} />}
             </span>
-            <span className={cn(i < step.met && 'text-foreground')}>{criterion}</span>
+            <span className={cn(i < step.met && 'text-foreground')}>{t(`demo.criteria.${criterion}`)}</span>
           </li>
         ))}
       </ul>
@@ -134,6 +142,7 @@ function useFlip(board: RefObject<HTMLDivElement | null>, still: boolean) {
 
 /** From md up: three columns, the cards stacked from the top of each, sliding when one moves. */
 function Columns({ step, still }: { step: DemoStep; still: boolean }) {
+  const { t } = useTranslation('landing');
   const board = useRef<HTMLDivElement>(null);
   useFlip(board, still);
   const card = (name: BoardCard) =>
@@ -144,14 +153,14 @@ function Columns({ step, still }: { step: DemoStep; still: boolean }) {
       </div>
     ) : (
       <p key={name} data-flip={name} className={STILL_CARD}>
-        {STILL_CARDS[name]}
+        {t(`demo.still.${name}`)}
       </p>
     );
   return (
     <div ref={board} className="relative grid h-72 grid-cols-3 gap-3 overflow-hidden max-md:hidden">
       {columnCards(step).map((cards, i) => (
         <div key={COLUMNS[i]} className="flex flex-col gap-2 rounded-lg bg-column p-2">
-          <p className="px-1 text-xs font-semibold text-muted-foreground">{COLUMNS[i]}</p>
+          <p className="px-1 text-xs font-semibold text-muted-foreground">{t(`demo.columns.${COLUMNS[i]!}`)}</p>
           {cards.map(card)}
         </div>
       ))}
@@ -161,6 +170,7 @@ function Columns({ step, still }: { step: DemoStep; still: boolean }) {
 
 /** Below md: the columns as a rail of names with the card's one marked, above the card itself. */
 function Rail({ step }: { step: DemoStep }) {
+  const { t } = useTranslation('landing');
   return (
     <div className="h-64 md:hidden">
       <div className="relative grid grid-cols-3 rounded-full bg-column p-1 text-center text-xs font-semibold">
@@ -176,7 +186,7 @@ function Rail({ step }: { step: DemoStep }) {
               i === step.column ? 'text-primary-foreground' : 'text-muted-foreground',
             )}
           >
-            {name}
+            {t(`demo.columns.${name}`)}
           </span>
         ))}
       </div>
@@ -218,6 +228,7 @@ function Steps({ index, running, onStepEnd }: { index: number; running: boolean;
 }
 
 export function DemoBoard() {
+  const { t } = useTranslation('landing');
   const still = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -247,7 +258,7 @@ export function DemoBoard() {
             size="icon-sm"
             // Pulled left by the icon's inset, so the glyph lines up with the step segments.
             className="-ml-1.5 text-muted-foreground"
-            aria-label="Pause the demo"
+            aria-label={t('demo.pause')}
             aria-pressed={paused}
             onClick={() => setPaused((p) => !p)}
           >
@@ -262,15 +273,15 @@ export function DemoBoard() {
         {still ? (
           <ol className="list-decimal space-y-0.5 pl-5">
             {DEMO_STEPS.map((s) => (
-              <li key={s.caption}>{s.caption}</li>
+              <li key={s.caption}>
+                <Caption step={s.caption} />
+              </li>
             ))}
           </ol>
         ) : (
           <>
-            <span className="sr-only">
-              The demo, step {index + 1} of {DEMO_STEPS.length}:{' '}
-            </span>
-            {step.caption}
+            <span className="sr-only">{t('demo.position', { step: index + 1, total: DEMO_STEPS.length })} </span>
+            <Caption step={step.caption} />
           </>
         )}
       </figcaption>

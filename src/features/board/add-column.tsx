@@ -2,11 +2,13 @@
 // card" does in a column.
 import { Plus } from 'lucide-react';
 import { useId, useRef, useState, type FormEvent } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { COLUMN_NAME_MAX } from '@/db/board.ts';
 
 export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: string) => Promise<void> }) {
+  const { t } = useTranslation('board');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -21,7 +23,7 @@ export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: strin
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!name.trim()) return setError('A column needs a name.');
+    if (!name.trim()) return setError(t('column.needsName'));
     try {
       await onCreate(name.trim());
       setName('');
@@ -40,10 +42,10 @@ export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: strin
             autoFocus
             value={name}
             onChange={(e) => setName(e.target.value)}
-            aria-label="New column name"
+            aria-label={t('column.newName')}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
-            placeholder="Column name"
+            placeholder={t('column.namePlaceholder')}
             maxLength={COLUMN_NAME_MAX}
             onKeyDown={(e) => {
               if (e.key !== 'Escape') return;
@@ -58,10 +60,10 @@ export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: strin
           )}
           <div className="flex gap-2">
             <Button type="submit" size="sm">
-              Add column
+              {t('column.add')}
             </Button>
             <Button type="button" size="sm" variant="ghost" onClick={cancel}>
-              Cancel
+              {t('cancel')}
             </Button>
           </div>
         </form>
@@ -74,7 +76,7 @@ export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: strin
           className="w-full justify-start text-muted-foreground"
           onClick={() => setAdding(true)}
         >
-          <Plus aria-hidden="true" /> Add a column
+          <Plus aria-hidden="true" /> {t('column.addOpen')}
         </Button>
       )}
     </div>

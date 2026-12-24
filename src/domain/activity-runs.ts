@@ -1,6 +1,7 @@
 // A card's activity as trace steps: consecutive rows written by one MCP client for one person
 // fold into a run; everything else, and a run of one, stays a single line. Order is kept as given
 // (the database's `created_at`, then `id`).
+import type { TFunction } from 'i18next';
 
 /** What grouping reads of an activity row. */
 export type RunnableRow = {
@@ -27,7 +28,7 @@ export type TraceStep<T extends RunnableRow> =
 const continues = (row: RunnableRow, client: string, actor: string | null) =>
   row.client_id === client && row.actor_id === actor;
 
-export function traceSteps<T extends RunnableRow>(rows: readonly T[]): TraceStep<T>[] {
+export function traceSteps<T extends RunnableRow>(t: TFunction<'words'>, rows: readonly T[]): TraceStep<T>[] {
   const steps: TraceStep<T>[] = [];
   let at = 0;
   while (at < rows.length) {
@@ -42,7 +43,7 @@ export function traceSteps<T extends RunnableRow>(rows: readonly T[]): TraceStep
         kind: 'run',
         clientId: client,
         // A client's name is stamped on each row; the latest is the one it registered last.
-        clientName: run.at(-1)!.client_name ?? first.client_name ?? 'an MCP client',
+        clientName: run.at(-1)!.client_name ?? first.client_name ?? t('clients.unknown'),
         actorId: first.actor_id,
         rows: run,
         from: first.created_at,
@@ -54,4 +55,4 @@ export function traceSteps<T extends RunnableRow>(rows: readonly T[]): TraceStep
 }
 
 /** "8 steps", or "1 step". */
-export const stepCount = (n: number) => `${n} ${n === 1 ? 'step' : 'steps'}`;
+export const stepCount = (t: TFunction<'words'>, n: number): string => t('steps', { count: n });

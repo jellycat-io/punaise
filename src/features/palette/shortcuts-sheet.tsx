@@ -2,6 +2,7 @@
 // keyboard shortcut, and the per-device switch for single-key ones (WCAG 2.1.4). Also the window's
 // key listener for Cmd+K and `?`.
 import { useEffect, useId } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Kbd, KbdGroup } from '@/components/ui/kbd';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -9,17 +10,18 @@ import { closeOverlay, openOverlay, overlay, overlayReturn, setSingleKeys, singl
 import { isPaletteKey, isShortcutsKey, isTypingTarget, shortcutSections } from '@/domain/shortcuts.ts';
 import { MAC } from '@/lib/platform.ts';
 
-/** How a screen reader should say a key whose glyph it may skip or misread. */
-const SPOKEN: Record<string, string> = {
-  '⌘': 'Command',
-  '⌥ Option': 'Option',
-  '↑': 'Up arrow',
-  '↓': 'Down arrow',
-  '←': 'Left arrow',
-  '→': 'Right arrow',
-  '?': 'Question mark',
-  Esc: 'Escape',
-};
+/** How a screen reader should say a key whose glyph it may skip or misread: its catalogue key. */
+const SPOKEN = {
+  '⌘': 'shortcutsSheet.spoken.command',
+  '⌥ Option': 'shortcutsSheet.spoken.option',
+  '↑': 'shortcutsSheet.spoken.up',
+  '↓': 'shortcutsSheet.spoken.down',
+  '←': 'shortcutsSheet.spoken.left',
+  '→': 'shortcutsSheet.spoken.right',
+  '?': 'shortcutsSheet.spoken.question',
+  Esc: 'shortcutsSheet.spoken.escape',
+} as const;
+const spoken = (key: string) => (key in SPOKEN ? SPOKEN[key as keyof typeof SPOKEN] : null);
 
 /** An open modal of another kind (a dialog, a menu, an open select or popover), which keeps the keys. */
 const OTHER_POPUP =
@@ -55,6 +57,7 @@ export function GlobalKeys() {
 }
 
 export function ShortcutsSheet() {
+  const { t } = useTranslation('settings');
   const open = overlay.use() === 'shortcuts';
   const on = singleKeys.use();
   const ids = { setting: useId(), hint: useId() };
@@ -69,8 +72,8 @@ export function ShortcutsSheet() {
         className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       >
         <SheetHeader className="border-b px-5 py-4">
-          <SheetTitle>Keyboard shortcuts</SheetTitle>
-          <SheetDescription>None of them fires while you type in a field.</SheetDescription>
+          <SheetTitle>{t('shortcutsSheet.title')}</SheetTitle>
+          <SheetDescription>{t('shortcutsSheet.description')}</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-4">
           <div className="space-y-1">
@@ -83,15 +86,14 @@ export function ShortcutsSheet() {
                 aria-describedby={ids.hint}
               />
               <label id={`${ids.setting}-label`} htmlFor={ids.setting} className="text-sm font-medium">
-                Single-key shortcuts
+                {t('shortcutsSheet.single')}
               </label>
             </div>
             <p id={ids.hint} className="pl-6 text-sm text-muted-foreground">
-              Shortcuts with no Ctrl, Cmd or Alt, such as ?, may clash with a screen reader or speech input. The choice
-              is kept on this device.
+              {t('shortcutsSheet.singleHint')}
             </p>
           </div>
-          {shortcutSections(MAC).map((section, at) => (
+          {shortcutSections(MAC, t).map((section, at) => (
             <section key={section.title} className="space-y-2" aria-labelledby={`${ids.setting}-section-${at}`}>
               <h3 id={`${ids.setting}-section-${at}`} className="text-xs font-semibold text-muted-foreground uppercase">
                 {section.title}
@@ -101,21 +103,26 @@ export function ShortcutsSheet() {
                   <li key={shortcut.what} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                     <span>
                       {shortcut.what}
-                      {shortcut.single && !on && <span className="text-muted-foreground"> (off)</span>}
+                      {shortcut.single && !on && (
+                        <span className="text-muted-foreground"> {t('shortcutsSheet.off')}</span>
+                      )}
                     </span>
                     <KbdGroup>
-                      {shortcut.keys.map((key) => (
-                        <Kbd key={key}>
-                          {SPOKEN[key] ? (
-                            <>
-                              <span aria-hidden="true">{key}</span>
-                              <span className="sr-only">{SPOKEN[key]}</span>
-                            </>
-                          ) : (
-                            key
-                          )}
-                        </Kbd>
-                      ))}
+                      {shortcut.keys.map((key) => {
+                        const said = spoken(key);
+                        return (
+                          <Kbd key={key}>
+                            {said ? (
+                              <>
+                                <span aria-hidden="true">{key}</span>
+                                <span className="sr-only">{t(said)}</span>
+                              </>
+                            ) : (
+                              key
+                            )}
+                          </Kbd>
+                        );
+                      })}
                     </KbdGroup>
                   </li>
                 ))}

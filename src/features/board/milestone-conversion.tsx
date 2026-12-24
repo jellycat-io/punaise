@@ -1,7 +1,9 @@
 // The Milestones sheet's one-off offer to turn labels named like milestones (M1, Milestone 2) into
 // milestones, and its dialog: which labels, their card counts, the cards that carry several, and
 // whether the labels go afterwards. "Not now" hides it on this device.
+import type { TFunction } from 'i18next';
 import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { MultiSelect } from '@/components/multi-select';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -23,8 +25,10 @@ function dismissed(workspaceId: string): boolean {
   }
 }
 
-const list = (names: string[]) =>
-  names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+const list = (t: TFunction<'board'>, names: string[]) =>
+  names.length <= 1
+    ? (names[0] ?? '')
+    : t('offer.and', { rest: names.slice(0, -1).join(', '), last: names.at(-1) ?? '' });
 
 export function MilestoneOffer(props: {
   workspaceId: string;
@@ -34,6 +38,7 @@ export function MilestoneOffer(props: {
   /** Focus goes here once the offer is gone. */
   onGone: () => void;
 }) {
+  const { t } = useTranslation('board');
   const ids = { title: useId() };
   const [hidden, setHidden] = useState(() => dismissed(props.workspaceId));
   const [open, setOpen] = useState(false);
@@ -92,15 +97,13 @@ export function MilestoneOffer(props: {
 
   async function convert() {
     if (busy) return;
-    if (picked.length === 0) return setError('Pick at least one label.');
+    if (picked.length === 0) return setError(t('offer.pickOne'));
     setBusy(true);
     try {
       const made = await convertLabelsToMilestones(supabase, props.workspaceId, { labelIds: picked, deleteLabels });
       done.current = true;
       setOpen(false);
-      announceSuccess(
-        made.length === 1 ? '1 milestone made from a label.' : `${made.length} milestones made from labels.`,
-      );
+      announceSuccess(t('offer.made', { count: made.length }));
       await props.onConverted();
       props.onGone();
     } catch (e) {
@@ -113,29 +116,32 @@ export function MilestoneOffer(props: {
   return (
     <section aria-labelledby={ids.title} className="space-y-2 rounded-lg border bg-muted/40 p-3 text-sm">
       <h3 id={ids.title} className="font-medium">
-        These labels look like milestones: {list(offered.map((l) => l.name))}.
+        {t('offer.title', {
+          names: list(
+            t,
+            offered.map((l) => l.name),
+          ),
+        })}
       </h3>
-      <p className="text-muted-foreground">Convert them into milestones?</p>
+      <p className="text-muted-foreground">{t('offer.question')}</p>
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={() => void start()}>
-          Convert…
+          {t('offer.open')}
         </Button>
         <Button size="sm" variant="outline" onClick={notNow}>
-          Not now
+          {t('offer.notNow')}
         </Button>
       </div>
 
       <Dialog open={open && !ended} onOpenChange={setOpen}>
         <DialogContent finalFocus={() => !done.current}>
           <DialogHeader>
-            <DialogTitle>Convert labels to milestones</DialogTitle>
-            <DialogDescription>
-              Each label picked becomes a milestone of the same name, and its cards, archived ones included, go into it.
-            </DialogDescription>
+            <DialogTitle>{t('offer.dialogTitle')}</DialogTitle>
+            <DialogDescription>{t('offer.dialogText')}</DialogDescription>
           </DialogHeader>
           <div className="space-y-1.5">
             <label htmlFor={`${ids.title}-labels`} className="block text-sm font-medium">
-              Labels
+              {t('offer.labels')}
             </label>
             <MultiSelect
               id={`${ids.title}-labels`}
@@ -147,23 +153,23 @@ export function MilestoneOffer(props: {
                   mark: (
                     <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${LABEL_CLASSES[l.color].dot}`} />
                   ),
-                  hint: count === undefined ? undefined : count === 1 ? '1 card' : `${count} cards`,
+                  hint: count === undefined ? undefined : t('offer.cards', { count }),
                 };
               })}
               value={chosen}
               onChange={setChosen}
-              count={(n) => (n === 0 ? 'None picked' : n === 1 ? '1 label picked' : `${n} labels picked`)}
-              placeholder="Search labels"
-              empty="No label matches."
+              count={(n) => (n === 0 ? t('offer.nonePicked') : t('offer.picked', { count: n }))}
+              placeholder={t('filter.searchLabels')}
+              empty={t('filter.noLabelMatch')}
             />
           </div>
           {effect.shared.length > 0 && (
             <div className="space-y-1 text-sm">
-              <h4 className="font-medium">Cards with several of them take the lowest number</h4>
+              <h4 className="font-medium">{t('offer.sharedTitle')}</h4>
               <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
                 {effect.shared.map(({ card, label }) => (
                   <li key={card.id} className="break-words">
-                    {card.title}: into {nameOf(label)}
+                    {t('offer.into', { title: card.title, label: nameOf(label) })}
                   </li>
                 ))}
               </ul>
@@ -177,7 +183,7 @@ export function MilestoneOffer(props: {
               onCheckedChange={(on) => setDeleteLabels(on)}
             />
             <label id={`${ids.title}-delete-label`} htmlFor={`${ids.title}-delete`}>
-              Delete the labels afterwards
+              {t('offer.deleteLabels')}
             </label>
           </div>
           {error && (
@@ -187,10 +193,10 @@ export function MilestoneOffer(props: {
           )}
           <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              {t('cancel')}
             </Button>
             <Button onClick={() => void convert()} disabled={busy}>
-              Convert
+              {t('offer.convert')}
             </Button>
           </div>
         </DialogContent>

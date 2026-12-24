@@ -24,7 +24,7 @@ export const PUBLISHER: {
   publicationDirector: fact(import.meta.env.VITE_PUBLICATION_DIRECTOR),
 };
 
-type Host = { name: string; role: string; address: string; contact: string };
+type Host = { name: string; role: { en: string; fr: string }; address: string; contact: string };
 
 /**
  * The hosts the legal notice must name, as each company's own legal pages give them
@@ -34,13 +34,13 @@ type Host = { name: string; role: string; address: string; contact: string };
 export const HOSTS: readonly Host[] = [
   {
     name: 'Vercel Inc.',
-    role: 'the site and the MCP server',
+    role: { en: 'the site and the MCP server', fr: 'le site et le serveur MCP' },
     address: '440 N Barranca Avenue #4133, Covina, CA 91723, United States',
     contact: 'privacy@vercel.com',
   },
   {
     name: 'Supabase Pte. Ltd.',
-    role: 'the database and sign-in',
+    role: { en: 'the database and sign-in', fr: 'la base de données et la connexion' },
     address: '65 Chulia Street #38-02/03, OCBC Centre, Singapore 049513',
     contact: 'legal@supabase.io',
   },

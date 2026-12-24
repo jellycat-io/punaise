@@ -4,6 +4,7 @@
 // database refuses anyone else (docs/decisions.md).
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -34,7 +35,6 @@ import {
 import { parseGithubRepository } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { sentence } from '@/lib/utils.ts';
 import { GithubAppSettings } from './github-app-settings.tsx';
 import { useLeaveGoneWorkspace } from './gone.ts';
 import { LabelSettings } from './label-settings.tsx';
@@ -47,6 +47,7 @@ type Loaded = { workspace: Workspace | null; owner: boolean };
  * deleted, or the person is not a member.
  */
 function useWorkspace(workspaceId: string) {
+  const { t } = useTranslation('settings');
   const [state, setState] = useState<{ id: string; loaded: Loaded | null; error: string | null }>({
     id: workspaceId,
     loaded: null,
@@ -57,7 +58,7 @@ function useWorkspace(workspaceId: string) {
     void (async (): Promise<Loaded> => {
       const { data } = await supabase.auth.getSession();
       const userId = data.session?.user.id;
-      if (!userId) throw new Error('You are signed out. Sign in to see this page.');
+      if (!userId) throw new Error(t('workspaceSettings.signedOut'));
       const [workspaces, role] = await Promise.all([listWorkspaces(supabase), myRole(supabase, workspaceId, userId)]);
       return { workspace: workspaces.find((w) => w.id === workspaceId) ?? null, owner: role === 'owner' };
     })().then(
@@ -67,7 +68,7 @@ function useWorkspace(workspaceId: string) {
     return () => {
       live = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, t]);
   const current = state.id === workspaceId ? state : { loaded: null, error: null };
   return {
     ...current,
@@ -79,10 +80,11 @@ function useWorkspace(workspaceId: string) {
 }
 
 export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
+  const { t } = useTranslation('settings');
   const { loaded, error, renamed, vanished } = useWorkspace(workspaceId);
   const workspace = loaded?.workspace ?? null;
   useLeaveGoneWorkspace(loaded !== null && workspace === null);
-  useTitle('Settings', workspace?.name);
+  useTitle(t('workspaceSettings.title'), workspace?.name);
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-8 px-4 py-10">
@@ -91,10 +93,11 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
           to={`/w/${workspaceId}`}
           className={buttonVariants({ variant: 'ghost', size: 'sm', className: '-ml-2.5 text-muted-foreground' })}
         >
-          <ArrowLeft aria-hidden="true" /> Back to the board
+          <ArrowLeft aria-hidden="true" /> {t('workspaceSettings.back')}
         </AppLink>
         <h1 className="text-lg font-semibold break-words">
-          Settings<span className="sr-only">,</span>
+          {t('workspaceSettings.title')}
+          <span className="sr-only">,</span>
           {workspace && <span className="block text-sm font-normal text-muted-foreground">{workspace.name}</span>}
         </h1>
       </div>
@@ -103,7 +106,7 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
           {error}
         </p>
       ) : !workspace || !loaded ? (
-        <Loading label="Loading the settings" className="space-y-8">
+        <Loading label={t('workspaceSettings.loading')} className="space-y-8">
           {[0, 1].map((i) => (
             <div key={i} className="space-y-3">
               <Bone className="h-4 w-28" />
@@ -122,7 +125,7 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
         </>
       ) : (
         <>
-          <p className="text-sm text-muted-foreground">Only a workspace owner can rename or delete it.</p>
+          <p className="text-sm text-muted-foreground">{t('workspaceSettings.ownerOnly')}</p>
           <LabelSettings workspaceId={workspace.id} />
         </>
       )}
@@ -135,6 +138,7 @@ function RenameForm(props: {
   onRenamed: (workspace: Workspace) => void;
   onVanished: () => void;
 }) {
+  const { t } = useTranslation('settings');
   const { workspace, onRenamed } = props;
   const { reload } = useWorkspaces();
   const [name, setName] = useState(workspace.name);
@@ -146,7 +150,7 @@ function RenameForm(props: {
     event.preventDefault();
     const next = name.trim();
     if (busy) return;
-    if (!next) return setError('A workspace needs a name.');
+    if (!next) return setError(t('workspaceSettings.nameRequired'));
     if (next === workspace.name) {
       setName(next);
       return setError(null);
@@ -157,7 +161,7 @@ function RenameForm(props: {
       setName(renamed.name);
       setError(null);
       onRenamed(renamed);
-      notifySuccess(`Renamed to ${renamed.name}.`);
+      notifySuccess(t('workspaceSettings.renamed', { name: renamed.name }));
       await reload();
     } catch (e) {
       if (e instanceof NotFoundError) props.onVanished();
@@ -170,11 +174,11 @@ function RenameForm(props: {
   return (
     <section aria-labelledby={ids.heading} className="space-y-3">
       <h2 id={ids.heading} className="text-sm font-semibold">
-        Name
+        {t('workspaceSettings.name')}
       </h2>
       <form className="space-y-2" onSubmit={(e) => void rename(e)}>
         <Label htmlFor={ids.name} className="sr-only">
-          Workspace name
+          {t('workspaceSettings.nameLabel')}
         </Label>
         <div className="flex gap-2">
           <Input
@@ -187,7 +191,7 @@ function RenameForm(props: {
             aria-describedby={error ? ids.error : undefined}
           />
           {/* Kept enabled while saving, so focus never drops to the page. */}
-          <Button type="submit">Rename</Button>
+          <Button type="submit">{t('workspaceSettings.rename')}</Button>
         </div>
         {error && (
           <p id={ids.error} role="alert" className="text-sm text-destructive">
@@ -204,6 +208,7 @@ function RepositoryForm(props: {
   onSaved: (workspace: Workspace) => void;
   onVanished: () => void;
 }) {
+  const { t } = useTranslation('settings');
   const { workspace, onSaved } = props;
   const [value, setValue] = useState(workspace.repository ?? '');
   const [error, setError] = useState<string | null>(null);
@@ -215,7 +220,7 @@ function RepositoryForm(props: {
     if (busy) return;
     const parsed = next.trim() === '' ? null : parseGithubRepository(next);
     if (parsed && !parsed.ok) {
-      setError(sentence(parsed.error));
+      setError(t('repository.invalid'));
       field.current?.focus();
       return;
     }
@@ -230,7 +235,11 @@ function RepositoryForm(props: {
       setValue(saved.repository ?? '');
       setError(null);
       onSaved(saved);
-      notifySuccess(saved.repository ? `Repository set to ${saved.repository}.` : 'Repository cleared.');
+      notifySuccess(
+        saved.repository
+          ? t('workspaceSettings.repositorySet', { repository: saved.repository })
+          : t('workspaceSettings.repositoryCleared'),
+      );
     } catch (e) {
       if (e instanceof NotFoundError) props.onVanished();
       else setError((e as Error).message);
@@ -242,7 +251,7 @@ function RepositoryForm(props: {
   return (
     <section aria-labelledby={ids.heading} className="space-y-3">
       <h2 id={ids.heading} className="text-sm font-semibold">
-        GitHub repository
+        {t('repository.label')}
       </h2>
       <form
         className="space-y-2"
@@ -252,7 +261,7 @@ function RepositoryForm(props: {
         }}
       >
         <Label htmlFor={ids.field} className="sr-only">
-          GitHub repository
+          {t('repository.label')}
         </Label>
         <div className="flex flex-wrap gap-2">
           <Input
@@ -272,7 +281,7 @@ function RepositoryForm(props: {
           />
           <div className="flex gap-2">
             {/* Kept enabled while saving, so focus never drops to the page. */}
-            <Button type="submit">Save</Button>
+            <Button type="submit">{t('workspaceSettings.save')}</Button>
             {workspace.repository && (
               <Button
                 type="button"
@@ -283,13 +292,13 @@ function RepositoryForm(props: {
                   void save('');
                 }}
               >
-                Clear
+                {t('workspaceSettings.clear')}
               </Button>
             )}
           </div>
         </div>
         <p id={ids.hint} className="text-sm text-muted-foreground">
-          owner/name or a GitHub URL
+          {t('repository.hint')}
         </p>
         {error && (
           <p id={ids.error} role="alert" className="text-sm text-destructive">
@@ -302,6 +311,7 @@ function RepositoryForm(props: {
 }
 
 function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanished: () => void }) {
+  const { t } = useTranslation('settings');
   const { reload } = useWorkspaces();
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
@@ -317,7 +327,7 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
     event.preventDefault();
     if (busy) return;
     if (typed.trim() !== workspace.name) {
-      setError('Type the workspace’s name as shown to delete it.');
+      setError(t('danger.mismatch'));
       return;
     }
     setBusy(true);
@@ -325,7 +335,7 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
       await deleteWorkspace(supabase, workspace.id);
       deleted.current = true;
       setOpen(false);
-      notifySuccess(`Deleted ${workspace.name}.`);
+      notifySuccess(t('danger.deleted', { name: workspace.name }));
       // The list drops it before `/` picks a workspace to open; replaced, since the settings of a
       // deleted workspace are not a page to come back to. A person who moved on meanwhile stays.
       const from = location.pathname;
@@ -344,14 +354,11 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
   return (
     <section aria-labelledby={ids.heading} className="space-y-3 rounded-xl border border-destructive/40 p-4">
       <h2 id={ids.heading} className="text-sm font-semibold text-destructive">
-        Danger zone
+        {t('danger.heading')}
       </h2>
-      <p className="text-sm text-muted-foreground">
-        Deleting the workspace removes its columns, cards, comments, links and activity, and every member’s and
-        connected client’s access to it. This cannot be undone.
-      </p>
+      <p className="text-sm text-muted-foreground">{t('danger.text')}</p>
       <Button variant="destructive" onClick={() => setOpen(true)}>
-        Delete workspace
+        {t('danger.delete')}
       </Button>
       <AlertDialog
         open={open}
@@ -366,14 +373,19 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
         <AlertDialogContent initialFocus={confirmField} finalFocus={() => !deleted.current}>
           <form className="grid gap-6" onSubmit={(e) => void confirm(e)}>
             <AlertDialogHeader>
-              <AlertDialogTitle className="break-words">Delete {workspace.name}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                Everything in it is deleted for good, for every member. This cannot be undone.
-              </AlertDialogDescription>
+              <AlertDialogTitle className="break-words">
+                {t('danger.confirmTitle', { name: workspace.name })}
+              </AlertDialogTitle>
+              <AlertDialogDescription>{t('danger.confirmText')}</AlertDialogDescription>
             </AlertDialogHeader>
             <div className="space-y-2">
               <Label htmlFor={ids.confirm} className="block break-words">
-                Type <span className="font-semibold">{workspace.name}</span> to confirm
+                <Trans
+                  t={t}
+                  i18nKey="danger.confirmLabel"
+                  values={{ name: workspace.name }}
+                  components={{ name: <span className="font-semibold" /> }}
+                />
               </Label>
               <Input
                 id={ids.confirm}
@@ -392,9 +404,9 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
               )}
             </div>
             <AlertDialogFooter>
-              <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
+              <AlertDialogCancel type="button">{t('danger.cancel')}</AlertDialogCancel>
               <Button type="submit" variant="destructive">
-                Delete workspace
+                {t('danger.delete')}
               </Button>
             </AlertDialogFooter>
           </form>

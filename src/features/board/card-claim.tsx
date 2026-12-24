@@ -3,6 +3,7 @@
 // happens to the session working the card.
 import { Hand } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -30,6 +31,8 @@ export function CardClaim(props: {
   /** A refusal, said in the sheet's alert. */
   onError: (message: string | null) => void;
 }) {
+  const { t } = useTranslation('card');
+  const { t: tw } = useTranslation('words');
   const { card } = props;
   const claim = card.claim;
   const [asked, setAsking] = useState<Ask>(null);
@@ -69,29 +72,29 @@ export function CardClaim(props: {
     if (archived) return null;
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Not claimed</span>
+        <span className="text-muted-foreground">{t('claim.none')}</span>
         <Button
           ref={firstButton}
           variant="outline"
           size="sm"
           disabled={busy}
-          onClick={() => void act(() => claimCard(supabase, card.id), 'Card claimed.')}
+          onClick={() => void act(() => claimCard(supabase, card.id), t('claim.claimed'))}
         >
-          <Hand aria-hidden="true" /> Claim
+          <Hand aria-hidden="true" /> {t('claim.claim')}
         </Button>
       </div>
     );
   }
 
-  const text = claimText(claim, props.me);
+  const text = claimText(tw, claim, props.me);
   const own = ownWebClaim(claim, props.me);
-  const holder = claimHolder(claim, props.me);
-  const session = claim.client_name ?? `${holder}'s web session`;
+  const holder = claimHolder(tw, claim, props.me);
+  const session = claim.client_name ?? t('claim.webSession', { holder });
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <p
         className={`min-w-0 flex-1 basis-60 ${claim.client_name ? 'text-agent' : ''}`}
-        title={`Until ${moment(claim.expires_at)}`}
+        title={t('claim.until', { time: moment(tw, claim.expires_at) })}
       >
         {text}
       </p>
@@ -102,17 +105,17 @@ export function CardClaim(props: {
             variant="outline"
             size="sm"
             disabled={busy}
-            onClick={() => void act(() => releaseClaim(supabase, card.id), 'Claim released.')}
+            onClick={() => void act(() => releaseClaim(supabase, card.id), t('claim.released'))}
           >
-            Release
+            {t('claim.release')}
           </Button>
         ) : (
           <>
             <Button ref={firstButton} variant="outline" size="sm" onClick={() => setAsking('release')}>
-              Release…
+              {t('claim.releaseAsk')}
             </Button>
             <Button variant="outline" size="sm" onClick={() => setAsking('take-over')}>
-              Take over…
+              {t('claim.takeOverAsk')}
             </Button>
           </>
         )}
@@ -121,26 +124,23 @@ export function CardClaim(props: {
         <AlertDialogContent finalFocus={firstButton}>
           <AlertDialogHeader>
             <AlertDialogTitle className="break-words">
-              {asking === 'take-over' ? `Take over “${card.title}”?` : `Release “${card.title}”?`}
+              {t(asking === 'take-over' ? 'claim.takeOverTitle' : 'claim.releaseTitle', { title: card.title })}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {text}. {session} may still be working on this card.{' '}
-              {asking === 'take-over'
-                ? 'The claim becomes yours, and its holder can no longer renew or release it.'
-                : 'Another session may then pick it up.'}
+              {t(asking === 'take-over' ? 'claim.takeOverText' : 'claim.releaseText', { text, session })}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
             <Button
               disabled={busy}
               onClick={() =>
                 void (asking === 'take-over'
-                  ? act(() => takeOverClaim(supabase, card.id), 'Claim taken over.')
-                  : act(() => releaseClaim(supabase, card.id), 'Claim released.'))
+                  ? act(() => takeOverClaim(supabase, card.id), t('claim.takenOver'))
+                  : act(() => releaseClaim(supabase, card.id), t('claim.released')))
               }
             >
-              {asking === 'take-over' ? 'Take over' : 'Release'}
+              {t(asking === 'take-over' ? 'claim.takeOver' : 'claim.release')}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
