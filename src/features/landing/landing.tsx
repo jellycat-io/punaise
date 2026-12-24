@@ -1,6 +1,6 @@
-// The public page at `/` for a visitor: what Punaise is, what a card holds, and how to connect an
-// agent. Its own chunk: nothing here reaches supabase-js or the board (docs/plans/landing.md).
-import { Check, Copy } from 'lucide-react';
+// The public page at `/` for a visitor: what Punaise is, one session's tool calls, and how to
+// connect an agent. Its own chunk: nothing here reaches supabase-js or the board (docs/plans/landing.md).
+import { ArrowDown, ArrowRight, Check, Copy } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Footer } from '@/app/footer.tsx';
@@ -11,6 +11,9 @@ import { SIGN_UPS_CLOSED, signUpsClosed } from '@/features/auth/sign-ups.ts';
 import { ThemeControl } from '@/features/theme.tsx';
 import { DemoBoard } from './demo-board.tsx';
 import { PinField } from './pin-field.tsx';
+import { Code } from './code.tsx';
+import { SessionTranscript } from './session-transcript.tsx';
+import { cn } from '@/lib/utils.ts';
 
 const HEADING = 'A kanban board your coding agent can read.';
 
@@ -21,11 +24,11 @@ const preloadApp = () => void import('@/app/app.tsx');
  * "Sign in", leading to `/sign-in` and remembering `/`, so a sign-in that finishes in this tab
  * goes back to this entry instead of stacking a second `/`.
  */
-function SignInLink({ size, variant }: { size: 'sm' | 'lg'; variant: 'ghost' | 'default' }) {
+function SignInLink({ className, children }: { className: string; children: ReactNode }) {
   return (
     <AppLink
       to="/sign-in"
-      className={buttonVariants({ size, variant })}
+      className={className}
       onPointerEnter={preloadApp}
       onFocus={preloadApp}
       onClick={(event) => {
@@ -34,10 +37,13 @@ function SignInLink({ size, variant }: { size: 'sm' | 'lg'; variant: 'ghost' | '
         openFrom('/', '/sign-in');
       }}
     >
-      Sign in
+      {children}
     </AppLink>
   );
 }
+
+/** The hero's two actions: a step larger than the header's, each with an arrow that moves on hover and focus. */
+const HERO_ACTION = 'group h-11 gap-2 px-5 text-base';
 
 /** Whether sign-ups are closed, read from Supabase Auth's public settings, as the sign-in page does. */
 function useSignUpsClosed(): boolean {
@@ -53,10 +59,6 @@ function useSignUpsClosed(): boolean {
   }, []);
   return closed;
 }
-
-const Code = ({ children }: { children: ReactNode }) => (
-  <code className="rounded-sm bg-muted px-1 py-0.5 font-mono text-[0.9em]">{children}</code>
-);
 
 /**
  * A block of lines to paste, with a button that copies them and says how that went, once. The
@@ -109,55 +111,6 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
   );
 }
 
-const PARTS: { term: string; detail: ReactNode }[] = [
-  {
-    term: 'A claim',
-    detail: (
-      <>
-        One session works a card at a time. A claim lasts 4 hours unless the session asks for anything from 15 minutes
-        to 12, and every write the holder makes renews it. <Code>next_card</Code> skips cards someone else holds.
-      </>
-    ),
-  },
-  {
-    term: 'Acceptance criteria',
-    detail: (
-      <>
-        The card’s definition of done. Ticking one takes evidence: a note, a link, or both. Over MCP,{' '}
-        <Code>move_card</Code> into Done is refused while one is unmet, unless the call passes <Code>force: true</Code>,
-        and the card keeps a record of that.
-      </>
-    ),
-  },
-  {
-    term: 'Dependencies',
-    detail: (
-      <>
-        A card can wait on up to 20 others in its workspace, never in a loop. <Code>next_card</Code> leaves it alone
-        until every blocker is done or archived.
-      </>
-    ),
-  },
-  {
-    term: 'A pull request badge',
-    detail: (
-      <>
-        Paste a PR’s URL on the card. Once the workspace owner links the Punaise GitHub App to the repository, the badge
-        shows whether the PR is open, draft, merged or closed, and how its checks are doing.
-      </>
-    ),
-  },
-  {
-    term: 'Who did it',
-    detail: (
-      <>
-        Every change carries the person and the MCP client behind it, so the activity shows a “via Claude Code” or “via
-        Codex” badge. A client reaches only the workspaces and actions ticked for it on the consent page.
-      </>
-    ),
-  },
-];
-
 const PLUGIN = '/plugin marketplace add jellycat-io/punaise\n/plugin install punaise@punaise';
 const CODEX = '[mcp_servers.punaise]\nurl = "https://punaise.jellycat.fr/mcp"';
 
@@ -184,7 +137,7 @@ export function Landing() {
           <span className="sr-only forced-colors:not-sr-only">Punaise</span>
         </AppLink>
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-          <SignInLink size="sm" variant="ghost" />
+          <SignInLink className={buttonVariants({ size: 'sm', variant: 'ghost' })}>Sign in</SignInLink>
           <ThemeControl />
         </div>
       </header>
@@ -202,32 +155,36 @@ export function Landing() {
                 , gets the top card in Ready, and holds a claim on it for 4 hours while it works.
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3">
-                <SignInLink size="lg" variant="default" />
-                <a href="#how" className={buttonVariants({ size: 'lg', variant: 'outline' })}>
-                  How it works
+                {/* The glow is the pin field's violet; it brightens on hover and focus, and only the arrow moves. */}
+                <SignInLink
+                  className={cn(
+                    buttonVariants({ size: 'lg' }),
+                    HERO_ACTION,
+                    'shadow-[0_0_28px_-6px_var(--color-primary)] transition-[background-color,box-shadow] hover:shadow-[0_0_36px_-2px_var(--color-primary)] focus-visible:shadow-[0_0_36px_-2px_var(--color-primary)]',
+                  )}
+                >
+                  Sign in
+                  <ArrowRight className="transition-transform motion-safe:group-hover:translate-x-0.75 motion-safe:group-focus-visible:translate-x-0.75" />
+                </SignInLink>
+                <a href="#demo" className={cn(buttonVariants({ size: 'lg', variant: 'outline' }), HERO_ACTION)}>
+                  Watch it run
+                  <ArrowDown className="transition-transform motion-safe:group-hover:translate-y-0.5 motion-safe:group-focus-visible:translate-y-0.5" />
                 </a>
               </div>
               {/* Two lines reserved, so the notice arriving never moves the page. */}
               <p className="mt-3 min-h-10 max-w-sm text-sm text-muted-foreground">{closed ? SIGN_UPS_CLOSED : ''}</p>
             </div>
           </div>
-          <div className="relative mx-auto max-w-3xl px-6 pb-16">
+          <div id="demo" className="relative mx-auto max-w-3xl scroll-mt-6 px-6 pb-16">
             <DemoBoard />
           </div>
         </section>
 
-        <section id="how" aria-labelledby="how-heading" className="mx-auto max-w-5xl scroll-mt-4 px-6 py-16">
+        <section id="how" aria-labelledby="how-heading" className="mx-auto max-w-5xl px-6 py-16">
           <h2 id="how-heading" className="text-2xl font-semibold tracking-tight">
-            What a card holds
+            A session, abridged
           </h2>
-          <dl className="mt-8 grid gap-4 md:grid-cols-2">
-            {PARTS.map(({ term, detail }) => (
-              <div key={term} className="rounded-xl border bg-card p-5">
-                <dt className="font-semibold">{term}</dt>
-                <dd className="mt-1 text-sm leading-relaxed text-muted-foreground">{detail}</dd>
-              </div>
-            ))}
-          </dl>
+          <SessionTranscript />
         </section>
 
         <section aria-labelledby="connect-heading" className="mx-auto max-w-5xl px-6 pb-20">

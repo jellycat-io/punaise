@@ -269,7 +269,10 @@ for (const [theme, selector] of [
 // The trace has no border to turn violet on focus, so its ring is the whole indicator and stays
 // at full colour; the ring pins above hold only while it does.
 test('the trace keeps a full-colour focus ring', () => {
-  const trace = readFileSync(new URL('../src/components/ui/trace.tsx', import.meta.url), 'utf8');
+  // The trace's lines and its collapsible parts live in two files.
+  const trace = ['trace.tsx', 'trace-collapsible.tsx']
+    .map((file) => readFileSync(new URL(`../src/components/ui/${file}`, import.meta.url), 'utf8'))
+    .join('\n');
   expect(trace).not.toMatch(/ring-ring\/\d/);
   expect(trace.match(/focus-visible:ring-ring\b/g)?.length).toBe(2);
   expect(trace.match(/focus-visible:ring-2\b/g)?.length).toBe(2);

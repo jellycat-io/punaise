@@ -1,15 +1,8 @@
 // The card sheet's Activity as a trace: one line per row, and a client's consecutive steps for one
 // person folded into a run that opens on demand (`src/domain/activity-runs.ts`).
 import { ClientBadge } from '@/components/client-badge.tsx';
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceDescription,
-  TraceLine,
-  TraceTitle,
-} from '@/components/ui/trace';
+import { Trace, TraceDescription, TraceLine, TraceTitle } from '@/components/ui/trace';
+import { TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger } from '@/components/ui/trace-collapsible';
 import type { Activity, Column, Profile } from '@/db/board.ts';
 import { stepCount, traceSteps } from '@/domain/activity-runs.ts';
 import { describeActivity, sameDay, span, time, when } from './activity-words.ts';

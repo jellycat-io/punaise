@@ -10,8 +10,8 @@ Anyone signed in still gets their workspaces at `/`. The rulings are in `docs/de
 A card is a whole brief. A fresh Claude Code or Codex session, with no chat history, finds it over
 MCP, claims it, reads what done means, does the work, links the pull request and hands the card
 back with evidence. The next session starts from the card, not from a transcript. The page tells
-that loop once, in the hero's board, then says what a card holds: a claim, acceptance criteria,
-dependencies, a pull request badge, and who did what.
+that loop once, in the hero's board, then shows one session's tool calls, abridged, with the refusal that keeps a card out of Done
+until its criteria are met.
 
 ## Sections and copy
 
@@ -29,8 +29,11 @@ claim on it for 4 hours while it works."
 
 1. **Header.** The wordmark (a link to `/` named "Punaise"), a "Sign in" link, and the app's
    `ThemeControl`.
-2. **Hero**, over the pin field: the heading (`h1`) and its subline, then "Sign in" (primary)
-   and "How it works" (outline, to `#how`). Under them, only while sign-ups are closed, the
+2. **Hero**, over the pin field: the heading (`h1`) and its subline, then two actions a step
+   larger than the header's (44 px): "Sign in →" (primary, with a glow in the pin field's violet
+   that brightens on hover and focus) and "Watch it run ↓" (outline, to the live board,
+   `#demo`). Each arrow moves 3 px on hover or focus, a transform only and only without reduced
+   motion; the glow is decoration behind the button. Under them, only while sign-ups are closed, the
    sign-in page's own sentence, `SIGN_UPS_CLOSED`, read from Supabase Auth's public settings by
    `signUpsClosed` (`src/features/auth/sign-ups.ts`), so reopening stays one setting.
 3. **The live board**, a `figure` under the hero. Its caption, one line per step:
@@ -41,21 +44,24 @@ claim on it for 4 hours while it works."
    4. "PR #42 linked. Checks running."
    5. "Checks passing. Criteria 2 and 3 met."
    6. "All 3 met, so move_card to Done goes through."
-4. **What a card holds** (`h2`, `id="how"`), a description list, each entry led by its noun:
-   - **A claim.** "One session works a card at a time. A claim lasts 4 hours unless the session
-     asks for anything from 15 minutes to 12, and every write the holder makes renews it.
-     `next_card` skips cards someone else holds."
-   - **Acceptance criteria.** "The card's definition of done. Ticking one takes evidence: a note,
-     a link, or both. Over MCP, `move_card` into Done is refused while one is unmet, unless the
-     call passes `force: true`, and the card keeps a record of that."
-   - **Dependencies.** "A card can wait on up to 20 others in its workspace, never in a loop.
-     `next_card` leaves it alone until every blocker is done or archived."
-   - **A pull request badge.** "Paste a PR's URL on the card. Once the workspace owner links the
-     Punaise GitHub App to the repository, the badge shows whether the PR is open, draft, merged or
-     closed, and how its checks are doing."
-   - **Who did it.** "Every change carries the person and the MCP client behind it, so the
-     activity shows a "via Claude Code" or "via Codex" badge. A client reaches only the workspaces and
-     actions ticked for it on the consent page."
+4. **A session, abridged** (`h2`, `id="how"`): an ordered list of five turns, each one or two
+   tool calls and the reply, drawn with the stock Trace part (`src/components/ui/trace.tsx`),
+   with a note beside it from `md` up and under it below. The calls are real tool names; the
+   replies are shortened; the refusal is the database's own message, in the destructive red.
+   1. `next_card`. "Rate limit the MCP endpoint. Claimed until 18:40. 3 criteria, 0 met." Note:
+      "Top of Ready. Nobody else gets it for 4 hours."
+   2. `update_checklist_item done: true, evidence: commit 9f2c1e4`. "1 of 3 met." Note: "The tick
+      carries its evidence: here, the commit."
+   3. `link_card github.com/acme/api/pull/42`. "#42 open, checks running." Note: "Live status
+      once the GitHub App is on the repo."
+   4. `move_card Done`, refused: "2 of 3 acceptance criteria are unmet; tick them with evidence,
+      or move the card with force to override." Note: "It can't skip the work by accident."
+   5. `update_checklist_item ×2, evidence: PR #42`, then `move_card Done`. "Moved." Note: "The
+      activity says "via Claude Code"."
+   Under the list, three lines: "A card can wait on up to 20 others. `next_card` skips it until
+   they're done or archived." "A claim lasts 15 minutes to 12 hours, and the holder's own writes
+   renew it." "A client
+   reaches only the workspaces and actions you tick for it."
 5. **Connect your agent** (`h2`).
    - "Claude Code: install the plugin. It adds `/punaise:pickup` and `/punaise:handoff`." With the
      two `/plugin` lines in a copyable block.

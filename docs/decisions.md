@@ -1920,3 +1920,19 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   between two cards in the same column, cards do not move in their columns"). The demo card is
   the top of Ready and goes last in each column it moves to; the others slide into place by a
   transform (FLIP), so a step is still not a layout shift.
+- **The hero's actions are "Sign in →" and "Watch it run ↓"** (the owner picked "4A: two
+  buttons"). The primary is a step larger with a glow in the pin field's violet; the outline one
+  scrolls to the live board. Only the arrows move, and not under reduced motion. Why: the plain
+  pair read as any page's buttons; the board is the page's best argument, so the second action
+  points at it.
+- **"What a card holds" is "A session, abridged"** (the owner picked "6B", and "shadcn has
+  components for AI we could use here"): five tool calls with their replies and the real
+  refusal, a short note beside each, then three one-line facts. It is drawn with the stock Trace
+  part, which shadcn's AI Elements "Tool" pattern is built on. The pattern's other half, Code
+  Block, is not installed: its registry entry brings `use-highlighted-code` and with it Shiki, a
+  highlighter the transcript doesn't need, and Message is a chat bubble, not a transcript. Why:
+  the grid of five equal boxes read as generated; a transcript shows the tool doing the thing.
+- **Trace's collapsible parts live in `src/components/ui/trace-collapsible.tsx`**, a local
+  adaptation of the stock part. Why: the card activity uses them and the landing page doesn't, so
+  in one file they put Base UI's Collapsible in the chunk both share, which took the visitor's
+  script to 101.8 kB, over its 100 kB budget; apart, it measures 97.4 kB.
