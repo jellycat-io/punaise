@@ -25,6 +25,7 @@ import { askGithubRefresh, GITHUB_APP_SLUG } from '@/lib/github-app.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { sentence } from '@/lib/utils.ts';
+import { SheetSection } from './sheet-section.tsx';
 
 const described = (link: CardLink) => `${linkLabel(link)} · PR`;
 
@@ -142,10 +143,7 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
   }
 
   return (
-    <section className="space-y-2" aria-labelledby={ids.heading}>
-      <h3 id={ids.heading} className="text-xs font-semibold text-muted-foreground uppercase">
-        Links
-      </h3>
+    <SheetSection heading="Links" headingId={ids.heading}>
       {props.links.length > 0 && (
         <ul className="space-y-1.5">
           {props.links.map((link) => {
@@ -211,7 +209,7 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
       <p role="status" className="sr-only">
         {announced}
       </p>
-    </section>
+    </SheetSection>
   );
 }
 

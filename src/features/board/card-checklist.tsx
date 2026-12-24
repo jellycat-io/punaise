@@ -45,6 +45,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { progressWords } from './checklist.ts';
 import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
 import { DROP_SLOT, itemTargetAt, useDrag, withSlot } from './use-drag.ts';
+import { SheetSection } from './sheet-section.tsx';
 
 /** What each list says: the checklist's tasks, or the card's acceptance criteria. */
 const WORDS = {
@@ -219,17 +220,21 @@ export function CardChecklist(props: {
   }
 
   return (
-    <section className="space-y-3" aria-labelledby={ids.heading}>
-      <h3 id={ids.heading} className="text-xs font-semibold text-muted-foreground uppercase">
-        {words.heading}
-        {items.length > 0 && (
-          <span className="font-normal normal-case">
-            <span aria-hidden="true"> · </span>
-            <span className="sr-only">, </span>
-            {words.progress(done, items.length)}
-          </span>
-        )}
-      </h3>
+    <SheetSection
+      headingId={ids.heading}
+      heading={
+        <>
+          {words.heading}
+          {items.length > 0 && (
+            <span className="font-normal normal-case">
+              <span aria-hidden="true"> · </span>
+              <span className="sr-only">, </span>
+              {words.progress(done, items.length)}
+            </span>
+          )}
+        </>
+      }
+    >
       {items.length === 0 && words.empty && <p className="text-sm text-muted-foreground">{words.empty}</p>}
       {items.length > 0 && (
         <ul ref={list} data-checklist className="space-y-1">
@@ -312,7 +317,7 @@ export function CardChecklist(props: {
       ) : (
         <p className="text-sm text-muted-foreground">{words.full}</p>
       )}
-    </section>
+    </SheetSection>
   );
 }
 

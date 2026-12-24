@@ -43,8 +43,7 @@ import { CardBlock, CardDetails, PropertyRow } from './card-details.tsx';
 import { useCardSaver } from './card-saver.ts';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
-
-const SECTION_HEADING = 'text-xs font-semibold text-muted-foreground uppercase';
+import { SheetSection } from './sheet-section.tsx';
 
 /**
  * Unsent comments, per card, for this tab: closing the card keeps its draft, and the box shows it
@@ -448,10 +447,7 @@ export function CardPanel(props: {
             </div>
 
             <div className="space-y-6 px-5 pt-4 lg:col-start-1 lg:row-start-1">
-              <section className="space-y-2">
-                <label htmlFor={ids.description} className={SECTION_HEADING}>
-                  Description
-                </label>
+              <SheetSection heading="Description" htmlFor={ids.description}>
                 <Textarea
                   id={ids.description}
                   value={description ?? card.description}
@@ -461,7 +457,7 @@ export function CardPanel(props: {
                   maxLength={DESCRIPTION_MAX}
                   rows={4}
                 />
-              </section>
+              </SheetSection>
               <CardChecklist
                 cardId={card.id}
                 kind="criterion"

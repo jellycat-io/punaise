@@ -21,6 +21,7 @@ import { wouldLoop, type Link } from '@/domain/dependencies.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { sentence } from '@/lib/utils.ts';
+import { SheetSection } from './sheet-section.tsx';
 
 type Side = 'blocked_by' | 'blocks';
 
@@ -65,18 +66,14 @@ export function CardDependencies(props: {
   children?: ReactNode;
 }) {
   const { children, ...lists } = props;
-  const heading = useId();
   const links: Link[] = props.cards.flatMap((c) => c.blocked_by.map((b) => ({ card_id: c.id, blocker_id: b.id })));
   return (
-    <section className="space-y-3" aria-labelledby={heading}>
-      <h3 id={heading} className="text-xs font-semibold text-muted-foreground uppercase">
-        Dependencies
-      </h3>
+    <SheetSection heading="Dependencies">
       {children}
       {(['blocked_by', 'blocks'] as const).map((side) => (
         <DependencyList key={side} side={side} links={links} {...lists} />
       ))}
-    </section>
+    </SheetSection>
   );
 }
 
