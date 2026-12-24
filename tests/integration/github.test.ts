@@ -843,6 +843,29 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
     expect(await count(old)).toBe(0);
   });
 
+  test('a new linking replaces the person’s earlier ones still waiting on GitHub, never a verified one', async () => {
+    const max = await testUser('max');
+    const ana = await testUser('ana');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const { ws } = await linked(max, 'salty-max', 'marrow');
+    const other = await board.createWorkspace(ana.db, 'Other');
+    const anas = await startLink(ana.db, other.id);
+    const answered = await startLink(max.db, ws.id);
+    expect((await verify(answered, [{ id: installation, account: 'salty-max', repos: [repo] }])).error).toBeNull();
+    const nonces: string[] = [];
+    for (let i = 0; i < 8; i++) nonces.push(await startLink(max.db, ws.id));
+    const open = await sql(
+      (db) => db`select nonce::text, user_id::text from private.github_link_requests
+        where user_id in (${max.id}, ${ana.id}) order by nonce`,
+    );
+    expect(open.map((r: { nonce: string }) => r.nonce).toSorted()).toEqual([anas, answered, nonces.at(-1)].toSorted());
+    const stale = await verify(nonces[0]!, [{ id: installation, account: 'salty-max', repos: [repo] }]);
+    expect(stale.error?.message).toBe('that linking has expired or was already verified');
+    await board.linkGithubInstallation(max.db, answered, installation);
+    expect((await board.listGithubInstallations(max.db, ws.id)).map((l) => l.installationId)).toEqual([installation]);
+  });
+
   test('an update where GitHub shows no repository leaves the installation linked with none covered', async () => {
     const max = await testUser('max');
     const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };

@@ -48,9 +48,11 @@ function cookieOf(req: Request, name: string): string | null {
 }
 
 /**
- * `POST /github/start` with the owner's web session token and `{workspace, existing}`: opens a
+ * `POST /github/start` with the owner's web session token and `{workspace, install}`: opens a
  * linking in the database (owner and web checked there), sets the cookie, and answers with the
- * GitHub page to go to: installing the App, or authorizing it for an installation that exists.
+ * GitHub page to go to: the authorize page, which lists every installation the person reaches,
+ * or, with `install: true`, the page that installs the App on another account. GitHub sends an
+ * account that has the App already from the install page to its settings, which never come back.
  */
 export async function startLink(
   req: Request,
@@ -63,7 +65,7 @@ export async function startLink(
   if (from && from !== config.appOrigin) return new Response('forbidden origin', { status: 403 });
   const token = /^Bearer (\S{1,4096})$/.exec(req.headers.get('authorization') ?? '')?.[1];
   if (!token) return new Response(null, { status: 401 });
-  let asked: { workspace?: unknown; existing?: unknown };
+  let asked: { workspace?: unknown; install?: unknown };
   try {
     asked = (await req.json()) as typeof asked;
   } catch {
@@ -82,9 +84,9 @@ export async function startLink(
   note(`workspace=${ws} linking started`);
   const state = encodeURIComponent(nonce);
   const url =
-    asked.existing === true
-      ? `${config.webUrl}/login/oauth/authorize?client_id=${encodeURIComponent(config.clientId)}&state=${state}`
-      : `${config.webUrl}/apps/${encodeURIComponent(config.appSlug)}/installations/new?state=${state}`;
+    asked.install === true
+      ? `${config.webUrl}/apps/${encodeURIComponent(config.appSlug)}/installations/new?state=${state}`
+      : `${config.webUrl}/login/oauth/authorize?client_id=${encodeURIComponent(config.clientId)}&state=${state}`;
   return Response.json(
     { url },
     {

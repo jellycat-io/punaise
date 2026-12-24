@@ -94,7 +94,9 @@ const callback = (query: string, cookie: string | null = `__Host-punaise-github=
 test('a start opens a linking with the owner’s token, sets the cookie and names GitHub’s page', async () => {
   const res = await start({ workspace: WS });
   expect(res.status).toBe(200);
-  expect(await res.json()).toEqual({ url: `http://web.test/apps/punaise-test/installations/new?state=${NONCE}` });
+  expect(await res.json()).toEqual({
+    url: `http://web.test/login/oauth/authorize?client_id=Iv23liTest&state=${NONCE}`,
+  });
   expect(res.headers.get('set-cookie')).toBe(
     `__Host-punaise-github=${NONCE}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`,
   );
@@ -107,10 +109,11 @@ test('a start opens a linking with the owner’s token, sets the cookie and name
       auth: 'Bearer user-token',
     },
   ]);
-  const existing = await start({ workspace: WS, existing: true });
-  expect(await existing.json()).toEqual({
-    url: `http://web.test/login/oauth/authorize?client_id=Iv23liTest&state=${NONCE}`,
-  });
+  // Installing on another account is asked for by name; anything else authorizes.
+  const install = await start({ workspace: WS, install: true });
+  expect(await install.json()).toEqual({ url: `http://web.test/apps/punaise-test/installations/new?state=${NONCE}` });
+  const old = await start({ workspace: WS, existing: false });
+  expect(((await old.json()) as { url: string }).url).toStartWith('http://web.test/login/oauth/authorize?');
 });
 
 test('a start wants a token, a workspace, our origin, and passes on the database’s refusal', async () => {

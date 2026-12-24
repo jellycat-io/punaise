@@ -1,6 +1,7 @@
 // A workspace's "GitHub App" settings, owners only: the installations linked to it, connecting
 // GitHub to link more, and the installations GitHub showed after a connection, to pick from. The
 // server routes and the database decide who may link what (docs/plans/github-app.md).
+import { ExternalLink } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -25,12 +26,18 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const repositories = (n: number) => (n === 1 ? '1 repository' : `${n} repositories`);
 
-/** Asks the server for a linking and goes to GitHub. */
-async function connect(workspaceId: string, existing: boolean): Promise<void> {
+/** GitHub's page for the App: for an account that has it, the installation's settings. */
+const appOnGithub = (slug = '') => `https://github.com/apps/${encodeURIComponent(slug)}/installations/new`;
+
+/**
+ * Asks the server for a linking and goes to GitHub: its authorize page, which comes back with every
+ * installation the person reaches, or with `install`, the page installing the App on an account.
+ */
+async function connect(workspaceId: string, install = false): Promise<void> {
   const res = await fetch('/github/start', {
     method: 'POST',
     headers: { authorization: `Bearer ${await sessionToken()}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ workspace: workspaceId, existing }),
+    body: JSON.stringify({ workspace: workspaceId, install }),
   });
   const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
   if (res.status === 401) throw new Error('You are signed out. Sign in again.');
@@ -129,12 +136,22 @@ export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
                       {link.suspended ? 'Suspended on GitHub' : repositories(link.repositories)}
                     </p>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <a
+                      href={appOnGithub(GITHUB_APP_SLUG)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-sm py-1 text-sm underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      Change on GitHub
+                      <ExternalLink aria-hidden="true" className="ml-1 inline size-3.5 align-[-2px]" />
+                      <span className="sr-only"> for {link.account} (opens GitHub in a new tab)</span>
+                    </a>
                     <Button
                       variant="outline"
                       size="sm"
                       aria-label={`Update repositories for ${link.account}`}
-                      onClick={() => void run(() => connect(workspaceId, true))}
+                      onClick={() => void run(() => connect(workspaceId))}
                     >
                       Update repositories
                     </Button>
@@ -159,11 +176,16 @@ export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
             </ul>
           )}
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => void run(() => connect(workspaceId, false))}>Connect GitHub</Button>
+            <Button onClick={() => void run(() => connect(workspaceId))}>Connect GitHub</Button>
             <Button variant="outline" onClick={() => void run(() => connect(workspaceId, true))}>
-              Link an existing installation
+              Install on GitHub
             </Button>
           </div>
+          {links && links.length > 0 && (
+            <p className="text-sm text-muted-foreground">
+              To add or remove repositories, change them on GitHub, then choose Update repositories.
+            </p>
+          )}
           {error && (
             <p id={ids.error} role="alert" className="text-sm text-destructive">
               {error}
@@ -257,7 +279,9 @@ function Choices(props: {
           <Bone className="h-6 w-full" />
         </Loading>
       ) : choices.length === 0 ? (
-        <p className="text-sm">GitHub showed no installation of the App you can reach. Install it first.</p>
+        <p className="text-sm">
+          GitHub showed no installation of the App you can reach. Install it with Install on GitHub.
+        </p>
       ) : (
         <ul className="space-y-2">
           {choices.map((choice) => {

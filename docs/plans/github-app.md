@@ -192,7 +192,9 @@ installation later is covered once an owner links again (Settings offers "Update
 
 `(nonce uuid primary key, workspace_id, user_id, verified jsonb null, expires_at)`, `verified`
 holding each installation id with the repository ids the person can reach. Created by
-`start_github_link(ws)` (web, workspace owner), filled by `github_verified`, deleted by
+`start_github_link(ws)` (web, workspace owner), which first deletes the person's
+earlier requests still waiting on GitHub (the cookie holds only the newest nonce, so none of them
+can come back, and an abandoned attempt never blocks the next; the firewall limits starts), filled by `github_verified`, deleted by
 `link_github_installation` when used. Rows past `expires_at` are deleted by the next call to any of the three.
 Nobody reads the table directly: no select policy.
 
@@ -319,16 +321,25 @@ one, never the rest.
    `POST /github/start` with its session token. The function calls `start_github_link(ws)` under
    that token (owner and web checked in SQL), gets a nonce, sets the cookie
    `__Host-punaise-github=<nonce>` (`HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`), and
-   answers with GitHub's URL: `https://github.com/apps/<slug>/installations/new?state=<nonce>`.
-2. **On GitHub.** The owner installs the App on the repositories they pick, or changes an
-   existing installation. The App has "Request user authorization (OAuth) during installation"
+   answers with GitHub's authorize page for the App,
+   `https://github.com/login/oauth/authorize?client_id=…&state=<nonce>`, which comes straight back
+   (silently once the person has authorized the App) with every installation they reach. "Install
+   on GitHub" starts the same way but answers with the install page,
+   `https://github.com/apps/<slug>/installations/new?state=<nonce>`. Connect never starts there:
+   for an account that has the App already, GitHub's install page opens that installation's
+   settings, and saving them sends nobody back (the App can have no Setup URL while it asks for
+   authorization during installation, so "Redirect on update" has nowhere to go).
+2. **On GitHub.** On the install page the owner installs the App on the repositories they pick. The App has "Request user authorization (OAuth) during installation"
    on, so GitHub sends them back to `/github/callback` with `code`, `installation_id` and
    `setup_action`, but no `state` (probe 1). Nothing ties that code to this browser, so it is never
    exchanged: the callback, finding the linking cookie and `setup_action` with no `state`, answers
    303 to GitHub's authorize page with `state=<nonce>`, and marks the cookie
    (`<nonce>.<installation_id>`) so it bounces once. The person has just authorized the App, so
-   GitHub sends them straight back with a code and `state`. An owner whose installation already
-   exists uses "Link an existing installation", which opens the authorize page with `state` at once.
+   GitHub sends them straight back with a code and `state`. Repositories are added to or removed
+   from an installation on GitHub ("Change on GitHub" beside each linked installation opens the
+   App's page there, which takes an organization's admin to the installation's settings), then
+   read again with "Update repositories", which goes through the authorize page. Not verified: what
+   that page shows an organization member who is not an admin (probe: open it as one).
 3. **Callback.** The function checks the cookie's nonce equals `state` and clears it; exchanges `code` for a
    user access token (`GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`); reads
    `GET /user/installations` (this App's installations the person can reach) and, for each,
@@ -464,7 +475,8 @@ Every control is a `src/components/ui/` part.
 Under "GitHub repository", owners only:
 
 - the linked installations, each with its account, its linked repository count, "Update
-  repositories" and "Disconnect"; "Connect GitHub" and "Link an existing installation" as buttons;
+  repositories", "Change on GitHub" (a link to the App's page on GitHub, in a new tab) and
+  "Disconnect"; "Connect GitHub" and "Install on GitHub" as buttons;
 - after the callback, a list of verified installations with a checkbox each and "Link";
 - **Card moves:** "When a pull request opens, move its cards to" with a `Select` of the columns and
   "Don't move"; a `Switch` "When a pull request merges, move its cards to Done", disabled with "Mark
@@ -494,7 +506,8 @@ was never read or its status is older than 10 minutes; adding a link asks too.
 - **Words, not colour:** every state and checks badge has its word; glyphs are `aria-hidden`.
 - **Contrast:** each badge's text and glyph against the card and the sheet, light and dark, pinned
   in `tests/contrast.test.ts` (4.5:1 text, 3:1 glyphs).
-- **Keyboard:** the settings flow is buttons, a select, a switch and checkboxes in order; returning
+- **Keyboard:** the settings flow is buttons, a link to GitHub, a select, a switch and
+  checkboxes in order; returning
   from GitHub focuses the verified list's heading.
 - **Announcements:** polite for saves and status changes, assertive for refusals ("That
   installation could not be verified. Try Connect GitHub again.").
@@ -602,8 +615,8 @@ Nothing below is done by a session; each step is the owner's.
      for a probe is removed); **Expire user authorization
      tokens:** on; **Request user authorization (OAuth) during installation:** on; **Enable Device
      Flow:** off.
-   - **Setup URL:** left empty (the OAuth-during-install option sends people to the callback);
-     **Redirect on update:** on.
+   - **Setup URL:** none can be set while the App asks for authorization during installation
+     (GitHub's "Registering a GitHub App"), so **Redirect on update** has no effect either way.
    - **Webhook:** active; **URL** `https://punaise.jellycat.fr/github/webhook`; **Secret:** 32
      random bytes, hex (`openssl rand -hex 32`); SSL verification on.
    - **Repository permissions:** Pull requests: Read-only; Checks: Read-only; Metadata: Read-only
@@ -627,8 +640,8 @@ Nothing below is done by a session; each step is the owner's.
    `select private.set_github_ingest_secret('<the GITHUB_INGEST_SECRET value>');`
 5. **Firewall:** the "GitHub webhook rate limit" and "GitHub routes rate limit" rules (above), in
    the Vercel project's settings.
-6. **Deploy** (the dispatch's go), then in Punaise: workspace Settings → Connect GitHub → install on
-   Marrow's repository → link it. Check: a pull request's badge, then open and merge a test pull
+6. **Deploy** (the dispatch's go), then in Punaise: workspace Settings → Connect GitHub (or Install on
+   GitHub, where the App is not installed yet) → link the installation. Check: a pull request's badge, then open and merge a test pull
    request with card moves on.
 7. **Rotation:** a new webhook secret goes in GitHub and Vercel together; a new ingest secret in
    Vercel and step 4 together; a new private key is added on GitHub, put in Vercel, deployed, and
