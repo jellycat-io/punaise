@@ -1832,3 +1832,22 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   filter's labels, in a popover the Filter menu opens. Escape never clears the picks, as Base UI
   would by default: a card's labels save one by one. The grant actions stay checkboxes, since
   each carries a hint, and single on/off settings stay checkboxes or switches.
+
+## 2026-12-24 · The landing page
+
+- **Visitors at `/` get a landing page; anyone signed in gets their workspaces there** (the owner's
+  brief: "a proper nice landing page", "fancy", "a dynamic background on hover"). Of the
+  prototyped directions the owner picked pins and board: a field of pin holes lit by a violet
+  light that follows the pointer, and a small board that plays the handoff loop. The plan is
+  `docs/plans/landing.md`.
+- **Sign-in has its own page, `/sign-in`** (the owner's call, over a dialog on the landing page).
+  Why: a dialog would pull supabase-js into the landing page's bundle; a page keeps the visitor's
+  download small and the sign-in page as it is.
+- **`/`, `/privacy` and `/legal` are indexed, nothing else** (the owner's call). `/sign-in`, the
+  consent screen, boards, cards, account pages and the server's routes send
+  `X-Robots-Tag: noindex, nofollow`. Why: the landing page and the notices are public pages meant
+  to be found; the rest is either behind a sign-in or a page no search result should lead to.
+- **The page shows how to connect Claude Code and Codex** (the owner's call): the plugin's lines
+  and Codex's config, and no other client, since only those two are verified.
+- **No waitlist.** Sign-ups stay closed and the page offers "Sign in" only; collecting emails
+  waits for a GDPR basis and the owner's ruling.

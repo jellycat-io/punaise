@@ -1,0 +1,263 @@
+# The landing page
+
+A public page at `/` that tells a visitor what Punaise is before it asks them to sign in. The
+direction is "pins and board": a field of pin holes behind the hero, lit by a violet light that
+follows the pointer, and below the hero a small board that plays the handoff loop on its own.
+Anyone signed in still gets their workspaces at `/`. The rulings are in `docs/decisions.md`.
+
+## The story
+
+A card is a whole brief. A fresh Claude Code or Codex session, with no chat history, finds it over
+MCP, claims it, reads what done means, does the work, links the pull request and hands the card
+back with evidence. The next session starts from the card, not from a transcript. The page tells
+that loop once, in the hero's board, then says what a card holds: a claim, acceptance criteria,
+dependencies, a pull request badge, and who did what.
+
+## Sections and copy
+
+English, plain and a bit dry: how a developer explains their own tool. Concrete nouns from the
+product, no claim it doesn't back up, no exclamation marks. Product names are written out, never
+drawn as logos. No eyebrow pill above the heading.
+
+### The heading, three options
+
+The owner picks one; each comes with its subline.
+
+- **A.** "A kanban board your coding agent can read."
+  Subline: "Punaise is a small board with an MCP server. A Claude Code or Codex session calls
+  `next_card`, gets the top card in Ready, and holds a claim on it for 4 hours while it works."
+- **B.** "Put the task on a card. The next session starts there."
+  Subline: "Each card carries the brief, the acceptance criteria and the pull request. Claude Code
+  and Codex read and update it over MCP, so a fresh session picks up where the last one stopped."
+- **C.** "Punaise"
+  Subline: "The board I run my AI-built projects from. Sessions in Claude Code or Codex take
+  cards over MCP, tick off criteria with evidence, and link their pull requests back to the card."
+
+### The page, in order
+
+1. **Header.** The wordmark (a link to `/` named "Punaise"), a "Sign in" link, and the app's
+   `ThemeControl`.
+2. **Hero**, over the pin field: the chosen heading (`h1`) and subline, then "Sign in" (primary)
+   and "How it works" (outline, to `#how`). Under them, only while sign-ups are closed, the
+   sign-in page's own sentence, `SIGN_UPS_CLOSED`, read from Supabase Auth's public settings by
+   `signUpsClosed` (`src/features/auth/sign-ups.ts`), so reopening stays one setting.
+3. **The live board**, a `figure` under the hero. Its caption, one line per step:
+   1. "Ready: Rate limit the MCP endpoint, 3 criteria."
+   2. "Claude Code calls next_card and gets it. Claimed for 4 hours."
+   3. "Criterion 1 met, with a link to the commit."
+   4. "PR #42 linked. Checks running."
+   5. "Checks passing. Criteria 2 and 3 met."
+   6. "All 3 met, so move_card to Done goes through."
+4. **What a card holds** (`h2`, `id="how"`), a description list, each entry led by its noun:
+   - **A claim.** "One session works a card at a time. A claim lasts 4 hours unless the session
+     asks for anything from 15 minutes to 12, and every write the holder makes renews it.
+     `next_card` skips cards someone else holds."
+   - **Acceptance criteria.** "The card's definition of done. Ticking one takes evidence: a note,
+     a link, or both. Over MCP, `move_card` into Done is refused while one is unmet, unless the
+     call passes `force: true`, and the card keeps a record of that."
+   - **Dependencies.** "A card can wait on up to 20 others in its workspace, never in a loop.
+     `next_card` leaves it alone until every blocker is done or archived."
+   - **A pull request badge.** "Paste a PR's URL on the card. Once the workspace owner links the
+     Punaise GitHub App to the repository, the badge shows whether the PR is open, draft, merged or
+     closed, and how its checks are doing."
+   - **Who did it.** "Every change carries the person and the MCP client behind it, so the
+     activity shows a "via Claude Code" or "via Codex" badge. A client reaches only the workspaces and
+     actions ticked for it on the consent page."
+5. **Connect your agent** (`h2`).
+   - "Claude Code: install the plugin. It adds `/punaise:pickup` and `/punaise:handoff`." With the
+     two `/plugin` lines in a copyable block.
+   - "Codex: add the server to `~/.codex/config.toml`, then run `codex mcp login punaise`." With
+     the three-line block.
+   No other client is named: only these two are verified (README, "Connect your agent").
+6. **Footer**: the app's `Footer`, unchanged: Privacy, Legal notice, Source, the publisher and the
+   version.
+
+Tab title: "Punaise · A kanban board for AI coding sessions". The `meta description` is the chosen
+subline.
+
+## The background and the board
+
+### The pin field
+
+A `canvas` behind the hero, `aria-hidden`. A grid of pin holes every 28 px; within 210 px of the
+light, pins lift into violet pin heads with a shadow that falls away from the light. Canvas 2D, no
+library.
+
+- **Hover devices** (`(hover: hover) and (pointer: fine)`): the light eases toward the mouse while
+  it is over the hero and parks at the upper right when it leaves.
+- **Touch, no hover**: the light follows the scroll: its height tracks how far the hero has
+  scrolled, its sideways position swings with it. It moves only when the person scrolls, so it is
+  never motion that starts on its own (2.2.2). While nothing scrolls, it rests at the park spot.
+- **Reduced motion**: one frame at the park spot, no animation loop, no listeners.
+- **The copy stays readable**: the canvas reads the copy block's box (a ResizeObserver) and,
+  inside it, draws holes only, never a lit head, and caps the glow there. This holds at every
+  width, since the box is measured, not guessed.
+- **Cost**: the loop runs only while the hero is on screen (IntersectionObserver) and the tab is
+  visible, stops once the light has settled on its target, and caps the device pixel ratio at 2.
+- **Theme**: colours come from the theme's tokens, re-read when the `.dark` class changes.
+
+### The mini board
+
+Six steps, 1.7 s each, 2.6 s on the last before it loops. Hover over the board or focus inside it
+pauses it; a "Pause the demo" / "Play the demo" button (an `aria-pressed` toggle) pauses it for
+keyboard, touch and screen readers. The board itself is `aria-hidden`; the caption is the text
+alternative and is not a live region, so a screen reader is not interrupted every 1.7 s; its
+sr-only prefix says "Step 2 of 6". Under reduced motion it shows the final state, and the caption
+becomes the six steps as an ordered list.
+
+- **From `sm` up**: three columns (Ready, In progress, Done), a still card in Ready and in Done,
+  and the moving card placed by `left` within a board of fixed height. Nothing around it moves.
+- **Below `sm` (the 375 px layout)**: the three columns do not fit. The board becomes a column
+  rail and one card. The rail is the three column names as a row of pills with a highlight that
+  slides to the card's column. Under it is one full-width card with its title, the three criteria
+  with their text, the PR badge and the client badge. The still cards are not shown. The card
+  never moves sideways, so nothing overlaps; only the highlight, the ticks and the badges change.
+  The board's height is fixed per breakpoint, so a step never shifts the page.
+
+## The call to action
+
+Sign-ups are closed (`docs/decisions.md`, "Launch closed"), so the action is "Sign in" and
+nothing else. No waitlist: one would collect emails and needs a GDPR basis and a privacy notice
+line first, so it waits for the owner's ruling. The landing page sets no cookie and stores
+nothing. Its one request is Supabase Auth's public settings, which the sign-in page already makes
+and the privacy notice covers.
+
+## Routing
+
+| Path | Signed out | Signed in |
+| --- | --- | --- |
+| `/` | the landing page | the workspace list, as now |
+| `/sign-in` (new) | the sign-in page | replaced by `/` |
+| `/oauth/consent?authorization_id=…` | the sign-in page with its reason, as now | consent, as now |
+| a board or card link | the sign-in page in place, as now | the board |
+| `/privacy`, `/legal` | the notice, as now | the notice |
+
+- **Sign in** on the landing page links to `/sign-in`. GitHub's `redirectTo` and the magic link's
+  `emailRedirectTo` stay `location.href`, so they come back to `/sign-in`, which replaces itself
+  with `/` once the session is there. When the landing page's own "Sign in" pushed `/sign-in`
+  in the same document, the sign-in goes back to that `/` entry instead of replacing, as
+  `cardExit` does for a card, so Back never meets a second `/`. The hosted allow list is `https://punaise.jellycat.fr/**`
+  and the local one `http://127.0.0.1:5199/**` (`docs/deploy.md`, `supabase/config.toml`), so
+  `/sign-in` needs no settings change.
+- **The MCP consent flow does not touch `/`.** Supabase sends the client to `/oauth/consent`,
+  which signs in in place and returns to the same address, as today.
+- **A sign-in callback at `/` still signs in.** When Supabase falls back to the site URL, the
+  address carries `code`, `error` or an `access_token` fragment; the entry treats that as the app's
+  and loads it, and the app reads the session from it.
+- **Signing out** on any page leaves the person where they are, signed out; at `/` that is the
+  landing page.
+- **No flash for a signed-in person.** The entry decides before anything renders: a stored
+  Supabase session key in local storage (`sb-<ref>-auth-token`) means "load the app". It is a
+  hint only: the app still asks Supabase, and if the stored session is dead, the app renders the
+  landing page itself at `/`.
+
+## The bundle
+
+Today the build is one script, 1,084 kB (325 kB gzip), with one 108 kB stylesheet (17.6 kB gzip).
+
+- **`src/main.tsx` becomes a small entry** with React, the route match and the session hint, and
+  two lazy imports: `src/app/app.tsx` and `src/features/landing/landing.tsx`. A visitor at `/`
+  downloads the entry and the landing chunk; supabase-js, Base UI's menus and dialogs, the board
+  and the palette stay in the app's chunk. `/` with a stored session, and every other path, load
+  the app's chunk, which takes the landing chunk only to render `/` signed out.
+- **The landing chunk** holds the page, the pin field, the mini board, `Footer`, `ThemeControl`,
+  `Button`, `signUpsClosed` and a handful of lucide icons. It imports nothing from `src/db/`,
+  `src/lib/supabase.ts` or `src/features/board/`; a unit test in `tests/landing-bundle.test.ts`
+  reads the built manifest and fails if the landing chunk pulls in supabase-js.
+- **Budget**: entry plus landing chunk at most 90 kB gzip of script (React and React DOM are most
+  of it). Measured on the production build and written into this plan's "State".
+- **Hover or focus on Sign in** fetches the app's chunk ahead of the click (`import()` warms the
+  cache), so the sign-in page opens without a wait.
+- **Fonts**: the hero heading uses Geist bold, and Geist semi for the tiles. Both are preloaded
+  from `index.html` (`<link rel="preload" as="font" crossorigin>`), so the swap from the
+  fallback font does not move the heading.
+- `index.html` keeps its policy, its theme script and one `#root`; the CSP needs no change: the
+  canvas, the lazy chunks and the settings fetch are all `'self'` or the Supabase origin.
+
+## Accessibility
+
+- Landmarks: header, `main` with the skip link's target, footer. One `h1`, then `h2` per section.
+- Every control works by keyboard, in reading order: Skip to content, the wordmark, Sign in, the
+  theme group, the hero's two actions, the demo's pause, the code blocks' copy buttons, the
+  footer links. Focus rings are the app's.
+- Targets at least 24 px (2.5.8). Text reflows at 320 px with no sideways scroll (1.4.10).
+- The canvas and the board are `aria-hidden`; the caption carries the board's meaning.
+- Contrast is measured, not guessed: the brightest pixel the copy can sit on is the background
+  with the capped glow (and a hole, never a head). Those composites, light and dark, join
+  `tests/contrast.test.ts` as pairs: the heading and the lead (`foreground`, `muted-foreground`)
+  over the glow's peak at its cap, and the small caption text over the board's surface. All at
+  4.5:1 or more; the pin heads outside the copy are decoration, outside 1.4.11.
+- Windows High Contrast (forced colours): the canvas hides, the wordmark falls back to its name,
+  as it does today.
+
+## Test plan
+
+Unit tests, filed by subject:
+
+- `tests/routes.test.ts`: `/sign-in` matches `sign-in`; `/` stays `home`.
+- `tests/landing-entry.test.ts`: the entry's choice, a pure function of the path, the search, the
+  hash and the storage keys: `/` with no session key and no auth parameters is the landing page;
+  `/` with `code=`, `error=`, `error_code=` or `#access_token=` is the app; any session key is
+  the app; every other path is the app.
+- `tests/pin-field.test.ts`: the motion mode, a pure function of reduced motion and hover
+  (`still`, `pointer`, `scroll`); the light's position for a scroll offset; a pin inside the copy
+  box never lifts.
+- `tests/landing-demo.test.ts`: the six steps in order, criteria only ever ticking up, the PR going
+  running then passed, Done only once all three are met.
+- `tests/contrast.test.ts`: the new pairs above.
+- `tests/landing-bundle.test.ts`: the landing chunk holds no supabase-js (reads `dist/` when a
+  build is there, skipped otherwise, like the integration tests without Supabase).
+
+In the browser, on the `web` dev server and then on `vite preview` of the production build:
+
+- **Routing**: signed out at `/` shows the landing page; Sign in opens `/sign-in`; a magic link
+  sign-in (Mailpit) lands on `/` with the workspaces; signed in at `/` never shows the landing
+  page, measured with a reload; signing out at `/` shows it again; a board link signed out shows
+  the sign-in page and returns to the board; the MCP consent flow with `scripts/mcp-client.ts`
+  signs in on `/oauth/consent` and returns to it.
+- **Reduced motion, verified, not assumed**: the browser pane cannot emulate the media query, so
+  a script outside the repository drives Chrome over the DevTools protocol (headless Chrome,
+  `Emulation.setEmulatedMedia` with `prefers-reduced-motion: reduce`, no new dependency): it
+  loads `/`, moves the mouse over the hero, scrolls, and compares two canvas captures one second
+  apart, which must be identical; it checks the board shows the final state and the caption is an
+  ordered list of six steps; then the same with the preference off, where the captures must
+  differ. Its output and screenshots go in the session's notes.
+- **Touch**: at 375 px (the pane's mobile preset, which reports no hover), the light stays still
+  until a scroll, then follows it; the board uses the rail layout; no sideways scroll at 375 and
+  320 px.
+- **Both themes** at 1280, 768 and 375 px, with screenshots.
+- **No layout shift**: a `PerformanceObserver` for `layout-shift` over a load and a full demo
+  loop reports 0.
+- **Keyboard and screen reader**: the tab order above; the pause button's name and state; the
+  caption read once per step when reached, never announced on its own; VoiceOver reads the page
+  in order with no "image" or empty group from the canvas.
+- **Bundle**: the production build's chunk sizes against the budget, and the network panel at `/`
+  signed out shows no request for the app's chunk until Sign in is hovered or focused.
+- **The check** passes in both locales: `bun harness/q.ts check -- bun run check`, then again with
+  `TZ=UTC LANG=en_US.UTF-8`.
+
+## Build order
+
+Built and committed apart, each reviewed by the `reviewer` helper before its commit:
+
+1. The `/sign-in` route, with no other visible change: the routing tests and the redirect checks
+   above.
+2. The entry split, the landing page's sections and copy with a still background, and the
+   indexing headers: the entry and bundle tests.
+3. The pin field.
+4. The mini board, its phone layout and its pause.
+5. Contrast pairs, the reduced-motion run, and the browser pass at every width.
+
+## Search engines
+
+`/`, `/privacy` and `/legal` are indexed; nothing else is. `index.html` loses its
+`<meta name="robots">`, since one file serves every path, and `vercel.json` sends
+`X-Robots-Tag: noindex, nofollow` on every path but those three: `/sign-in`, `/oauth/consent`,
+boards, cards, account pages, `/mcp` and `/github/` stay out. `tests/security-headers.test.ts`
+pins the header and the paths it skips. This ships with the landing page, not before, so `/` is
+never indexed while it is still the sign-in page.
+
+## Still open
+
+- A waitlist, if the owner wants one: its GDPR basis, retention and the privacy notice's line
+  come first.
