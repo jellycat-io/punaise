@@ -23,8 +23,14 @@ jobs:
           VITE_SUPABASE_URL: http://127.0.0.1:54321
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
   database:
-    # The access rules and the MCP flow against a real local Supabase.
+    # The access rules, the MCP flow and the end-to-end suite against a real local Supabase.
     runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      VITE_SUPABASE_URL: http://127.0.0.1:54321
+      VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+      # Something on the hosted runner already listens on Mailpit's port, 54324: it moves here.
+      MAILPIT_URL: http://127.0.0.1:54334
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,7 +44,22 @@ jobs:
           bun-version: 1.4.5
       - run: test "$(bun --version)" = 1.4.5
       - run: bun install --frozen-lockfile
-      # Mailpit is left out: no test reads email (sign-in goes through the admin API), and
-      # something on the hosted runner already listens on its port, 54324.
-      - run: supabase start -x studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor,mailpit
+      - run: sed -i 's/^port = 54324$/port = 54334/' supabase/config.toml && grep -q '^port = 54334$' supabase/config.toml
+      - run: supabase start -x studio,imgproxy,storage-api,edge-runtime,logflare,vector,supavisor
       - run: bun run test:db
+      # Chromium, kept between runs for the Playwright version in the lockfile; its system
+      # libraries come from apt each run.
+      - id: playwright
+        run: echo "version=$(node_modules/.bin/playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+      - run: node_modules/.bin/playwright install --with-deps chromium
+      - run: bun run test:e2e
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright
+          path: .cache/playwright/
+          retention-days: 7
