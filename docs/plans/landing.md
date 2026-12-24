@@ -35,8 +35,9 @@ claim on it for 4 hours while it works."
    `signUpsClosed` (`src/features/auth/sign-ups.ts`), so reopening stays one setting.
 3. **The live board**, a `figure` under the hero. Its caption, one line per step:
    1. "Ready: Rate limit the MCP endpoint, 3 criteria."
-   2. "Claude Code calls next_card and gets it. Claimed for 4 hours."
-   3. "Criterion 1 met, with a link to the commit."
+   2. "Claude Code calls next_card and gets it. Claimed for 4 hours." The card stays in Ready:
+      a claim moves nothing.
+   3. "move_card to In progress. Criterion 1 met, with a link to the commit."
    4. "PR #42 linked. Checks running."
    5. "Checks passing. Criteria 2 and 3 met."
    6. "All 3 met, so move_card to Done goes through."
@@ -91,19 +92,21 @@ library.
 
 ### The mini board
 
-Six steps, 1.7 s each, 2.6 s on the last before it loops. Hover over the board or focus inside it
-pauses it; a "Pause the demo" / "Play the demo" button (an `aria-pressed` toggle) pauses it for
-keyboard, touch and screen readers. The board itself is `aria-hidden`; the caption is the text
+Six steps, 1.7 s each, 2.6 s on the last before it loops. A mouse over the board holds it; a
+"Pause the demo" button (an `aria-pressed` toggle that shows the Play glyph while paused) pauses
+it for keyboard, touch and screen readers. The caption is the figure's last child, beside the
+button, with room for three lines below `md` and two above. The board itself is `aria-hidden`; the caption is the text
 alternative and is not a live region, so a screen reader is not interrupted every 1.7 s; its
 sr-only prefix says "Step 2 of 6". Under reduced motion it shows the final state, and the caption
 becomes the six steps as an ordered list.
 
-- **From `sm` up**: three columns (Ready, In progress, Done), a still card in Ready and in Done,
-  and the moving card placed by `left` within a board of fixed height. Nothing around it moves.
-- **Below `sm` (the 375 px layout)**: the three columns do not fit. The board becomes a column
+- **From `md` up**: three columns (Ready, In progress, Done), a still card in Ready and in Done,
+  and the moving card shifted by a transform within a board of fixed height, so a step is not a
+  layout shift. Nothing around it moves.
+- **Below `md` (the 375 px layout)**: the three columns do not fit. The board becomes a column
   rail and one card. The rail is the three column names as a row of pills with a highlight that
   slides to the card's column. Under it is one full-width card with its title, the three criteria
-  with their text, the PR badge and the client badge. The still cards are not shown. The card
+  with their text, the client badge and the PR badge. The still cards are not shown. The card
   never moves sideways, so nothing overlaps; only the highlight, the ticks and the badges change.
   The board's height is fixed per breakpoint, so a step never shifts the page.
 

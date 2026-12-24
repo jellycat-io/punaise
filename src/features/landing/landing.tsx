@@ -9,6 +9,7 @@ import { hasNavigated, openFrom } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
 import { SIGN_UPS_CLOSED, signUpsClosed } from '@/features/auth/sign-ups.ts';
 import { ThemeControl } from '@/features/theme.tsx';
+import { DemoBoard } from './demo-board.tsx';
 import { PinField } from './pin-field.tsx';
 
 const HEADING = 'A kanban board your coding agent can read.';
@@ -71,19 +72,20 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
   }, [state]);
   return (
     <div className="mt-3">
-      <div className="relative rounded-lg border bg-card">
+      {/* The button sits beside the scrolling lines, not over them, so no line runs under it. */}
+      <div className="flex items-start rounded-lg border bg-card">
         <pre
           tabIndex={0}
           role="region"
           aria-label={label}
-          className="overflow-x-auto rounded-lg p-4 pr-14 font-mono text-sm leading-relaxed"
+          className="min-w-0 flex-1 overflow-x-auto rounded-lg py-4 pl-4 font-mono text-sm leading-relaxed"
         >
           <code>{text}</code>
         </pre>
         <Button
           variant="ghost"
           size="icon-sm"
-          className="absolute top-2 right-2"
+          className="m-2 shrink-0"
           aria-label={`Copy ${label}`}
           aria-describedby={statusId}
           onClick={() =>
@@ -189,7 +191,7 @@ export function Landing() {
       <main id="main" ref={main} tabIndex={-1} className="flex-1 outline-none">
         <section aria-labelledby="landing-heading" className="relative isolate overflow-hidden border-b">
           <PinField copy={copy} />
-          <div className="relative mx-auto max-w-3xl px-6 pt-20 pb-16 text-center sm:pt-28">
+          <div className="relative mx-auto max-w-3xl px-6 pt-20 pb-6 text-center sm:pt-28">
             {/* The box the pin field keeps clear: the copy itself, without the padding. */}
             <div ref={copy} className="flex flex-col items-center">
               <h1 id="landing-heading" className="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
@@ -208,6 +210,9 @@ export function Landing() {
               {/* Two lines reserved, so the notice arriving never moves the page. */}
               <p className="mt-3 min-h-10 max-w-sm text-sm text-muted-foreground">{closed ? SIGN_UPS_CLOSED : ''}</p>
             </div>
+          </div>
+          <div className="relative mx-auto max-w-3xl px-6 pb-16">
+            <DemoBoard />
           </div>
         </section>
 
@@ -229,14 +234,15 @@ export function Landing() {
           <h2 id="connect-heading" className="text-2xl font-semibold tracking-tight">
             Connect your agent
           </h2>
+          {/* min-w-0 on each item, so a long line scrolls inside its block instead of widening the page. */}
           <div className="mt-6 grid gap-8 md:grid-cols-2">
-            <div>
+            <div className="min-w-0">
               <p className="text-sm text-muted-foreground">
                 Claude Code: install the plugin. It adds <Code>/punaise:pickup</Code> and <Code>/punaise:handoff</Code>.
               </p>
               <CopyBlock label="the plugin commands" text={PLUGIN} />
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm text-muted-foreground">
                 Codex: add the server to <Code>~/.codex/config.toml</Code>, then run{' '}
                 <Code>codex mcp login punaise</Code>.
