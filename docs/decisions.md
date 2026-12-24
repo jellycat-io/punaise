@@ -1940,17 +1940,25 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   the privacy notice and the MCP consent page. What agents read stays English: the MCP tools'
   names, descriptions and messages, and the database's errors, which the UI shows as they come.
   The plan is `docs/plans/i18n.md`.
-- **French lives under `/fr`, with `hreflang`** (the owner's pick, "/fr with hreflang"): `/fr`,
-  `/fr/legal`, `/fr/privacy` are indexed beside their English pages, each naming the three
-  addresses (`en`, `fr`, `x-default`) in a `Link` header and in the page's head; the app's routes
-  sit under `/fr` too, and links keep the prefix. Why: crawlers send no language, so only a
-  separate address gets a French page indexed.
-- **A page load at an English address moves to its French twin** for someone who picked French,
-  or a French browser with no choice yet, before the first render; whoever picked English is never
-  moved. Why: the owner's ruling (French for French browsers) without a server redirect, which
-  crawlers would never trigger anyway and which could not read the stored choice.
-- **The choice is made in the account menu and the footer and kept per browser**
-  (`punaise.lang`), as the theme. Why: the landing page and sign-in have no account to read.
+- **Only the public pages have a French address under `/fr`, with `hreflang`** (the owner's
+  pick, "/fr only on public pages"): `/fr`, `/fr/sign-in`, `/fr/legal`
+  and `/fr/privacy`. The indexed ones (`/fr`, `/fr/legal`, `/fr/privacy`) name the three
+  addresses (`en`, `fr`, `x-default`) in a `Link` header and in the page's head. Why: crawlers
+  send no language, so only a separate address gets a French page indexed, and only public pages
+  are indexed; an app address that carries a language is noise in every link someone shares.
+- **App pages carry no language in their address**: the board, its cards, settings, the account,
+  connections and the consent page follow the stored choice, else the browser. An app page opened
+  from a public page keeps that page's language for a reader with no choice picked or stored, so a sign-in
+  from `/fr/sign-in` lands in French. An old `/fr` app link moves to its unprefixed path, French
+  for that visit, so no link breaks.
+- **A public page load at an English address moves to its French twin** for someone who picked
+  French, or a French browser with no choice yet, before the first render; whoever picked English
+  is never moved. Why: the owner's ruling (French for French browsers) without a server redirect,
+  which crawlers would never trigger anyway and which could not read the stored choice.
+- **The choice is made in the account menu, the footer and the landing page's header, and kept
+  per browser** (`punaise.lang`), as the theme (the owner, for the header: "In the header"). On an
+  app page it switches in place; on a public page it moves to the twin. Why: the landing page and
+  sign-in have no account to read, and a visitor looks for the language at the top.
 - **i18next with react-i18next** (the owner: "Go i18next/react-i18next"), namespaces per area,
   each language a chunk loaded when needed, typed against the English catalogue so a missing key
   fails `tsc`; `tests/i18n.test.ts` checks both catalogues hold the same keys and that the French

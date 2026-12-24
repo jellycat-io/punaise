@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Footer } from '@/app/footer.tsx';
+import { LanguageControl } from '@/app/language-control.tsx';
 import { AppLink } from '@/app/link.tsx';
 import { hasNavigated, openFrom } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
@@ -134,9 +135,13 @@ export function Landing() {
         <AppLink to="/" className="wordmark block h-7 w-[6.125rem] shrink-0 rounded-sm font-semibold">
           <span className="sr-only forced-colors:not-sr-only">Punaise</span>
         </AppLink>
-        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+        {/* Where they do not fit beside Sign in, the language and theme controls wrap together below it. */}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
           <SignInLink className={buttonVariants({ size: 'sm', variant: 'ghost' })}>{t('header.signIn')}</SignInLink>
-          <ThemeControl />
+          <div className="flex items-center gap-2 sm:gap-3">
+            <LanguageControl />
+            <ThemeControl />
+          </div>
         </div>
       </header>
       <main id="main" ref={main} tabIndex={-1} className="flex-1 outline-none">
