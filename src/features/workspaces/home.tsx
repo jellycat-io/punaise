@@ -27,6 +27,7 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
   const [creating, setCreating] = useState(false);
   const created = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const createButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     void reload().finally(() => setFresh(true));
@@ -81,6 +82,7 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
         {t('home.empty')}
       </h1>
       <Button
+        ref={createButton}
         size="sm"
         onClick={() => {
           created.current = false;
@@ -90,7 +92,8 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
         <Plus aria-hidden="true" /> {t('home.create')}
       </Button>
       <Dialog open={creating} onOpenChange={setCreating}>
-        <DialogContent finalFocus={() => !created.current}>
+        {/* Named, not `true`: the form's autoFocus takes focus before the dialog records where it came from. */}
+        <DialogContent finalFocus={() => (created.current ? false : createButton.current)}>
           <DialogHeader>
             <DialogTitle>{t('newWorkspace.title')}</DialogTitle>
             <DialogDescription>{t('newWorkspace.description')}</DialogDescription>
