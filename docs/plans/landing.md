@@ -21,16 +21,17 @@ drawn as logos. No eyebrow pill above the heading.
 
 ### The heading
 
-"A kanban board your coding agent can read." Its subline: "Punaise is a small board with an MCP
-server. A Claude Code or Codex session calls `next_card`, gets the top card in Ready, and holds a
-claim on it for 4 hours while it works."
+"A kanban board your coding agent can read." Its subline states the problem: "Handing work to a
+new session usually means pasting the old chat into it. With Punaise, the new session reads the
+card instead." How the card gets to the session (`next_card`, the Ready column, the 4-hour claim)
+is the intro line of "A session, abridged", above the transcript that shows it.
 
 ### The page, in order
 
 1. **Header.** The wordmark (a link to `/` named "Punaise"), a "Sign in" link, and the app's
    `ThemeControl`.
 2. **Hero**, over the pin field: the heading (`h1`) and its subline, then two actions a step
-   larger than the header's (44 px): "Sign in →" (primary, with a glow in the pin field's violet
+   larger than the header's (44 px): "Sign in →" (primary, with a glow in the brand violet
    that brightens on hover and focus) and "Watch it run ↓" (outline, to the live board,
    `#demo`). Each arrow moves 3 px on hover or focus, a transform only and only without reduced
    motion; the glow is decoration behind the button. Under them, only while sign-ups are closed, the
@@ -44,7 +45,22 @@ claim on it for 4 hours while it works."
    4. "PR #42 linked. Checks running."
    5. "Checks passing. Criteria 2 and 3 met."
    6. "All 3 met, so move_card to Done goes through."
-4. **A session, abridged** (`h2`, `id="how"`): an ordered list of five turns, each one or two
+4. **Where the last session left off** (`h2`): the real app on a Stargate Command workspace. The
+   board sits in a window frame, and from `lg` up the claimed card's sheet lies over its lower right
+   corner. Below, four rows set a crop of that sheet at its natural width beside its line from `lg` up, and under it below: the claim, the agent's
+   activity, the pull request's status, the handoff. Each row's line names one thing the crop
+   can't show (writes renew the claim, the token stamps every step, linking needs no GitHub
+   permission, `read_card` starts from the latest handoff). Every image is WebP under
+   `public/landing/` with its size set, lazy, one per theme with the other hidden by the `.dark`
+   class, and full alt text in the page's language: the board at 720, 1280 and 2048 px, the crops
+   at 1× and 2×. Below `md` each crop comes from a 375 px window through `<picture>`, so its text
+   wraps like a phone's instead of shrinking. `bun run landing:shots` regenerates every file: it
+   seeds the local stack (`scripts/landing-shots/`), captures with Playwright, encodes with
+   Chromium's canvas, writes the sizes to `src/features/landing/shots.json` and removes what it
+   seeded.
+5. **A session, abridged** (`h2`, `id="how"`): an intro line, "A session calls `next_card`, gets
+   the top card in Ready and holds a claim on it for 4 hours. Here is one, shortened.", then an
+   ordered list of five turns, each one or two
    tool calls and the reply, drawn with the stock Trace part (`src/components/ui/trace.tsx`),
    with a note beside it from `md` up and under it below. The calls are real tool names; the
    replies are shortened; the refusal is the database's own message, in the destructive red.
@@ -62,13 +78,13 @@ claim on it for 4 hours while it works."
    they're done or archived." "A claim lasts 15 minutes to 12 hours, and the holder's own writes
    renew it." "A client
    reaches only the workspaces and actions you tick for it."
-5. **Connect your agent** (`h2`).
+6. **Connect your agent** (`h2`).
    - "Claude Code: install the plugin. It adds `/punaise:pickup` and `/punaise:handoff`." With the
      two `/plugin` lines in a copyable block.
    - "Codex: add the server to `~/.codex/config.toml`, then run `codex mcp login punaise`." With
      the three-line block.
    No other client is named: only these two are verified (README, "Connect your agent").
-6. **Footer**: the app's `Footer`, unchanged: Privacy, Legal notice, Source, the publisher and the
+7. **Footer**: the app's `Footer`, unchanged: Privacy, Legal notice, Source, the publisher and the
    version.
 
 Tab title: "A kanban board your coding agent can read · Punaise", as `useTitle` builds every
@@ -78,9 +94,11 @@ title. The `meta description` in `index.html` is the subline.
 
 ### The pin field
 
-A `canvas` behind the hero, `aria-hidden`. A grid of pin holes every 28 px; within 210 px of the
-light, pins lift into violet pin heads with a shadow that falls away from the light. Canvas 2D, no
-library.
+A `canvas` behind the hero, `aria-hidden`. Pin holes on a 28 px grid show only around the light:
+fully where the lifted pins end, fading to nothing 546 px away, so the hero reads as a patch of corkboard under a
+lamp rather than a dotted wallpaper. Within 210 px of the light, pins lift into violet pin heads
+with a shadow that falls away from the light. No colour wash is painted: the violet is the pins'
+and the Sign in button's. Canvas 2D, no library.
 
 - **Hover devices** (`(hover: hover) and (pointer: fine)`): the light eases toward the mouse while
   it is over the hero and parks at the upper right when it leaves.
@@ -90,8 +108,7 @@ library.
 - **Reduced motion**: one frame at the park spot, no animation loop, no listeners.
 - **The copy stays readable**: the canvas reads the copy block's box (a ResizeObserver) and
   draws no pin inside it or within 12 px of it, past the farthest a lifted pin paints. The copy
-  sits on the glow alone, capped at its peak opacity everywhere. This holds at every width, since
-  the box is measured, not guessed.
+  sits on the plain page colour. This holds at every width, since the box is measured, not guessed.
 - **Cost**: the loop runs only while the hero is on screen (IntersectionObserver) and the tab is
   visible, stops once the light has settled on its target, and caps the device pixel ratio at 2.
 - **Theme**: colours come from the theme's tokens, re-read when the `.dark` class changes.
@@ -195,11 +212,10 @@ Today the build is one script, 1,084 kB (325 kB gzip), with one 108 kB styleshee
   footer links. Focus rings are the app's.
 - Targets at least 24 px (2.5.8). Text reflows at 320 px with no sideways scroll (1.4.10).
 - The canvas and the board are `aria-hidden`; the caption carries the board's meaning.
-- Contrast is measured, not guessed: the brightest pixel the copy can sit on is the background
-  with the glow at its peak, since no pin is drawn under the copy. Those composites, light and dark, join
-  `tests/contrast.test.ts` as pairs: the heading and the lead (`foreground`, `muted-foreground`)
-  over the glow's peak at its cap, and the small caption text over the board's surface. All at
-  4.5:1 or more; the pin heads outside the copy are decoration, outside 1.4.11.
+- Contrast is measured, not guessed: no pin and no wash is drawn under the copy, so the heading
+  and the lead (`foreground`, `muted-foreground`) sit on the background, and the small caption
+  text on the board's surface; `tests/contrast.test.ts` holds those pairs, light and dark, at 4.5:1
+  or more. The pin heads outside the copy are decoration, outside 1.4.11.
 - Windows High Contrast (forced colours): the canvas hides, the wordmark falls back to its name,
   as it does today.
 

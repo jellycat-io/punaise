@@ -1835,9 +1835,13 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
 
 - **Visitors at `/` get a landing page** (the owner's
   brief: "a proper nice landing page", "fancy", "a dynamic background on hover"). Of the
-  prototyped directions the owner picked pins and board: a field of pin holes lit by a violet
-  light that follows the pointer, and a small board that plays the handoff loop. The plan is
-  `docs/plans/landing.md`.
+  prototyped directions the owner picked pins and board: pin holes around a light that follows
+  the pointer, lifting into violet pin heads near it, and a small board that plays the handoff
+  loop. The plan is `docs/plans/landing.md`.
+- **No colour wash behind the hero, and no dotted wallpaper** (the owner, 2026-12-24: "Tone down
+  the hero glow"). The holes show only around the light and fade out, so the lavender pins and the
+  board carry the identity; the Sign in button keeps its glow. Why: an external review read the
+  violet glow and the even dot grid as stock AI-SaaS styling.
 - **Sign-in has its own page, `/sign-in`** (the owner's call, over a dialog on the landing page).
   Why: a dialog would pull supabase-js into the landing page's bundle; a page keeps the visitor's
   download small and the sign-in page as it is.
@@ -1849,6 +1853,28 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   (the owner's calls: "find something less AI slop" on the first draft, then heading A of three).
   Why: concrete nouns from the product (a claim of 4 hours, `next_card`, criteria with evidence,
   a PR badge) say what it does; slogans and tidy triads say nothing.
+- **The subline states the problem first** (the owner, 2026-12-24: "Subhead: the problem first",
+  then option C of three): "Handing work to a new session usually means pasting the old chat
+  into it. With Punaise, the new session reads the card instead." The mechanics (`next_card`, the
+  Ready column, the 4-hour claim) open "A session, abridged", where the transcript shows them.
+  Why: the review found the subline led with implementation.
+- **The page shows the real app, on a Stargate Command board** (the owner, 2026-12-24: "We can
+  put a fixtured real board no ?", "Screenshot from the real app", then "use a pop culture
+  reference for the fake board. Like the stargate program"). `bun run landing:shots` seeds the
+  SGC's dialing-computer workspace on the local stack (fictional names only, no real person),
+  captures the board and crops of a claimed card's sheet with Playwright, and removes the seed.
+  The board is the SGC's, so its words are English on both pages. The crops are taken at 2× and
+  shown at their CSS size from md up, so their text is the app's own size; the footer is never in a
+  frame, since its legal line and build stamp belong to the machine. The layout is the board in a
+  window frame with the sheet over it, then four rows of text beside a crop (the owner: "A: frame
+  + rows"); below `md` each crop comes from a 375 px window, so its text stays readable on a
+  phone. WebP from Chromium's own
+  encoder, so no image library joins the dependencies. Why: the review asked for real proof, a
+  fixture can be regenerated whenever the app changes, and a known universe reads as a real team's
+  board without being anyone's.
+- **A caption names one detail the eye would miss, or there is none** (the owner, 2026-12-24, on
+  "A board on made-up data": "lame, useless and pure AI slop"). No line narrates what the image
+  already shows.
 - **The page shows how to connect Claude Code and Codex** (the owner's call): the plugin's lines
   and Codex's config, and no other client, since only those two are verified.
 - **No waitlist.** Sign-ups stay closed and the page offers "Sign in" only; collecting emails
@@ -1998,12 +2024,19 @@ Four layers, as the owner ruled ("Tests: UI, e2e, axe, DB guards"):
   anon, and an anon insert refused on every table. Refusals assert their reason, not only that
   they failed. `/mcp` refuses a forged, unsigned, expired, foreign-key, web-session and revoked
   token, each with the same body and no user data.
-- **End-to-end tests** (`tests/e2e/`, `bun run test:e2e`): Playwright on Chromium against the dev
-  server and local Supabase, with sign-in through Mailpit. Every page a flow visits is scanned by
+- **End-to-end tests** (`tests/e2e/`, `bun run test:e2e`): Playwright on Chromium, Firefox and
+  WebKit against the dev server and local Supabase, with sign-in through Mailpit. Every page a flow visits is scanned by
   axe for WCAG 2.2 AA in light and dark, and the landing page and the board are checked at 320 px
   for sideways scroll. A violation fails the run, with no allowlist; one that has to stay is
-  reported to the owner with its reason first. The run deletes its `@e2e.test` users, their
+  reported to the owner with its reason first. The one that stays: axe skips Base UI's focus
+  guards (`[data-base-ui-focus-guard]`), which take `role="button"` with no name in WebKit on
+  Apple platforms (the owner: "Exclude it, report upstream"); the reason and the source link sit
+  beside the exclusion in `tests/e2e/fixtures.ts`. `tests/e2e/focus.e2e.ts` checks that Cancel and
+  Escape return focus to the opener of the delete card, milestone conversion, delete label and
+  delete workspace dialogs, and `tests/e2e/click-focus.e2e.ts` records whether each engine
+  focuses a clicked button (WebKit on macOS does not). The run deletes its `@e2e.test` users, their
   workspaces, its `E2E ` OAuth clients and the mail sent to them when it ends.
 - **CI** runs the component tests in the check job and, in the database job, `test:db` and the
-  end-to-end tests against a fresh local stack, with Playwright's browser cached by version and
-  the report uploaded when the run fails. Every action is pinned by SHA.
+  end-to-end tests in all three engines against a fresh local stack (the owner: "All three"),
+  with Playwright's browsers cached by version and the report uploaded when the run fails. Why:
+  Actions minutes cost nothing on a public repository, and Safari's focus rules differ. Every action is pinned by SHA.

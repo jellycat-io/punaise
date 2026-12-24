@@ -93,8 +93,8 @@ bun run db:types     # regenerate src/db/database.types.ts after a migration
 ```
 
 `test:db` and `test:e2e` need `supabase start` with Mailpit running (the sign-in test reads the
-magic link there). Playwright's browser is installed once with
-`node_modules/.bin/playwright install chromium`. The end-to-end run starts the dev server unless
+magic link there). It runs in Chromium, Firefox and WebKit, installed once with
+`node_modules/.bin/playwright install chromium firefox webkit`. The end-to-end run starts the dev server unless
 one is already up on port 5199, scans every page it visits with axe for WCAG 2.2 AA in both
 themes, and removes its `@e2e.test` users, their workspaces and its OAuth clients when it ends.
 
