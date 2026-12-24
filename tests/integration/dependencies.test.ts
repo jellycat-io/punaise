@@ -393,16 +393,27 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('dependencies', () => {
     const other = await card('Other', backlog.id);
     await board.addDependency(max.db, ws.id, w.id, b.id);
     await board.addDependency(max.db, ws.id, b.id, other.id);
-    // Every row the delete writes, read as the owner: a row on the card going would vanish with it,
-    // so the count of rows written is what shows none was.
-    const sql = new SQL(DB_URL);
+    // The delete runs in one transaction as the owner, the way PostgREST runs it. A row written on
+    // the card going would vanish with it, so the transaction's own insert count, which still counts
+    // it, must equal the rows left; other writers to the database touch neither. The count is the
+    // backend's, so the delete runs first on a fresh connection.
+    const { sql, open } = await twoSessions(max);
     let written: { kind: string; card_id: string | null }[];
     try {
-      const [{ before }] = await sql`select last_value as before from public.activity_id_seq`;
-      await board.deleteCard(max.db, b.id);
-      const [{ seq }] = await sql`select last_value as seq from public.activity_id_seq`;
-      written = await sql`select kind, card_id from public.activity where id > ${before} order by id`;
-      expect(Number(seq) - Number(before)).toBe(written.length);
+      const tx = await open();
+      try {
+        await tx`delete from public.cards where id = ${b.id}`;
+        await tx`reset role`;
+        written = await tx`
+          select kind, card_id from public.activity where xmin = pg_current_xact_id()::xid order by id`;
+        const [{ inserted }] = await tx`
+          select n_tup_ins as inserted from pg_stat_xact_user_tables
+          where schemaname = 'public' and relname = 'activity'`;
+        expect(Number(inserted)).toBe(written.length);
+        await tx`commit`;
+      } finally {
+        tx.release();
+      }
     } finally {
       await sql.close();
     }
