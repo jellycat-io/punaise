@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { SIDEBAR_SHORTCUT_LABEL, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { Tip } from '@/components/tip';
@@ -15,7 +15,7 @@ import { PrivacyNotice } from '@/features/legal/privacy-notice.tsx';
 import { CommandPalette } from '@/features/palette/command-palette.tsx';
 import { GlobalKeys, ShortcutsSheet } from '@/features/palette/shortcuts-sheet.tsx';
 import { ThemeControl } from '@/features/theme.tsx';
-import { WorkspaceList } from '@/features/workspaces/workspace-list.tsx';
+import { Home } from '@/features/workspaces/home.tsx';
 import { WorkspaceSettings } from '@/features/workspaces/workspace-settings.tsx';
 import { cn } from '@/lib/utils.ts';
 import { AppSidebar } from './app-sidebar.tsx';
@@ -73,6 +73,11 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
     main.current?.focus({ preventScroll: true });
   }, [page]);
 
+  // A signed-in `/` loaded here forwards to a board: that board is still the page load.
+  const keepLoadFocus = useCallback((workspaceId: string) => {
+    if (loadedPage.current === 'home') loadedPage.current = pageKey({ name: 'board', workspaceId, cardId: null });
+  }, []);
+
   // A board fills the window and scrolls inside itself; every other page scrolls as a whole.
   // While the session loads, a board route keeps the board shell, so it does not jump.
   const board = route.name === 'board' && session !== null;
@@ -83,12 +88,12 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
   const profile = useMyProfile(shell?.user.id ?? null);
 
   // The sign-in page has nothing to offer a signed-in person, and must not come back on Back:
-  // a sign-in that returns here (GitHub, a magic link) lands on the workspaces.
+  // a sign-in that returns here (GitHub, a magic link) goes on to `/`, which opens a workspace.
   const signedInOnSignIn = route.name === 'sign-in' && !!session;
   useEffect(() => {
     if (!signedInOnSignIn) return;
     // A sign-in that returned to the page the document loaded on is still that page load: the
-    // workspaces take its place and keep the browser's own focus.
+    // workspace `/` opens takes its place and keeps the browser's own focus.
     if (loadedPage.current === 'sign-in') loadedPage.current = 'home';
     // Opened from the landing page in this tab: Back to its entry, so no second `/` stacks up.
     if (exitTo(history.state, '/') === 'back') history.back();
@@ -132,7 +137,7 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
             {...(route.name === 'consent' ? { reason: 'An MCP client is asking for access to your board.' } : {})}
           />
         ) : route.name === 'sign-in' ? null : route.name === 'home' ? (
-          <WorkspaceList />
+          <Home userId={session.user.id} onForward={keepLoadFocus} />
         ) : route.name === 'board' ? (
           <Board workspaceId={route.workspaceId} cardId={route.cardId} />
         ) : route.name === 'workspace-settings' ? (

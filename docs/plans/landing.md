@@ -122,7 +122,7 @@ and the privacy notice covers.
 
 | Path | Signed out | Signed in |
 | --- | --- | --- |
-| `/` | the landing page | the workspace list, as now |
+| `/` | the landing page | the workspace last opened, else the first |
 | `/sign-in` (new) | the sign-in page | replaced by `/` |
 | `/oauth/consent?authorization_id=…` | the sign-in page with its reason, as now | consent, as now |
 | a board or card link | the sign-in page in place, as now | the board |

@@ -10,18 +10,21 @@ export function WorkspacesProvider({ userId, children }: { userId: string; child
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // The signed-in user now: a load that answers after the account changed is dropped.
   const currentUser = useRef(userId);
-  // Loads can overlap (a retry, the home page, after a create): only the latest one applies.
+  // Loads can overlap (a retry, a signed-in `/`, after a create): only the latest one applies.
   const latest = useRef(0);
+  const pending = useRef<Promise<unknown>>(Promise.resolve());
 
   const load = useCallback(() => {
     const request = ++latest.current;
     const keep = () => currentUser.current === userId && latest.current === request;
-    return listWorkspaces(supabase).then(
+    const running = listWorkspaces(supabase).then(
       (workspaces) => keep() && setLoaded({ userId, workspaces, error: null }),
       (e: Error) =>
         keep() &&
         setLoaded((l) => ({ userId, workspaces: l?.userId === userId ? l.workspaces : null, error: e.message })),
     );
+    pending.current = running;
+    return running;
   }, [userId]);
 
   useEffect(() => {
@@ -33,8 +36,14 @@ export function WorkspacesProvider({ userId, children }: { userId: string; child
   }, [userId, load]);
 
   const mine = loaded?.userId === userId ? loaded : null;
+  // Settles once the latest load has applied: a load started meanwhile answers in this one's place.
   const reload = useCallback(async () => {
-    await load();
+    let running: Promise<unknown> = load();
+    for (;;) {
+      await running;
+      if (running === pending.current) return;
+      running = pending.current;
+    }
   }, [load]);
   return (
     <WorkspacesContext.Provider value={{ workspaces: mine?.workspaces ?? null, error: mine?.error ?? null, reload }}>

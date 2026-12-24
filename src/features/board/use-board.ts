@@ -96,7 +96,7 @@ function take(applied: { current: number }, mine: number): boolean {
 export function useBoard(workspaceId: string, cardId: string | null) {
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // Not an error the board shows: the page leaves for the home page (useLeaveGoneWorkspace).
+  // Not an error the board shows: the page leaves for `/` (useLeaveGoneWorkspace).
   const [gone, setGone] = useState(false);
 
   // What reload fetches is what the page shows when it runs, not when it was handed out: an Undo

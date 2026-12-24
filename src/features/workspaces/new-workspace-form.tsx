@@ -1,5 +1,5 @@
-// Creating a workspace: one form for the home page and the sidebar's dialog, a name and an optional
-// GitHub repository. A new workspace joins the shell's list and its board opens.
+// Creating a workspace: one form for the dialogs of the sidebar and of an empty `/`, a name and an
+// optional GitHub repository. A new workspace joins the shell's list and its board opens.
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -43,7 +43,8 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
       notifySuccess(`Created ${workspace.name}.`);
       await reload();
       onCreated?.();
-      navigate(`/w/${workspace.id}`);
+      // A signed-in `/` would only forward to the new board again, so the board takes its place.
+      navigate(`/w/${workspace.id}`, { replace: location.pathname === '/' });
     } catch (e) {
       setRefusal({ field: 'name', message: (e as Error).message });
     } finally {

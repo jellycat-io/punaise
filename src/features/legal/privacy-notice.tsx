@@ -93,10 +93,10 @@ export function PrivacyNotice() {
       <section>
         <h2>On your device</h2>
         <p>
-          Your browser keeps your sign-in session, your theme choice and whether the sidebar is open in local storage.
-          They are needed for the app to work as you set it, so no consent is asked. While an owner links the GitHub
-          App, one cookie holds that linking&apos;s id for ten minutes, to tie GitHub&apos;s answer to their browser.
-          There are no other cookies or trackers.
+          Your browser keeps your sign-in session, your theme choice, whether the sidebar is open, whether single-key
+          shortcuts are on and the workspace you opened last in local storage. They are needed for the app to work as
+          you set it, so no consent is asked. While an owner links the GitHub App, one cookie holds that linking&apos;s
+          id for ten minutes, to tie GitHub&apos;s answer to their browser. There are no other cookies or trackers.
         </p>
       </section>
       <section>

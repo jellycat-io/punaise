@@ -32,7 +32,7 @@ export function AppSidebar(props: {
   session: Session;
   profile: Profile | null;
   workspaceId: string | null;
-  /** Off on the home page, whose own list already says a load failed. */
+  /** Off on a signed-in `/`, which says a failed load itself. */
   announceErrors: boolean;
 }) {
   const { session, profile, workspaceId, announceErrors } = props;

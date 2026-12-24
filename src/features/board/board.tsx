@@ -28,6 +28,7 @@ import {
   type Profile,
 } from '@/db/board.ts';
 import { AppLink } from '@/app/link.tsx';
+import { rememberWorkspace } from '@/app/last-workspace.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
 import { leaveCard, navigate, openCard, useSearch } from '@/app/navigation.ts';
 import { boardPath, cardPath } from '@/app/routes.ts';
@@ -83,6 +84,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const today = useToday();
   // What the sidebar's list already knows, so the loading toolbar matches the one coming.
   const known = useWorkspaces().workspaces?.find((w) => w.id === workspaceId);
+  // A board that loaded is the person's: it is the one a signed-in `/` opens next time.
+  // Read from the data, which still holds the last board while the next one loads.
+  const me = data?.me.id;
+  const loaded = data?.workspace.id;
+  useEffect(() => {
+    if (me && loaded) rememberWorkspace(me, loaded);
+  }, [me, loaded]);
   // The filter and sort live in the query string, kept as cards open and close; read back through
   // parseView, so a link with unknown values loses them on the first change.
   const view = parseView(useSearch());

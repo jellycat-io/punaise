@@ -1,3 +1,4 @@
+import { forgetWorkspace } from '@/app/last-workspace.ts';
 import type { Session } from '@supabase/supabase-js';
 import { Download } from 'lucide-react';
 import { useId, useState, type FormEvent } from 'react';
@@ -48,6 +49,7 @@ export function Account({ session }: { session: Session }) {
     setBusy(true);
     try {
       await deleteMyAccount(supabase);
+      forgetWorkspace(session.user.id);
       // The server-side session went with the user, so Auth answers this 403; supabase-js clears
       // the browser's copy of the session all the same.
       await supabase.auth.signOut({ scope: 'local' });

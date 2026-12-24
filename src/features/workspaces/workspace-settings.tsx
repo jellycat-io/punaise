@@ -307,7 +307,7 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // Once the workspace is gone, the page it was on goes too: focus moves to the home page.
+  // Once the workspace is gone, the page it was on goes too: focus moves to the workspace `/` opens.
   const deleted = useRef(false);
   // The dialog asks for typing first; Delete stays harmless until the name matches.
   const confirmField = useRef<HTMLInputElement>(null);
@@ -326,9 +326,11 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
       deleted.current = true;
       setOpen(false);
       notifySuccess(`Deleted ${workspace.name}.`);
-      // Replaced: the settings of a deleted workspace are not a page to come back to.
-      navigate('/', { replace: true });
+      // The list drops it before `/` picks a workspace to open; replaced, since the settings of a
+      // deleted workspace are not a page to come back to. A person who moved on meanwhile stays.
+      const from = location.pathname;
       await reload();
+      if (location.pathname === from) navigate('/', { replace: true });
     } catch (e) {
       if (e instanceof NotFoundError) {
         setOpen(false);

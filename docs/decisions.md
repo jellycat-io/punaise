@@ -463,15 +463,13 @@ another dialog, sheet or menu is open.
 - **Where it shows.** On every signed-in page but the OAuth consent screen, privacy and legal
   notices included. Signed out, the header stays as it was. The consent screen is one decision
   an MCP client is waiting on, so nothing in its frame leads away from it.
-- **The home page stays a landing page**, not a redirect to the last workspace. It is where an
-  account with no workspace lands, `/` keeps meaning one thing, the back button keeps working,
-  and a redirect would need one more stored value. It now reads the same list as the sidebar
-  (`src/app/workspaces.ts`), so a workspace created in either shows in both, and visiting it
-  fetches the list again. A failed load shows in the sidebar and on the home page, each with a
-  button to load it again; the sidebar announces it everywhere but the home page, which announces
-  its own. Overlapping loads apply only the latest answer.
+- **The sidebar and a signed-in `/` read one list** (`src/app/workspaces.ts`), so a workspace
+  created anywhere shows everywhere, and `/` fetches it again before it picks a workspace. A
+  failed load shows in the sidebar and on `/`, each with a button to load it again; the sidebar
+  announces it everywhere but `/`, which announces its own. Overlapping loads apply only the
+  latest answer.
 - **New workspace is a dialog** (shadcn's Dialog), reachable from the rail and the sheet alike;
-  an inline field does not fit the 48 px rail. The home page and the dialog share one form
+  an inline field does not fit the 48 px rail. It and the dialog of an empty `/` share one form
   (`src/features/workspaces/new-workspace-form.tsx`). The new board opens and takes focus;
   closed without creating, focus goes back to New workspace. Known limit: resizing the window
   across md while the dialog is open remounts the sidebar, and the typed name is lost.
@@ -798,8 +796,8 @@ now shadcn's Sheet (Base UI's Dialog) at every width, full width on a phone, 28 
   starts in that field; a wrong name is refused in words next to it. The button stays enabled, so
   focus never drops out of the dialog.
 - **A workspace that is gone** (deleted here or in another tab, or the person removed): its board,
-  a card link into it and its settings page replace their history entry with the home page, which
-  says so in an error toast and reloads the sidebar's list. Another tab that still shows the board
+  a card link into it and its settings page say so in an error toast, reload the sidebar's list,
+  then replace their history entry with `/`, which opens another workspace. Another tab that still shows the board
   finds out at its next load or write: the deletion sends nothing over Realtime, because a delete
   event cannot be filtered by the policies and would tell every subscriber which workspace went.
 - **A deleted card leaves the history.** The board opens a card with a history entry that
@@ -902,7 +900,7 @@ created and changed in its settings.
   insert policies already say so. A member and an MCP client are refused, on PostgREST too.
   Setting, changing or clearing it writes a `workspace.repository_changed` activity row with `from`
   and `to`, at creation included; a rename writes none.
-- **Where:** the creation form (the home page and the sidebar's dialog) has an optional "GitHub
+- **Where:** the creation form (the dialogs of the sidebar and of an empty `/`) has an optional "GitHub
   repository" field under the name, with the hint "owner/name or a GitHub URL"; a value it refuses
   is said next to that field and focus goes there. Settings has a "GitHub repository" section
   under the name, with Save and, when one is set, Clear; focus stays in the field after a clear.
@@ -1835,7 +1833,7 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
 
 ## 2026-12-24 · The landing page
 
-- **Visitors at `/` get a landing page; anyone signed in gets their workspaces there** (the owner's
+- **Visitors at `/` get a landing page** (the owner's
   brief: "a proper nice landing page", "fancy", "a dynamic background on hover"). Of the
   prototyped directions the owner picked pins and board: a field of pin holes lit by a violet
   light that follows the pointer, and a small board that plays the handoff loop. The plan is
@@ -1855,3 +1853,20 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   and Codex's config, and no other client, since only those two are verified.
 - **No waitlist.** Sign-ups stay closed and the page offers "Sign in" only; collecting emails
   waits for a GDPR basis and the owner's ruling.
+
+## 2026-12-24 · No workspaces page
+
+- **A signed-in `/` opens the last workspace opened, else the first** (the owner: "the workspaces
+  page can go"). It replaces itself, so Back never returns to it, and a workspace created from
+  an empty `/` replaces it too. A board counts once it has loaded, so a link to someone else's
+  workspace leaves the choice alone. The last workspace is kept per user id in local storage,
+  removed when the account is deleted in that browser, so it is per browser: following a person across devices would need a
+  profile column and a migration for little gain. An account with no workspace sees one line and
+  Create workspace. Why: the page was a list the sidebar already shows, one click away from every
+  board.
+- **The logo leads to `/`, signed in or not; no landing page for a signed-in person** (the owner,
+  on a separate landing address: "Forget that actually it is silly isn't it ?"). Signed in, the
+  logo is a shortcut back to the board last opened.
+- **Leaving a workspace that went (deleted, or no longer a member) reloads the list before going
+  to `/`**, and `/` never forwards from a list whose last load failed, so it never opens the
+  workspace just lost. A person who moved to another page meanwhile stays there.
