@@ -2,13 +2,20 @@ import { expect, test } from 'bun:test';
 import {
   COPY_MARGIN,
   ease,
+  FIELD,
+  HOLE_ALPHA,
+  holeAlpha,
+  HOLE_STEPS,
+  holeStep,
   lift,
+  LIFTED,
   motionFor,
   park,
   PIN,
   pinReach,
   RADIUS,
   scrollLight,
+  stepAlpha,
   underCopy,
 } from '../src/domain/pin-field.ts';
 
@@ -54,4 +61,31 @@ test('the light eases toward its target and reports when it has settled', () => 
   const step = ease({ x: 0, y: 0 }, { x: 100, y: 0 });
   expect(step?.x).toBeCloseTo(12);
   expect(ease({ x: 99.9, y: 0 }, { x: 100, y: 0 })).toBeNull();
+});
+
+test('the holes fade out with distance from the light, so no dotted wallpaper is left', () => {
+  expect(holeAlpha(RADIUS)).toBe(HOLE_ALPHA);
+  expect(holeAlpha((RADIUS + FIELD) / 2)).toBeGreaterThan(0);
+  expect(holeAlpha((RADIUS + FIELD) / 2)).toBeLessThan(HOLE_ALPHA);
+  expect(holeAlpha(FIELD)).toBe(0);
+  expect(holeAlpha(FIELD * 3)).toBe(0);
+});
+
+test('the nearest hole, just past the lifted pins, is drawn in the top step at HOLE_ALPHA', () => {
+  let nearest = 0;
+  while (lift(nearest) >= LIFTED) nearest += 0.5;
+  expect(holeStep(nearest)).toBe(HOLE_STEPS - 1);
+  expect(stepAlpha(HOLE_STEPS - 1)).toBeCloseTo(HOLE_ALPHA);
+  expect(stepAlpha(0)).toBeCloseTo(HOLE_ALPHA / HOLE_STEPS);
+});
+
+test('a hole’s step never rises with distance, and is -1 at FIELD and past it', () => {
+  let previous = holeStep(RADIUS);
+  for (let d = RADIUS; d <= FIELD * 1.2; d += 1) {
+    const step = holeStep(d);
+    expect(step).toBeLessThanOrEqual(previous);
+    expect(step).toBeGreaterThanOrEqual(-1);
+    previous = step;
+  }
+  expect(holeStep(FIELD)).toBe(-1);
 });

@@ -1,19 +1,21 @@
-// The hero's background: pin holes on a canvas, lit by a violet light that follows the mouse, or
-// the scroll where there is no hover, and stands still under reduced motion. Decoration only.
+// The hero's background: pin holes on a canvas around a light that follows the mouse, or the
+// scroll where there is no hover, and stands still under reduced motion. Decoration only.
 import { useEffect, useRef, type RefObject } from 'react';
 import {
   type Box,
   ease,
   GAP,
-  GLOW_ALPHA,
+  HOLE_STEPS,
+  holeStep,
   lift,
+  LIFTED,
   type Motion,
   motionFor,
   park,
   PIN,
   type Point,
-  RADIUS,
   scrollLight,
+  stepAlpha,
   underCopy,
 } from '@/domain/pin-field.ts';
 
@@ -33,7 +35,7 @@ function parse(ctx: CanvasRenderingContext2D, token: string): Rgb {
   return [r, g, b];
 }
 
-/** The theme's own colours: the brand violet for the light and the heads, the text colour for holes. */
+/** The theme's own colours: the brand violet for the pin heads, the text colour for holes. */
 function paint(ctx: CanvasRenderingContext2D): Paint {
   const style = getComputedStyle(document.documentElement);
   return {
@@ -75,34 +77,36 @@ export function PinField({ copy }: { copy: RefObject<HTMLElement | null> }) {
 
     function draw() {
       ctx!.clearRect(0, 0, width, height);
-      const glow = ctx!.createRadialGradient(light.x, light.y, 0, light.x, light.y, RADIUS * 1.8);
-      glow.addColorStop(0, rgba(colors.head));
-      glow.addColorStop(1, rgba(colors.head, 0));
-      ctx!.globalAlpha = colors.dark ? GLOW_ALPHA.dark : GLOW_ALPHA.light;
-      ctx!.fillStyle = glow;
-      ctx!.fillRect(0, 0, width, height);
       const ox = (width % GAP) / 2;
       const oy = (height % GAP) / 2;
-      // The unlit holes go in one path, filled once; lifted pins are drawn one by one after.
-      const holes: [number, number][] = [];
+      // The unlit holes go in one path per opacity step, filled once each; lifted pins are drawn
+      // one by one after.
+      const holes: [number, number][][] = Array.from({ length: HOLE_STEPS }, () => []);
       const lifted: [number, number, number][] = [];
       for (let y = oy; y <= height; y += GAP) {
         for (let x = ox; x <= width; x += GAP) {
           if (underCopy({ x, y }, box)) continue;
-          const e = lift(Math.hypot(x - light.x, y - light.y));
-          if (e < 0.02) {
-            holes.push([x, y]);
-          } else lifted.push([x, y, e]);
+          const distance = Math.hypot(x - light.x, y - light.y);
+          const e = lift(distance);
+          if (e >= LIFTED) {
+            lifted.push([x, y, e]);
+            continue;
+          }
+          const step = holeStep(distance);
+          if (step >= 0) holes[step]!.push([x, y]);
         }
       }
-      ctx!.globalAlpha = 0.18;
       ctx!.fillStyle = rgba(colors.hole);
-      ctx!.beginPath();
-      for (const [x, y] of holes) {
-        ctx!.moveTo(x + PIN.hole, y);
-        ctx!.arc(x, y, PIN.hole, 0, Math.PI * 2);
-      }
-      ctx!.fill();
+      holes.forEach((group, step) => {
+        if (!group.length) return;
+        ctx!.globalAlpha = stepAlpha(step);
+        ctx!.beginPath();
+        for (const [x, y] of group) {
+          ctx!.moveTo(x + PIN.hole, y);
+          ctx!.arc(x, y, PIN.hole, 0, Math.PI * 2);
+        }
+        ctx!.fill();
+      });
       for (const [x, y, e] of lifted) {
         // A lifted pin: its shadow falls away from the light, its head grows toward it.
         const rise = e * PIN.rise;

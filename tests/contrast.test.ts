@@ -4,7 +4,6 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { LABEL_COLORS } from '../src/domain/label-palette.ts';
-import { GLOW_ALPHA } from '../src/domain/pin-field.ts';
 
 type Rgb = [number, number, number];
 
@@ -108,10 +107,9 @@ for (const [theme, selector] of [
     ['sidebar focus ring', c('sidebar-ring'), c('sidebar'), 3],
     ['sidebar focus ring on a hovered row', c('sidebar-ring'), c('sidebar-accent'), 3],
     ...[1, 2, 3, 4, 5].map((n): [string, Rgb, Rgb, number] => [`chart ${n} on card`, c(`chart-${n}`), c('card'), 3]),
-    // The landing page's copy over the pin field's glow at its brightest: the violet at its peak
-    // opacity over the page. No pin is drawn under the copy (src/domain/pin-field.ts).
-    ['landing heading on the glow', c('foreground'), over(c('primary'), GLOW_ALPHA[theme], c('background')), 4.5],
-    ['landing subline on the glow', c('muted-foreground'), over(c('primary'), GLOW_ALPHA[theme], c('background')), 4.5],
+    // The landing page's copy: the pin field paints no wash and no pin under it (src/domain/pin-field.ts).
+    ['landing heading on the page', c('foreground'), c('background'), 4.5],
+    ['landing subline on the page', c('muted-foreground'), c('background'), 4.5],
     ['sidebar text', c('sidebar-foreground'), c('sidebar'), 4.5],
     ['sidebar primary text', c('sidebar-primary-foreground'), c('sidebar-primary'), 4.5],
     ['sidebar highlighted text', c('sidebar-accent-foreground'), c('sidebar-accent'), 4.5],
