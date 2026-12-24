@@ -291,9 +291,10 @@ not, checks come from `synchronize` plus the sheet's refresh, and the `check_*` 
 Logs: one `[github]` line per delivery, with the event, action, delivery id, repository and pull
 request number, and timing; never a token, a body or a signature.
 
-**Rate limits:** a second firewall rule, "GitHub routes": 300 requests per 60 s per IP on
-`/github/webhook` (deliveries come from GitHub's few hook addresses in bursts) and 30 per 60 s on
-the other three. Restricting the webhook to GitHub's `hooks` addresses from `GET /meta` is possible
+**Rate limits:** two firewall rules beside the MCP one: "GitHub webhook rate limit", 300 requests
+per 60 s per IP on `/github/webhook` (deliveries come from GitHub's few hook addresses in bursts),
+and "GitHub routes rate limit", 30 per 60 s per IP on `/github/refresh`, `/github/start`,
+`/github/callback` and paths starting `/api/github`. Restricting the webhook to GitHub's `hooks` addresses from `GET /meta` is possible
 but those change; not proposed.
 
 ## Installation tokens
@@ -508,8 +509,8 @@ was never read or its status is older than 10 minutes; adding a link asks too.
 | `list_cards`, `search_cards` | read | unchanged |
 | `link_card` | comment | after adding a covered link, asks `/github/refresh` for the card with the client's own token and waits up to 2 s, best effort; the link is returned whatever happens, with its status when it came |
 
-`link_card`'s refresh goes through the public `/github/refresh`, so it shares the "GitHub routes"
-firewall budget of the function's egress addresses: past it the refresh is refused and the link
+`link_card`'s refresh goes through the public `/github/refresh`, so it shares the "GitHub routes rate
+limit" budget of the function's egress addresses: past it the refresh is refused and the link
 comes back with `status: null`, its status arriving on the webhook or the next read. Not verified on
 Vercel: whether those calls share one address (probe: 31 `link_card` calls in a minute on a
 covered repository, then the firewall log).
@@ -624,7 +625,8 @@ Nothing below is done by a session; each step is the owner's.
    deployment is live.
 4. **Supabase:** after the migration, in the SQL editor:
    `select private.set_github_ingest_secret('<the GITHUB_INGEST_SECRET value>');`
-5. **Firewall:** the "GitHub routes" rule (above), in the Vercel project's settings.
+5. **Firewall:** the "GitHub webhook rate limit" and "GitHub routes rate limit" rules (above), in
+   the Vercel project's settings.
 6. **Deploy** (the dispatch's go), then in Punaise: workspace Settings → Connect GitHub → install on
    Marrow's repository → link it. Check: a pull request's badge, then open and merge a test pull
    request with card moves on.
@@ -647,8 +649,9 @@ Each slice: its tests, its migration where it has one, the README, `docs/auth.md
    lists only what an organization member can reach; (4) a failed RPC leaves no parameter in the
    Postgres logs (local: none; production: the owner's `show` above). Each answer goes into this plan, and the plan changes
    where an answer says no. (1): no, `state` does not come back, hence the bounce through the
-   authorize page (Linking, step 2). (2): read in the App's Recent Deliveries after the next
-   push to `jellycat-io/punaise`. (3): not verified, with no second GitHub account to run it;
+   authorize page (Linking, step 2). (2): yes: after a push to `jellycat-io/punaise`, the
+   App's Recent Deliveries show `check_run.created`, `check_run.completed` and
+   `check_suite.completed` from GitHub Actions. (3): not verified, with no second GitHub account to run it;
    GitHub documents the endpoint as listing the repositories the user's token has explicit
    access to in the installation ("List repositories accessible to the user access token",
    docs.github.com/en/rest/apps/installations). (4): local, none.
