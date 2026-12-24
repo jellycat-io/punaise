@@ -1338,7 +1338,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           } catch (e) {
             if (a.after === undefined) throw e;
             throw new board.BoardError(
-              `the item moved, but its text, tick or evidence did not change: ${(e as Error).message}`,
+              `the item moved, but its text, tick or evidence did not change: ${e instanceof Error ? e.message : String(e)}`,
             );
           }
         }
