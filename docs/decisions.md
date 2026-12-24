@@ -171,22 +171,20 @@ palette and supersedes the values in "Colours measured, tokens changed to pass".
 - Neutrals are the brand's cream and ink families, not zinc: light background is cream, text ink
   (15.80:1); dark background #17121f, cards ink, text cream (17.19:1).
 - Primary is the brand's violet with white text in both themes ("One violet for both themes").
-- The ui parts' focus rings are shadcn's stock `ring-3 ring-ring/50` ("Stock shadcn parts"),
-  except the trace's. The page's `:focus-visible` outline on links and plain buttons, the toasts'
-  outlines, the sidebar's ring, the trace's ring and Punaise's own components (the card tile,
-  link rows, notification items) stay at full colour, 2 px, and hold 3:1.
+- Focus rings and outlines are the violet at full colour and hold 3:1: the ui parts' rings
+  ("Stock shadcn parts, at AA"), the page's `:focus-visible` outline on links and plain buttons,
+  the toasts', the sidebar's, the trace's and Punaise's own components'.
 - `--agent`, the colour of an MCP client's work, is teal (#0f766e light, #5eead4 dark), about 80°
   of hue from the violet, so a client's activity never reads as the person's own. A test holds it
   at least 60° away. Light teal on a column is the tightest plain token text pair, 4.69:1.
-- Destructive is shadcn's stock red, #e7000b in light and #ff6467 in dark, with no foreground
-  token, as shadcn ships it ("Stock shadcn parts"). As error text it is 4.77:1 on the light page
-  and card, 6.21:1 on a dark card; as the error toast's icon and border it is at least 4.38:1.
-- Field borders (`--input`) are shadcn's stock values ("Stock shadcn parts"). Dark fields are
-  filled with `--input` at 30%, so the placeholder there is measured on the blend.
+- Destructive is #9f0712 in light and #ffa2a2 in dark, with no foreground token ("Stock shadcn
+  parts, at AA"); as text it holds 4.5:1 on the page, a card, a column and its own tint.
+- Field borders (`--input`) hold 3:1 on every surface ("Stock shadcn parts, at AA"). Dark fields
+  are filled with `--input` at 30%, so the placeholder there is measured on the blend.
 - Chart colours reach 3:1 on a card in both themes; nothing draws a chart yet.
 
-`tests/contrast.test.ts` pins 113 pairs in light and 118 in dark (dark adds the field blends),
-and the agent hue rule for both.
+`tests/contrast.test.ts` pins every pair in both themes (dark adds the field blends), and the
+agent hue rule for both.
 
 ## 2026-12-20 · shadcn parts on Base UI, from the CLI, with local adaptations
 
@@ -195,7 +193,7 @@ default since July 2026, and `components.json` was a copy of Jellycat Gestion's,
 style pulled Radix. The config comes from `shadcn init --base base`, run from
 `node_modules/.bin` (`shadcn` 4.24.1, a pinned dev dependency that pulls about 200 packages into
 the lockfile; none ship to the browser). The style is `base-nova`, shadcn's default, with its
-denser sizes (`h-8` fields and buttons, `rounded-lg`) ("Stock shadcn parts"). `radix-ui` is no
+denser sizes (`h-8` fields and buttons, `rounded-lg`) ("Stock shadcn parts, at AA"). `radix-ui` is no
 longer a dependency; `@base-ui/react` is.
 
 `init` also rewrites the theme, `src/lib/utils.ts` and the font; those are kept as they were: the
@@ -204,7 +202,7 @@ brand tokens, Punaise's own `cn` on clsx and tailwind-merge (the registry import
 `@import 'shadcn/tailwind.css'` to `src/styles.css`, which stays: the Base UI parts use its
 `data-open`, `data-checked` and similar variants.
 
-The parts' classes are the registry's own ("Stock shadcn parts"). Pulled: button, badge, input,
+The parts' classes are the registry's own ("Stock shadcn parts, at AA"). Pulled: button, badge, input,
 label, textarea, checkbox, select, sheet. Removed earlier: `native-select`.
 
 The card's Column field is a shadcn Select and the consent page's boxes are shadcn Checkboxes.
@@ -340,12 +338,12 @@ destructive is shadcn's stock red ("The card sheet"). `neutral` rather than `zin
 neither the violet nor Vercel's greys want.
 
 - Light: page and cards white, text #0a0a0a (19.80:1), muted and columns #f5f5f5, muted text
-  #666666 (5.27:1 on a column, the tightest), borders and field borders #e5e5e5. Primary text is
-  white on violet (4.81:1).
+  #666666 (5.27:1 on a column, the tightest), borders #e5e5e5, field edges #8a8a8a (3.17:1 on a
+  column). Primary text is white on violet (4.81:1).
 - Dark: page #0a0a0a, cards and popovers #171717, columns #121212, muted and secondary #262626,
   text #fafafa (18.97:1), muted text #b3b3b3 (4.57:1 in a hovered select, the tightest, where
-  shadcn's #a1a1a1 would give 3.7:1), borders white at 10% and field borders white at 15%,
-  shadcn's own (`#ffffff1a`, `#ffffff26`). Primary is the same violet with white text (4.81:1).
+  shadcn's #a1a1a1 would give 3.7:1), borders white at 10% (`#ffffff1a`, shadcn's own) and field
+  edges white at 38% (`#ffffff61`). Primary is the same violet with white text (4.81:1).
 - shadcn's own `muted-foreground` (#737373 light) gives 4.35:1 on #f5f5f5, so it is darker here:
   for text the contrast floor wins over the stock value.
 - The wordmarks were checked in the browser in both themes and measured: the light file's ink text
@@ -438,8 +436,8 @@ holds the name and email, Account, Connections and Sign out; the nav keeps Works
   arrow open it on the first item, the arrows move, Escape closes it and returns focus to the
   trigger with its ring; a link item closes the menu and focus goes to the new page. At 375 px
   the menu fits with no horizontal scroll.
-- shadcn's menu and select items show the highlighted item only as `bg-accent`, 1.09:1 on the
-  popover with the neutral accent, as the registry ships them ("Stock shadcn parts"). Base UI's
+- A highlighted menu or select item shows `bg-accent` and a 2 px inset violet ring ("Stock
+  shadcn parts, at AA"). Base UI's
   link item has no shadcn wrapper; `DropdownMenuLinkItem` is added to
   the part with an item's styles. The registry's `cn` import is rewritten to Punaise's own.
 - Not verified: a real GitHub sign-in in the browser pane, which needs the owner's GitHub
@@ -1682,43 +1680,43 @@ The owner's rulings, all as `docs/plans/acceptance-criteria.md` recommended; the
   the criteria parts of `mcp.test.ts`, `notifications.test.ts` and `checklists.test.ts`,
   `tests/criteria.test.ts`, `tests/activity-words.test.ts`, `tests/notification-words.test.ts`.
 
-## 2026-12-23 · Stock shadcn parts
+## 2026-12-24 · Stock shadcn parts, at AA
 
 The parts in `src/components/ui/` are shadcn's `base-nova` registry parts with the registry's own
-classes, and `--border`, `--input` and the radius are shadcn's neutral values for it (the owner's
-calls: "vercel does not seem to bother with contrasts so for now let's use stocks", then "go
-nova"). Why: the app should look like stock shadcn, as Vercel's own products do, rather than
-carry the contrast-driven changes that made it differ.
+classes, and the theme keeps shadcn's neutral values, except where a stock value fails WCAG 2.2
+AA: those tokens and variants are retuned to pass (the owner's ruling of 2026-12-24, "Retune only
+the failing tokens"). Why: the app should look like stock shadcn, and AA is part of done, so the
+look moves only where AA requires it.
 
-This is a **known WCAG 2.2 AA exception** (1.4.11 and 1.4.3), the owner's informed call:
+What the retune changes, each pair measured in `tests/contrast.test.ts` in both themes:
 
-- Field edges are under 3:1: `--input` #e5e5e5 in light (1.16:1 on a column, 1.26:1 on white),
-  white at 15% in dark (1.58:1 on a card).
-- The ui parts' focus rings are `ring-3 ring-ring/50`, under 3:1 in both themes with the violet
-  (2.08:1 on white, 1.81:1 on a dark card, 1.71:1 on a dark hovered row). Fields, buttons, selects
-  and badges also turn their 1 px border full violet on focus (3.72:1 on a dark card). The trace's
-  lines and disclosure have no border to turn violet, so they keep a full 2 px `ring-ring` instead
-  (the owner's call, "Full ring on the trace only"): 3.72:1 on a dark card, 4.81:1 on a light one.
-  The full-colour outlines and rings outside the parts keep their 3:1 pins. A destructive button's
-  ring is the registry's 20% tint (40% in dark). Menu and select items show keyboard focus only as
-  `bg-accent`.
-- A hovered primary button is `bg-primary/80`; its text is held at 3:1 in light, not 4.5:1
-  (3.44:1 on a card with the violet).
-- A destructive button or badge is the stock red on a tint of itself (10%, 20% hovered, in light;
-  20% and 30% in dark), and a focused destructive menu item is the red on its 10% (20% dark) tint.
-  Their text is held at 3:1 in light, 3.06:1 at the tightest (a hovered button on a column),
-  4.01:1 at rest on the page, a card or a menu. In dark it reaches 4.5:1 at rest (4.66:1 on a
-  card or a menu) and is held at 3:1 hovered (3.83:1 on a card).
-
-The exception covers only field edges, the parts' focus rings (the trace's aside), the hovered
-primary button and the destructive red on its tint: other text stays at AA. So the trace's time keeps full `text-muted-foreground`, where
-the registry's `/70` would put it under 4.5:1.
+- Field edges: `--input` is #8a8a8a in light (3.17:1 on a column, 3.45:1 on white) and white at
+  38% in dark (#ffffff61, at least 3.48:1). Dark fields stay filled with `--input` at 30%, and
+  the palette's search field is a field like the others.
+- Focus rings: the parts' rings are `ring-ring` at full colour (3.1:1 at the tightest, a focused
+  destructive menu item in dark). A button's ring is 2 px with a 2 px offset in the page colour,
+  so it stays apart from a violet fill; a field's ring sits on its violet edge. A destructive
+  control takes the same violet ring as any other. A highlighted menu, select, combobox or palette
+  item adds a 2 px inset ring to its `--accent` or `--muted` fill, which alone is 1.09:1 on the
+  popover. A focused destructive menu item is a 10% tint in both themes, so its ring holds.
+- Invalid fields keep their red edge and lose the stock red halo, which sorted after the focus
+  ring and hid it, so a focused invalid field shows the violet ring like any other.
+- Disabled fields fill with `--muted` in light (the stock look, which the darker `--input` would
+  have changed) and `--input` at 30% in dark, as enabled ones.
+- Destructive: `--destructive` is Tailwind's red-800 (#9f0712) in light and red-300 (#ffa2a2) in
+  dark, the first steps from shadcn's red-600 and red-400 whose text holds 4.5:1 on its own tint,
+  hovered included (4.6:1 and 4.76:1 at the tightest).
+- Hovered primary: a primary button or badge hovers to `--primary-hover` (#6842d1, white text at
+  6.39:1), the colour the stock `bg-primary/80` lands on in dark, instead of a lighter tint that
+  held white text at 3.44:1 in light.
+- The pressed theme button in the top bar has an `--input` edge besides its `--accent` fill.
 
 What stays: every behaviour, label, aria and focus change the parts carried, the local `cn`
-import, Geist, the brand tokens, the text contrast of the theme's tokens, and Punaise's own
-components outside `src/components/ui/`. `tests/contrast.test.ts` drops the field-border and
-parts' focus-ring pins, holds the light hovered primary at 3:1, keeps every other pin, and checks
-that the trace's rings stay at full colour.
+import, Geist, the brand tokens, and Punaise's own components outside `src/components/ui/`.
+`tests/contrast.test.ts` holds every text pair at 4.5:1 and every edge and focus indicator at
+3:1, and checks that no part goes back to a translucent focus ring, a tinted primary hover, a
+destructive focus ring or a red ring on an invalid control, and that every highlighted item
+carries its inset ring.
 Each part's remaining difference from the registry:
 
 - alert-dialog, avatar, badge, checkbox, collapsible, input, input-group, kbd, label, select,
@@ -1745,9 +1743,8 @@ Each part's remaining difference from the registry:
 #7c4dff, in both themes, with white text (`--primary-foreground`), and the logos are recoloured
 to it (the owner's call: the dark theme's lavender "doesn't pop enough"; #7c4dff was the pick of
 three measured candidates, with #7c3aed and #7444ff). Why this one: it is the only candidate that
-holds every dark graphic pair at 3:1, the full focus outline on a hovered row included. The ui
-parts' 50% focus rings, under 3:1 in light already, go under it in dark too (1.81:1 on a card,
-"Stock shadcn parts"); the trace keeps a full ring.
+holds every dark graphic pair at 3:1, the full focus outline on a hovered row included. Every focus ring is
+this violet at full colour.
 
 - White text on it is 4.81:1. As a graphic it is 4.81:1 on the light page, 4.42:1 on a light
   column, 4.11:1 on the dark page, 3.72:1 on a dark card and 3.14:1 on a dark hovered row
@@ -1891,17 +1888,10 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   the width.
 - **The properties come first in focus and reading order at every width** (the owner: "Keep it"),
   right after the header, though from lg the rail sits on the right.
-- **`--destructive` is shadcn's stock red** (the owner, after a vivid custom red: "Put back the
-  stock shadcn destructive"): #e7000b in light and #ff6467 in dark, replacing #a31c14 and #fca5a5,
-  with no `--destructive-foreground`, which stock shadcn does not have. The button and badge
-  variants were already stock. Its text on its own tint is under 4.5:1, recorded with its ratios
-  under "Stock shadcn parts". Why: the old reds looked faded beside the violet, and the owner
-  wants the stock look rather than a custom one.
-- **Punaise's own markup keeps the red at AA** (the owner: the exception is for stock parts only).
-  A tile's Blocked chip is the red word in a red outline on the card, and a column's errors
-  (rename, add a column, pin a card) sit on a card-coloured strip inside the column: 4.77:1 in
-  light, 6.21:1 in dark, where the stock red on its tint or on a column measured 4.01:1 and
-  4.38:1.
+- **`--destructive` follows shadcn's red, at AA**: Tailwind's red-800 in light and red-300 in
+  dark, with no `--destructive-foreground`, which stock shadcn does not have, and the stock button
+  and badge variants (values and ratios under "Stock shadcn parts, at AA"). Why: the stock red's
+  look, at the first steps whose text holds 4.5:1 on its tint.
 
 ## 2026-12-24 · Chips, sheet headings, the Blocked chip and the mini board
 

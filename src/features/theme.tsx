@@ -27,7 +27,7 @@ export function ThemeControl() {
           key={value}
           variant="ghost"
           size="icon"
-          className="size-7 text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
+          className="size-7 text-muted-foreground aria-pressed:border-input aria-pressed:bg-accent aria-pressed:text-foreground"
           aria-label={t(`theme.${value}`)}
           aria-pressed={current === value}
           title={t(`theme.${value}`)}

@@ -32,10 +32,9 @@ stacked sections, 3,400 px tall at desktop width for a busy card.
 
 ## The destructive colour
 
-`--destructive` is shadcn's stock red (#e7000b light, #ff6467 dark), and the destructive button
-is the stock variant: the red on a tint of itself. Its text on that tint is under 4.5:1, part of
-the "Stock shadcn parts" exception in `docs/decisions.md`; `tests/contrast.test.ts` measures every
-pair.
+`--destructive` is #9f0712 in light and #ffa2a2 in dark, and the destructive button is the stock
+variant: the red on a tint of itself, its text at 4.5:1 or more ("Stock shadcn parts, at AA" in
+`docs/decisions.md`); `tests/contrast.test.ts` measures every pair.
 
 ## Done
 

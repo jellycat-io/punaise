@@ -1,9 +1,6 @@
-// WCAG 2.2 contrast of the theme tokens in src/styles.css, both themes: text pairs need
-// 4.5:1 (1.4.3), boundaries and focus indicators 3:1 (1.4.11). A token change that drops a
-// pair below its floor fails here. Known exception (docs/decisions.md, "Stock shadcn parts"): field
-// edges, the ui parts' `ring-ring/50` focus rings, the hovered primary button and the destructive
-// red on its own tint are shadcn's stock values, so the pins that held them at their floors are
-// gone or relaxed.
+// WCAG 2.2 AA contrast of the theme tokens in src/styles.css, both themes: text pairs need
+// 4.5:1 (1.4.3), field edges and focus indicators 3:1 (1.4.11). A token change that drops a pair
+// below its floor fails here.
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { LABEL_COLORS } from '../src/domain/label-palette.ts';
@@ -68,6 +65,8 @@ for (const [theme, selector] of [
   const fill = (name: string, alpha: number, bottom: Rgb): Rgb =>
     over(rgb(hex(name)), alphaOf(hex(name)) * alpha, bottom);
   const surfaces = ['background', 'card', 'column', 'muted'] as const;
+  /** A field's fill over `bottom`: transparent in light, --input at 30% in dark. */
+  const field = (bottom: Rgb): Rgb => (theme === 'dark' ? fill('input', 0.3, bottom) : bottom);
 
   // [what, foreground, background, floor]
   const pairs: [string, Rgb, Rgb, number][] = [
@@ -88,12 +87,8 @@ for (const [theme, selector] of [
     ['Codex badge text', c('client-codex-foreground'), c('client-codex'), 4.5],
     ['error text on background', c('destructive'), c('background'), 4.5],
     ['error text on card', c('destructive'), c('card'), 4.5],
-    // The red as text never sits on a column or on a tint in Punaise's own markup (4.38:1 and
-    // 4.01:1 in light): a column's errors (rename, add a column, pin a card) sit on a card-coloured
-    // strip, and a tile's Blocked chip is the red word in a red outline on the card. These pin the
-    // token pair that markup relies on; the test reads tokens, not the markup.
-    ['column error text on its strip', c('destructive'), c('card'), 4.5],
-    ['blocked chip text on a tile', c('destructive'), c('card'), 4.5],
+    ['error text on a column', c('destructive'), c('column'), 4.5],
+    ['error text on muted', c('destructive'), c('muted'), 4.5],
     // Primary as text (the unused `link` variants) in light only: a violet bright enough for
     // 4.5:1 on a dark card could not carry white text, so dark never uses primary as text.
     ...(theme === 'light'
@@ -104,16 +99,12 @@ for (const [theme, selector] of [
       : []),
     ['checked checkbox on card', c('primary'), c('card'), 3],
     ['progress fill on card', c('primary'), c('card'), 3],
-    // Full-colour focus outlines and rings outside the ui parts' `ring-ring/50`: the page's
-    // `:focus-visible` outline on links and plain buttons, the toasts', the card tile's, the
-    // notification item's on --accent, the trace's lines and disclosure on the card sheet, and the
-    // sidebar part's own `ring-sidebar-ring`.
-    ...(['background', 'card', 'column', 'popover', 'accent'] as const).map((s): [string, Rgb, Rgb, number] => [
-      `full focus ring on ${s}`,
-      c('ring'),
-      c(s),
-      3,
-    ]),
+    // Focus rings and outlines are --ring at full colour: the ui parts' rings (a highlighted menu,
+    // select or palette item's inset ring on --accent or --muted), the page's `:focus-visible`
+    // outline, the toasts', the card tile's, the trace's, and the sidebar part's `ring-sidebar-ring`.
+    ...(['background', 'card', 'column', 'popover', 'accent', 'muted'] as const).map(
+      (s): [string, Rgb, Rgb, number] => [`full focus ring on ${s}`, c('ring'), c(s), 3],
+    ),
     ['sidebar focus ring', c('sidebar-ring'), c('sidebar'), 3],
     ['sidebar focus ring on a hovered row', c('sidebar-ring'), c('sidebar-accent'), 3],
     ...[1, 2, 3, 4, 5].map((n): [string, Rgb, Rgb, number] => [`chart ${n} on card`, c(`chart-${n}`), c('card'), 3]),
@@ -161,42 +152,32 @@ for (const [theme, selector] of [
       c(s),
       3,
     ]),
-    // A hovered primary button is --primary at 80% over the page, a card or a column, as shadcn
-    // ships it. In light it is part of the known exception: held at 3:1, not 4.5:1.
-    ...(['background', 'card', 'column'] as const).map((s): [string, Rgb, Rgb, number] => [
-      `hovered primary button text on ${s}`,
-      c('primary-foreground'),
-      over(c('primary'), 0.8, c(s)),
-      theme === 'light' ? 3 : 4.5,
-    ]),
+    // A hovered primary button or badge is --primary-hover, solid, with the same white text.
+    ['hovered primary button text', c('primary-foreground'), c('primary-hover'), 4.5],
     // The destructive button is its own colour on a tint of itself: 10% (20% hovered) in light,
-    // 20% (30% hovered) in dark, over a card, the page or a column. Stock shadcn red, part of the
-    // known exception: held at 3:1 in light and hovered in dark, 4.5:1 at rest in dark.
+    // 20% (30% hovered) in dark, over a card, the page or a column.
     ...(['card', 'background', 'column'] as const).flatMap((s) =>
       (theme === 'light' ? [0.1, 0.2] : [0.2, 0.3]).map((alpha): [string, Rgb, Rgb, number] => [
         `destructive button text at ${alpha * 100}% on ${s}`,
         c('destructive'),
         over(c('destructive'), alpha, c(s)),
-        theme === 'light' || alpha === 0.3 ? 3 : 4.5,
+        4.5,
       ]),
     ),
     // A link's pull request badges on the card sheet (--popover): state and checks in full text on
-    // an outline (decorative: the word carries the state), failing checks in the destructive colour on its own tint (10% light, 20% dark).
+    // an outline (decorative: the word carries the state), failing checks in the destructive colour
+    // on its own tint (10% light, 20% dark).
     ['pull request badge text on the sheet', c('foreground'), c('popover'), 4.5],
     [
       'failing checks badge text on the sheet',
       c('destructive'),
       over(c('destructive'), theme === 'light' ? 0.1 : 0.2, c('popover')),
-      theme === 'light' ? 3 : 4.5,
+      4.5,
     ],
-    // A focused destructive menu item (the checklist item's Remove): the red on its own tint over
-    // --popover, part of the same exception in light.
-    [
-      'focused destructive menu item text',
-      c('destructive'),
-      over(c('destructive'), theme === 'light' ? 0.1 : 0.2, c('popover')),
-      theme === 'light' ? 3 : 4.5,
-    ],
+    // A focused destructive menu item (the checklist item's Remove): the red on a 10% tint of itself
+    // over --popover in both themes, inside the inset focus ring.
+    ['focused destructive menu item text', c('destructive'), over(c('destructive'), 0.1, c('popover')), 4.5],
+    ['focus ring on a focused destructive menu item', c('ring'), over(c('destructive'), 0.1, c('popover')), 3],
     // The tile's status glyph is muted text on the card.
     ['pull request status glyph on a tile', c('muted-foreground'), c('card'), 3],
     // A label chip: its colour's strong shade on its tint, as text, and the tint against the tile.
@@ -209,13 +190,13 @@ for (const [theme, selector] of [
     // The chip's dot marks it apart from the tile it sits on (1.4.11).
     ...LABEL_COLORS.map((l): [string, Rgb, Rgb, number] => [`${l} label dot on a card`, c(`label-${l}`), c('card'), 3]),
     // The command palette sits on --popover: its group headings and a card's workspace in muted
-    // text, the chosen command on --muted with its workspace, and the search field, filled with --input
-    // at 30% in both themes.
+    // text, the chosen command on --muted with its workspace, and the search field, a field like the
+    // others (filled with --input at 30% in dark).
     ['palette group heading', c('muted-foreground'), c('popover'), 4.5],
     ['palette chosen command', c('foreground'), c('muted'), 4.5],
     ['palette workspace on the chosen command', c('muted-foreground'), c('muted'), 4.5],
-    ['placeholder in the palette search field', c('muted-foreground'), fill('input', 0.3, c('popover')), 4.5],
-    ['text in the palette search field', c('foreground'), fill('input', 0.3, c('popover')), 4.5],
+    ['placeholder in the palette search field', c('muted-foreground'), field(c('popover')), 4.5],
+    ['text in the palette search field', c('foreground'), field(c('popover')), 4.5],
     // The Kbd part: its text on --muted.
     ['shortcut key text', c('muted-foreground'), c('muted'), 4.5],
     // The card's activity trace, on the card sheet: lines and times in muted text, a run's step
@@ -242,6 +223,14 @@ for (const [theme, selector] of [
           ['text in a hovered field on card', c('foreground'), fill('input', 0.5, c('card')), 4.5],
         ] as [string, Rgb, Rgb, number][])
       : []),
+    // A field's edge (input, textarea, select, combobox, checkbox) is --input, against the surface
+    // it sits on; so is the edge marking the pressed theme button in the top bar.
+    ...[...surfaces, 'popover', 'sidebar'].map((s): [string, Rgb, Rgb, number] => [
+      `field edge on ${s}`,
+      fill('input', 1, c(s)),
+      c(s),
+      3,
+    ]),
     // A picked option's chip in a multi-select field: its secondary fill matches the field, so its
     // muted-foreground edge is the boundary, on the field over each surface (filled in dark).
     ...[...surfaces, 'popover'].map((s): [string, Rgb, Rgb, number] => [
@@ -270,16 +259,43 @@ for (const [theme, selector] of [
   });
 }
 
-// The trace has no border to turn violet on focus, so its ring is the whole indicator and stays
-// at full colour; the ring pins above hold only while it does.
-test('the trace keeps a full-colour focus ring', () => {
-  // The trace's lines and its collapsible parts live in two files.
-  const trace = ['trace.tsx', 'trace-collapsible.tsx']
-    .map((file) => readFileSync(new URL(`../src/components/ui/${file}`, import.meta.url), 'utf8'))
-    .join('\n');
-  expect(trace).not.toMatch(/ring-ring\/\d/);
-  expect(trace.match(/focus-visible:ring-ring\b/g)?.length).toBe(2);
-  expect(trace.match(/focus-visible:ring-2\b/g)?.length).toBe(2);
+// The pairs above measure tokens; these hold the ui parts to using them at full strength.
+const parts = Array.from(
+  new Bun.Glob('*.tsx').scanSync(new URL('../src/components/ui/', import.meta.url).pathname),
+  (file) => [file, readFileSync(new URL(`../src/components/ui/${file}`, import.meta.url), 'utf8')] as const,
+);
+
+test('focus rings are --ring at full colour', () => {
+  expect(parts.filter(([, source]) => /ring-ring\/\d/.test(source)).map(([file]) => file)).toEqual([]);
+});
+
+test('a hovered primary is --primary-hover, not a lighter tint of --primary', () => {
+  expect(parts.filter(([, source]) => /hover:bg-primary\//.test(source)).map(([file]) => file)).toEqual([]);
+});
+
+test('a destructive control takes the same focus ring as any other', () => {
+  expect(parts.filter(([, source]) => /focus-visible:ring-destructive/.test(source)).map(([file]) => file)).toEqual([]);
+});
+
+test('an invalid control adds no red ring that would hide its focus ring', () => {
+  expect(
+    parts
+      .filter(([, source]) => /(aria-invalid|data-invalid)[^\s"']*:ring-(?!0\b|inset\b|\d)/.test(source))
+      .map(([file]) => file),
+  ).toEqual([]);
+});
+
+const ringed = (classes: string) =>
+  /(focus-visible|data-highlighted|data-selected):ring-2 \1:ring-ring \1:ring-inset/.test(classes);
+
+test('a highlighted item shows an inset ring, not only its --accent or --muted fill', () => {
+  const unringed = parts.flatMap(([file, source]) =>
+    source
+      .split('\n')
+      .filter((line) => /(focus|data-highlighted|data-selected):bg-(accent|muted)\b/.test(line) && !ringed(line))
+      .map((line) => `${file}: ${line.trim().slice(0, 60)}`),
+  );
+  expect(unringed).toEqual([]);
 });
 
 test('the ratio matches WCAG’s reference values', () => {
