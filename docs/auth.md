@@ -73,8 +73,8 @@ A pull request attached to a card is a row of `card_links`: the owner, repositor
 parsed from the pasted URL (`src/domain/github-link.ts`), with the URL rebuilt from them. Only pull
 requests for now; issues, branches and commits are refused. It needs no GitHub permission and is unrelated to having signed in with GitHub:
 a magic-link user can link a PR, and signing in with GitHub grants nothing on its repositories.
-Punaise calls no GitHub API and stores no GitHub token; it never learns whether the repository is
-private or the link still resolves.
+A link alone makes Punaise call no GitHub API and store no GitHub token; only the GitHub App
+(below) reads a linked pull request, where a workspace owner linked it.
 
 - In the web app, a member adds a link from the card panel and removes any link.
 - An MCP client adds links with `link_card`, or by putting pull request URLs in a handoff's `links`, and
@@ -85,8 +85,34 @@ private or the link still resolves.
   direct write cannot store a link to another host.
 
 A workspace's repository (`owner/name`, set by a workspace owner on the web) is the same kind of
-pointer: the board links to it on github.com, and Punaise asks GitHub nothing about it.
+pointer: the board links to it on github.com, and Punaise asks GitHub nothing about it; the App's
+coverage comes from linking an installation, not from this field.
 
-A read-only GitHub App may later show each link's status, on the same rows: it would read GitHub
-and write only a status cache of its own, never these rows (`docs/decisions.md`, "Pull request links
-on cards"). How it is installed and what it is granted is decided when it is built.
+### The GitHub App: live status, a separate access
+
+A read-only GitHub App (`server/github.ts`, `docs/plans/github-app.md`) shows each link's state and
+checks. It is a fourth kind of access, apart from signing in, MCP clients and links:
+
+- **What it may read.** Pull requests, checks and metadata, read only, on the repositories an
+  installer picks on GitHub. Each read uses an installation token minted for that one request,
+  scoped to one repository, never stored. No write permission exists to grant.
+- **Who links it to a workspace.** A workspace owner, on the web: `/github/start` opens a linking
+  under their own token and sets a 10-minute `__Host-` cookie holding its nonce; GitHub sends them
+  back to `/github/callback` with that nonce as `state`, which must match the cookie. The callback
+  exchanges GitHub's code for the owner's user token, reads only which of the App's installations
+  and repositories they reach, and revokes the token before answering. The owner then picks which
+  installations to link (`link_github_installation`, under their own token). A workspace covers
+  exactly the repositories GitHub showed that owner; someone who reaches one repository of an
+  organization's installation links that one. Leaving the workspace takes the person's links with
+  them.
+- **How it writes.** GitHub's webhook is verified (HMAC-SHA256 over the raw body, constant time)
+  before anything is read, and each delivery is recorded once. Writes go through `github_*`
+  database functions that ask for an ingest secret whose hash only the database holds, so the
+  function holds no service-role key. They write only the App's own tables, never `card_links`, and
+  their activity rows carry `source = 'github'` with no actor.
+- **Who sees the status.** A link's status is read through `card_link_status` under the reader's
+  own token, and shows only where the link's workspace covers the repository.
+
+Signing in with GitHub still asks for no repository scope, and a link on a card still needs no
+GitHub permission: without the App, links keep working with no status.
+

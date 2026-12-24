@@ -1,7 +1,7 @@
 // A workspace's settings page (`/w/<id>/settings`): its name and GitHub repository, changed in
-// place, its labels, and a danger zone that deletes it behind a dialog asking for the name. The
-// labels are any member's; the rest is a workspace owner's, and the database refuses anyone else
-// (docs/decisions.md).
+// place, the GitHub App's installations, its labels, and a danger zone that deletes it behind a
+// dialog asking for the name. The labels are any member's; the rest is a workspace owner's, and the
+// database refuses anyone else (docs/decisions.md).
 import { ArrowLeft } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
@@ -35,6 +35,7 @@ import { parseGithubRepository } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { sentence } from '@/lib/utils.ts';
+import { GithubAppSettings } from './github-app-settings.tsx';
 import { useLeaveGoneWorkspace } from './gone.ts';
 import { LabelSettings } from './label-settings.tsx';
 
@@ -115,6 +116,7 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
         <>
           <RenameForm workspace={workspace} onRenamed={renamed} onVanished={vanished} />
           <RepositoryForm workspace={workspace} onSaved={renamed} onVanished={vanished} />
+          <GithubAppSettings workspaceId={workspace.id} />
           <LabelSettings workspaceId={workspace.id} />
           <DangerZone workspace={workspace} onVanished={vanished} />
         </>

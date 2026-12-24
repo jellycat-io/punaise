@@ -47,9 +47,17 @@ export function PrivacyNotice() {
             see it, and it goes with your account. To keep a record of what you allowed. Same basis.
           </li>
           <li>
+            If a workspace owner links the GitHub App: the GitHub accounts and repositories GitHub showed them, which of
+            those they linked to the workspace, and when; for each linked pull request, its state and how many checks
+            passed, failed or are running, with no title and no names. To show live status on cards. A link goes when it
+            is unlinked, or when the owner who made it leaves the workspace or deletes their account; the account and
+            repository names stay until the App is uninstalled on GitHub. Same basis.
+          </li>
+          <li>
             Technical logs: sign-in events and IP addresses at the authentication service, and one line per request to
-            the MCP server with your user id and the client&apos;s id. To keep the service secure and find faults. Legal
-            basis: legitimate interest in a secure service.
+            the MCP server with your user id and the client&apos;s id, and one line per GitHub App request with the
+            repository and pull request numbers. To keep the service secure and find faults. Legal basis: legitimate
+            interest in a secure service.
           </li>
         </ul>
         <p>No advertising, no analytics, no tracking, and nothing is sold or shared for marketing.</p>
@@ -68,8 +76,11 @@ export function PrivacyNotice() {
           <li>Supabase: database, sign-in and sign-in emails.</li>
           <li>Vercel: hosting of the site and of the MCP server.</li>
           <li>
-            GitHub: only if you sign in with it, to prove who you are. Punaise asks it for no repository access. Your
-            GitHub picture loads from GitHub itself, so GitHub sees your IP address when the header shows it.
+            GitHub: if you sign in with it, to prove who you are, with no repository access. Your GitHub picture loads
+            from GitHub itself, so GitHub sees your IP address when the header shows it. Separately, where an owner
+            installs the Punaise GitHub App, Punaise reads pull request state and checks from the repositories they
+            chose, read only, and to link it, which installations and repositories they can reach, with a token revoked
+            at once.
           </li>
         </ul>
         <p>
@@ -83,8 +94,9 @@ export function PrivacyNotice() {
         <h2>On your device</h2>
         <p>
           Your browser keeps your sign-in session, your theme choice and whether the sidebar is open in local storage.
-          They are needed for the app to work as you set it, so no consent is asked. There are no other cookies or
-          trackers.
+          They are needed for the app to work as you set it, so no consent is asked. While an owner links the GitHub
+          App, one cookie holds that linking&apos;s id for ten minutes, to tie GitHub&apos;s answer to their browser.
+          There are no other cookies or trackers.
         </p>
       </section>
       <section>

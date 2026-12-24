@@ -5,6 +5,7 @@ import { SQL } from 'bun';
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { createHmac, generateKeyPairSync } from 'node:crypto';
 import { createGithubHandler } from '../../server/github.ts';
+import { deleteMyAccount, exportMyData } from '../../src/db/account.ts';
 import * as board from '../../src/db/board.ts';
 import {
   DB_URL,
@@ -584,5 +585,283 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('github status cache', () => {
     );
     expect(await refreshed.json()).toEqual({ refreshed: 1, missing: 0, failed: 0, unread: 0 });
     expect((await board.readCard(max.db, card.id)).links[0]?.status?.state).toBe('open');
+  });
+});
+
+/** What `/github/start` does in the database: a linking for a workspace the caller owns. */
+async function startLink(db: User['db'], ws: string): Promise<string> {
+  const { data, error } = await db.rpc('start_github_link', { ws });
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+/** The App's callback recording what GitHub showed the person, for a linking they started. */
+async function verify(nonce: string, installations: { id: number; account: string; repos: unknown[] }[]) {
+  return anon().rpc('github_verified', {
+    secret: GITHUB_INGEST_SECRET,
+    nonce,
+    installations: installations.map((i) => ({
+      account_type: i.account === 'jellycat-io' ? 'Organization' : 'User',
+      ...i,
+    })),
+  });
+}
+
+describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', () => {
+  beforeEach(useIngestSecret);
+  afterEach(cleanUp);
+
+  test('an owner links the repositories GitHub showed them, and nothing else', async () => {
+    const max = await testUser('max');
+    const repo = { id: githubId(), owner: 'jellycat-io', name: 'punaise' };
+    const hidden = { id: githubId(), owner: 'jellycat-io', name: 'secret' };
+    const installation = await githubInstallation([repo, hidden], 'jellycat-io');
+    const { ws, card } = await linked(max, 'jellycat-io', 'punaise');
+    await board.addLink(max.db, card.id, { kind: 'pr', owner: 'jellycat-io', repo: 'secret', ref: '3' });
+
+    const nonce = await startLink(max.db, ws.id);
+    expect((await verify(nonce, [{ id: installation, account: 'jellycat-io', repos: [repo] }])).error).toBeNull();
+    // The callback fills a linking once.
+    expect(
+      (await verify(nonce, [{ id: installation, account: 'jellycat-io', repos: [repo, hidden] }])).error?.message,
+    ).toBe('that linking has expired or was already verified');
+    expect(await board.githubLinkChoices(max.db, nonce)).toEqual([
+      {
+        installationId: installation,
+        account: 'jellycat-io',
+        accountType: 'Organization',
+        repos: [repo],
+        linked: false,
+      },
+    ]);
+    await board.linkGithubInstallation(max.db, nonce, installation);
+    expect((await max.db.from('workspace_github_repos').select('repo_id')).data).toEqual([{ repo_id: repo.id }]);
+    const [link] = await board.listGithubInstallations(max.db, ws.id);
+    expect(link).toMatchObject({
+      installationId: installation,
+      account: 'jellycat-io',
+      repositories: 1,
+      linkedBy: max.id,
+    });
+
+    // Used up: a second link from the same linking is refused.
+    await expect(board.linkGithubInstallation(max.db, nonce, installation)).rejects.toThrow(/expired/);
+    // Only the repository GitHub showed is covered: the other link shows no status.
+    await status(installation, repo, 12, 'open', '2026-12-24T10:00:00Z');
+    expect(await status(installation, hidden, 3, 'open', '2026-12-24T10:00:00Z')).toBe(false);
+    const { data: rows } = await max.db
+      .from('activity')
+      .select('kind, actor_id, data')
+      .eq('kind', 'github.installation_linked');
+    expect(rows).toEqual([
+      {
+        kind: 'github.installation_linked',
+        actor_id: max.id,
+        data: { installation_id: installation, account: 'jellycat-io', updated: false, repositories: 1 },
+      },
+    ]);
+  });
+
+  test('linking again replaces the covered repositories with what GitHub shows now', async () => {
+    const max = await testUser('max');
+    const a = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const b = { id: githubId(), owner: 'salty-max', name: 'punaise' };
+    const installation = await githubInstallation([a]);
+    const { ws } = await linked(max, 'salty-max', 'marrow');
+    const first = await startLink(max.db, ws.id);
+    await verify(first, [{ id: installation, account: 'salty-max', repos: [a] }]);
+    await board.linkGithubInstallation(max.db, first, installation);
+    // The callback adds a repository the webhook has not reported yet.
+    const second = await startLink(max.db, ws.id);
+    await verify(second, [{ id: installation, account: 'salty-max', repos: [b] }]);
+    expect((await board.githubLinkChoices(max.db, second))[0]?.linked).toBe(true);
+    await board.linkGithubInstallation(max.db, second, installation);
+    expect((await max.db.from('workspace_github_repos').select('repo_id')).data).toEqual([{ repo_id: b.id }]);
+  });
+
+  test('one linking links each installation it verified, and goes with the last', async () => {
+    const max = await testUser('max');
+    const a = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const b = { id: githubId(), owner: 'jellycat-io', name: 'punaise' };
+    const first = await githubInstallation([a]);
+    const second = await githubInstallation([b], 'jellycat-io');
+    const { ws } = await linked(max, 'salty-max', 'marrow');
+    const nonce = await startLink(max.db, ws.id);
+    await verify(nonce, [
+      { id: first, account: 'salty-max', repos: [a] },
+      { id: second, account: 'jellycat-io', repos: [b] },
+    ]);
+    await board.linkGithubInstallation(max.db, nonce, first);
+    expect((await board.githubLinkChoices(max.db, nonce)).map((c) => c.installationId)).toEqual([second]);
+    await expect(board.linkGithubInstallation(max.db, nonce, first)).rejects.toThrow(/did not show/);
+    await board.linkGithubInstallation(max.db, nonce, second);
+    expect(await board.listGithubInstallations(max.db, ws.id)).toHaveLength(2);
+    await expect(board.githubLinkChoices(max.db, nonce)).rejects.toThrow(/expired/);
+  });
+
+  test('the callback may come before the installation webhook', async () => {
+    const max = await testUser('max');
+    const { ws } = await linked(max, 'salty-max', 'marrow');
+    const installation = githubId();
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const nonce = await startLink(max.db, ws.id);
+    expect((await verify(nonce, [{ id: installation, account: 'salty-max', repos: [repo] }])).error).toBeNull();
+    await board.linkGithubInstallation(max.db, nonce, installation);
+    expect(await board.listGithubInstallations(max.db, ws.id)).toHaveLength(1);
+    await sql((db) => db`delete from public.github_installations where id = ${installation}`);
+  });
+
+  test('only the owner who started a linking, on the web, uses it, for an installation it lists', async () => {
+    const max = await testUser('max');
+    const ana = await testUser('ana');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const other = await githubInstallation([{ id: githubId(), owner: 'someone', name: 'else' }], 'someone');
+    const { ws } = await linked(max, 'salty-max', 'marrow');
+    await join(ws.id, ana.id);
+
+    await expect(startLink(ana.db, ws.id)).rejects.toThrow(/only a workspace owner/);
+    const client = await grantedClient(max, ws.id, ['read', 'manage_board']);
+    expect((await client.rpc('start_github_link', { ws: ws.id })).error?.message).toBe(
+      'link the GitHub App from the web app',
+    );
+    const nonce = await startLink(max.db, ws.id);
+    await expect(board.linkGithubInstallation(max.db, nonce, installation)).rejects.toThrow(/expired/);
+    await verify(nonce, [{ id: installation, account: 'salty-max', repos: [repo] }]);
+    await expect(board.githubLinkChoices(ana.db, nonce)).rejects.toThrow(/expired/);
+    await expect(board.linkGithubInstallation(ana.db, nonce, installation)).rejects.toThrow(/expired/);
+    expect((await client.rpc('link_github_installation', { nonce, installation })).error?.message).toBe(
+      'link the GitHub App from the web app',
+    );
+    await expect(board.linkGithubInstallation(max.db, nonce, other)).rejects.toThrow(/did not show that installation/);
+    // Expired: refused, and pruned by the next start.
+    await sql(
+      (db) =>
+        db`update private.github_link_requests set expires_at = now() - interval '1 second' where nonce = ${nonce}`,
+    );
+    await expect(board.linkGithubInstallation(max.db, nonce, installation)).rejects.toThrow(/expired/);
+    await startLink(max.db, ws.id);
+    const [left] = await sql(
+      (db) => db`select count(*)::int as n from private.github_link_requests where nonce = ${nonce}`,
+    );
+    expect(left.n).toBe(0);
+    // Nobody reads the requests through the API.
+    expect(
+      (
+        await max.db
+          .schema('private' as never)
+          .from('github_link_requests')
+          .select('*')
+      ).data ?? [],
+    ).toEqual([]);
+  });
+
+  test('an owner unlinks; a linker who leaves takes their links; the export lists them', async () => {
+    const max = await testUser('max');
+    const ana = await testUser('ana');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const { ws } = await linked(max, 'salty-max', 'marrow');
+    await join(ws.id, ana.id);
+    await sql(
+      (db) => db`update public.memberships set role = 'owner' where workspace_id = ${ws.id} and user_id = ${ana.id}`,
+    );
+
+    const nonce = await startLink(ana.db, ws.id);
+    await verify(nonce, [{ id: installation, account: 'salty-max', repos: [repo] }]);
+    await board.linkGithubInstallation(ana.db, nonce, installation);
+    const exported = (await exportMyData(ana.db)) as { github_installations_linked: unknown[] };
+    expect(exported.github_installations_linked).toEqual([
+      expect.objectContaining({
+        workspace_id: ws.id,
+        installation_id: installation,
+        account: 'salty-max',
+        repositories: [{ id: repo.id, owner: 'salty-max', name: 'marrow' }],
+      }),
+    ]);
+
+    await sql((db) => db`delete from public.memberships where workspace_id = ${ws.id} and user_id = ${ana.id}`);
+    expect(await board.listGithubInstallations(max.db, ws.id)).toEqual([]);
+    const { data: removed } = await max.db.from('activity').select('data').eq('kind', 'github.installation_removed');
+    expect(removed).toEqual([{ data: { installation_id: installation, account: 'salty-max', reason: 'linker_left' } }]);
+
+    const again = await startLink(max.db, ws.id);
+    await verify(again, [{ id: installation, account: 'salty-max', repos: [repo] }]);
+    await board.linkGithubInstallation(max.db, again, installation);
+    await expect(board.unlinkGithubInstallation(ana.db, ws.id, installation)).rejects.toThrow(/only a workspace owner/);
+    await board.unlinkGithubInstallation(max.db, ws.id, installation);
+    expect(await board.listGithubInstallations(max.db, ws.id)).toEqual([]);
+    expect((await max.db.from('activity').select('kind').eq('kind', 'github.installation_unlinked')).data).toHaveLength(
+      1,
+    );
+  });
+
+  test('a cancelled linking goes with what GitHub showed; an expired one goes at the next callback', async () => {
+    const max = await testUser('max');
+    const ana = await testUser('ana');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const { ws } = await linked(max, 'salty-max', 'marrow');
+    const nonce = await startLink(max.db, ws.id);
+    await verify(nonce, [{ id: installation, account: 'salty-max', repos: [repo] }]);
+    const count = async (n: string) =>
+      (await sql((db) => db`select count(*)::int as n from private.github_link_requests where nonce = ${n}`))[0].n;
+    await board.cancelGithubLink(ana.db, nonce);
+    expect(await count(nonce)).toBe(1);
+    await board.cancelGithubLink(max.db, nonce);
+    expect(await count(nonce)).toBe(0);
+
+    const old = await startLink(max.db, ws.id);
+    await sql(
+      (db) => db`update private.github_link_requests set expires_at = now() - interval '1 second' where nonce = ${old}`,
+    );
+    await verify(await startLink(max.db, ws.id), []);
+    expect(await count(old)).toBe(0);
+  });
+
+  test('an update where GitHub shows no repository leaves the installation linked with none covered', async () => {
+    const max = await testUser('max');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const { ws } = await linked(max, 'salty-max', 'marrow');
+    const first = await startLink(max.db, ws.id);
+    await verify(first, [{ id: installation, account: 'salty-max', repos: [repo] }]);
+    await board.linkGithubInstallation(max.db, first, installation);
+    const second = await startLink(max.db, ws.id);
+    await verify(second, [{ id: installation, account: 'salty-max', repos: [] }]);
+    await board.linkGithubInstallation(max.db, second, installation);
+    expect(await board.listGithubInstallations(max.db, ws.id)).toEqual([
+      expect.objectContaining({ installationId: installation, repositories: 0 }),
+    ]);
+  });
+
+  test('deleting the workspace or the linker’s account with an installation linked goes through', async () => {
+    const max = await testUser('max');
+    const ana = await testUser('ana');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const linkTo = async (who: User, ws: string) => {
+      const nonce = await startLink(who.db, ws);
+      await verify(nonce, [{ id: installation, account: 'salty-max', repos: [repo] }]);
+      await board.linkGithubInstallation(who.db, nonce, installation);
+    };
+    const gone = await linked(max, 'salty-max', 'marrow');
+    await linkTo(max, gone.ws.id);
+    await board.deleteWorkspace(max.db, gone.ws.id);
+
+    const shared = await linked(max, 'salty-max', 'marrow');
+    await join(shared.ws.id, ana.id);
+    await sql(
+      (db) =>
+        db`update public.memberships set role = 'owner' where workspace_id = ${shared.ws.id} and user_id = ${ana.id}`,
+    );
+    await linkTo(ana, shared.ws.id);
+    await deleteMyAccount(ana.db);
+    expect(await board.listGithubInstallations(max.db, shared.ws.id)).toEqual([]);
+    const [left] = await sql(
+      (db) =>
+        db`select count(*)::int as n from public.workspace_github_installations where installation_id = ${installation}`,
+    );
+    expect(left.n).toBe(0);
   });
 });

@@ -4,6 +4,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { Database } from '../src/db/database.types.ts';
 import { GithubError, githubHeaders, installationToken, verifySignature, type GithubApi } from './github-auth.ts';
+import { linkCallback, startLink, type LinkConfig } from './github-linking.ts';
 import {
   pullRequestOf,
   readDelivery,
@@ -34,6 +35,8 @@ export type GithubConfig = {
   privateKey: string;
   webhookSecret: string;
   ingestSecret: string;
+  /** The App's URL name, for the install link; linking is off without it. */
+  appSlug?: string;
   /** GitHub's REST API and web roots; tests point them elsewhere. */
   apiUrl?: string;
   webUrl?: string;
@@ -139,6 +142,17 @@ export function createGithubHandler(config: GithubConfig): (req: Request) => Pro
   const now = config.now ?? Date.now;
   const apiUrl = (config.apiUrl ?? 'https://api.github.com').replace(/\/+$/, '');
   const appOrigin = new URL(config.appUrl).origin;
+  const linking: LinkConfig | null = config.appSlug
+    ? {
+        appOrigin,
+        apiUrl,
+        webUrl: (config.webUrl ?? 'https://github.com').replace(/\/+$/, ''),
+        appSlug: config.appSlug,
+        clientId: config.clientId,
+        clientSecret: config.clientSecret,
+        ingestSecret: config.ingestSecret,
+      }
+    : null;
 
   const client = (f: typeof fetch, token?: string): Db =>
     createClient<Database>(config.supabaseUrl, config.supabaseKey, {
@@ -316,6 +330,11 @@ export function createGithubHandler(config: GithubConfig): (req: Request) => Pro
     try {
       if (route === '/github/webhook') return done(await webhook(req, f, note));
       if (route === '/github/refresh') return done(await refresh(req, f, note, deadline));
+      if (route === '/github/start' || route === '/github/callback') {
+        if (!linking) return done(notSetUp());
+        if (route === '/github/start') return done(await startLink(req, linking, (token) => client(f, token), note));
+        return done(await linkCallback(req, linking, client(f), f, note));
+      }
       return done(new Response('not found', { status: 404 }));
     } catch (error) {
       // A 500 records nothing, so GitHub's delivery log shows it failed and a redelivery is
@@ -359,6 +378,7 @@ export function configFromEnv(
     privateKey: get('GITHUB_APP_PRIVATE_KEY'),
     webhookSecret: get('GITHUB_WEBHOOK_SECRET'),
     ingestSecret: get('GITHUB_INGEST_SECRET'),
+    ...(env.VITE_GITHUB_APP_SLUG ? { appSlug: env.VITE_GITHUB_APP_SLUG } : {}),
     ...(log ? { log } : {}),
   };
 }

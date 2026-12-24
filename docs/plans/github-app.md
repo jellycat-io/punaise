@@ -98,8 +98,9 @@ Pull request numbers are `bigint` throughout: a link's `ref` admits ten digits, 
 
 One function runs as the caller instead: `github_links_to_refresh(card, ws)`, `security invoker`,
 granted to `authenticated`, lists the covered pull requests a card or workspace links, never read
-or read over a minute ago first, 50 at most. RLS on `card_links` decides what the caller's token
-reaches; it writes nothing.
+or read over a minute ago first, 50 at most, less those GitHub answered 404 for in the last ten
+minutes (`private.github_pr_missing`, `20261224005000_github_missing.sql`) and not read since. RLS
+on `card_links` decides what the caller's token reaches; it writes nothing.
 
 | Function | Called from | Writes |
 | --- | --- | --- |
@@ -108,7 +109,7 @@ reaches; it writes nothing.
 | `github_pr_status(secret, installation bigint, repo_id bigint, owner text, repo text, number bigint, state pr_state, head_sha text, pr_updated_at timestamptz)` | `pull_request`, refresh | `github_pr_status` (older ignored; equal or newer applied and always moving the stored time); returns whether the state or head changed. The server folds `draft` and `merged` into `state`. Slice 5 drops it and creates it again with the delivery's `action` and the moves |
 | `github_wants_checks(secret, installation bigint, repo_id bigint, head_sha text)` | `check_suite`, `check_run` | nothing; whether a stored pull request has that head, so commits nobody links cost no GitHub call |
 | `github_checks(secret, installation bigint, repo_id bigint, head_sha text, observed_at timestamptz, passed int, failed int, running int)` | after a head change, `check_*`, refresh | the checks columns of every status row of that repository with that head sha, unless a later snapshot is already stored |
-| `github_pr_gone(secret, installation bigint, repo_id bigint, number bigint)` | a refresh that reads a 404 | deletes that status row |
+| `github_pr_gone(secret, installation bigint, repo_id bigint, number bigint)` | a refresh that reads a 404 | deletes that status row and notes the miss for ten minutes |
 | `github_done(secret, delivery uuid, event text)` | the webhook, after processing succeeded | `github_deliveries`, and prunes rows past 7 days, 100 at a time |
 | `github_verified(secret, nonce uuid, installations jsonb)` | the linking callback | upserts each installation and its repositories from GitHub's answer (the callback can arrive before the `installation` webhook), and records on the request the repository ids the person can reach in each |
 
@@ -328,14 +329,19 @@ one, never the rest.
    `GET /user/installations` (this App's installations the person can reach) and, for each,
    `GET /user/installations/{id}/repositories` (the repositories the person can reach in it, up to
    1,000); revokes the token at once (`DELETE /applications/{client_id}/token`); calls
-   `github_verified` with each installation's id, account and those repositories; then redirects
-   to the workspace's settings with `?github=<nonce>`. `installation_id` from the query is used
-   only to preselect.
+   `github_verified` with each installation's id, account and those repositories, which answers the
+   linking's workspace; then redirects to that workspace's settings with `?github=<nonce>`, plus
+   `&installation=<id>` when GitHub named the installation just installed or changed. A refused
+   state, a missing code or a used linking answers a plain page that says to start again (400), as
+   does GitHub or the database failing (502); each clears the cookie.
 4. **Confirm.** Settings lists the verified installations (account and repository count) and the
-   owner picks which to link. `link_github_installation(nonce, installation)` runs under the
+   owner picks which to link; only the installation GitHub named starts ticked, since linking shows
+   its repositories' status to every member. Cancel drops the linking (`cancel_github_link`).
+   `link_github_installation(nonce, installation)` runs under the
    owner's own token: the nonce is theirs, unexpired, for this workspace, and lists that
    installation; the link row and its `workspace_github_repos` rows are written with them as
-   `linked_by`, logged, and the request deleted. Linking an installation already linked replaces
+   `linked_by`, logged, and that installation leaves the request, which goes with its last one, so
+   one linking links each installation ticked. Linking an installation already linked replaces
    its repositories with the newly verified set ("Update repositories"). Then the web asks
    `/github/refresh` to backfill the workspace's links.
 

@@ -6,6 +6,8 @@ interface ImportMetaEnv {
    * reads it once at start, so it does not follow edits made while it runs.
    */
   readonly APP_REVISION: string | null;
+  /** The GitHub App's URL name; the GitHub App settings say it is not set up without it. */
+  readonly VITE_GITHUB_APP_SLUG?: string;
   /** The publisher's identity for the legal pages (build/publisher.ts), unset outside production. */
   readonly VITE_PUBLISHER_NAME?: string;
   readonly VITE_PUBLISHER_STATUS?: string;

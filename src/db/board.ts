@@ -726,6 +726,83 @@ export async function removeLink(db: Db, linkId: string): Promise<CardLink> {
   return { ...removed, status: null };
 }
 
+/** An installation of the GitHub App linked to a workspace, with how many repositories it covers. */
+export type GithubInstallationLink = {
+  installationId: number;
+  account: string;
+  accountType: string;
+  suspended: boolean;
+  repositories: number;
+  linkedBy: string;
+  linkedAt: string;
+};
+
+/** A verified installation a workspace owner may link, with the repositories GitHub showed them. */
+export type GithubLinkChoice = {
+  installationId: number;
+  account: string;
+  accountType: string;
+  repos: { id: number; owner: string; name: string }[];
+  linked: boolean;
+};
+
+/** The installations linked to a workspace, for its settings. */
+export async function listGithubInstallations(db: Db, workspaceId: string): Promise<GithubInstallationLink[]> {
+  const links = must(
+    await db
+      .from('workspace_github_installations')
+      .select(
+        'installation_id, linked_by, created_at, installation:github_installations(account_login, account_type, suspended_at)',
+      )
+      .eq('workspace_id', workspaceId)
+      .order('created_at'),
+    'list GitHub installations',
+  );
+  const repos = must(
+    await db.from('workspace_github_repos').select('installation_id').eq('workspace_id', workspaceId),
+    'list GitHub repositories',
+  );
+  return links.map((l) => ({
+    installationId: l.installation_id,
+    account: l.installation?.account_login ?? '',
+    accountType: l.installation?.account_type ?? '',
+    suspended: Boolean(l.installation?.suspended_at),
+    repositories: repos.filter((r) => r.installation_id === l.installation_id).length,
+    linkedBy: l.linked_by,
+    linkedAt: l.created_at,
+  }));
+}
+
+/** What GitHub showed the caller during a linking they started, ready to link. */
+export async function githubLinkChoices(db: Db, nonce: string): Promise<GithubLinkChoice[]> {
+  const rows = must(await db.rpc('github_link_choices', { nonce }), 'read the GitHub installations');
+  return rows.map((r) => ({
+    installationId: r.installation_id,
+    account: r.account,
+    accountType: r.account_type,
+    repos: r.repos as GithubLinkChoice['repos'],
+    linked: r.linked,
+  }));
+}
+
+/** Drops a linking the caller started, with what GitHub showed them. */
+export async function cancelGithubLink(db: Db, nonce: string): Promise<void> {
+  const { error } = await db.rpc('cancel_github_link', { nonce });
+  if (error) throw new BoardError(`cancel the GitHub linking: ${words(error.message)}`);
+}
+
+/** Links one verified installation to the linking's workspace, covering the repositories GitHub showed. */
+export async function linkGithubInstallation(db: Db, nonce: string, installationId: number): Promise<void> {
+  const { error } = await db.rpc('link_github_installation', { nonce, installation: installationId });
+  if (error) throw new BoardError(`link the GitHub installation: ${words(error.message)}`);
+}
+
+/** Unlinks an installation from a workspace the caller owns; the installation stays on GitHub. */
+export async function unlinkGithubInstallation(db: Db, workspaceId: string, installationId: number): Promise<void> {
+  const { error } = await db.rpc('unlink_github_installation', { ws: workspaceId, installation: installationId });
+  if (error) throw new BoardError(`unlink the GitHub installation: ${words(error.message)}`);
+}
+
 /**
  * The position for a card between `before` and `after` (the neighbours' positions, absent at
  * either end), as `move_card_between` computes it: last gets now, as a new card does, first one

@@ -21,7 +21,14 @@ for it and for the legal notice at `/legal` comes from the build environment thr
 | Auth audit rows (actions, email) | `auth.audit_log_entries` | security (legitimate interest) | until the account is deleted |
 | Auth logs with IP addresses | Supabase's platform logs | security (legitimate interest) | 1 day on the free plan (API, database and auth audit logs, supabase.com/pricing) |
 | MCP request log: user id, client id, tool, timing | Vercel's function logs (`server/mcp.ts` writes one line per request and tool call) | security, debugging (legitimate interest) | 1 day on Pro (vercel.com/docs/logs/runtime) |
+| The GitHub App's installations: id, account login and type, repositories (id and name); which workspace owner linked each, when | `github_installations`, `github_installation_repos`, `workspace_github_installations`, `workspace_github_repos` | show live pull request status where an owner chose (contract) | the installation, its account and repositories until it is uninstalled on GitHub (also kept for installations a linking person reached but did not link); which workspace links it, until unlinked or until the person who linked it leaves the workspace or deletes their account |
+| Pull request state and check counts (no title, no people) for linked pull requests; a pull request GitHub could not find, for ten minutes | `github_pr_status`, `github_pr_missing` | the live status on cards (contract) | until no link or installation needs it; a miss for a day |
+| A linking in progress: its workspace, the owner, and what GitHub showed them | `github_link_requests` | let the owner pick what to link (contract) | until linked or cancelled; one left past its 10 minutes goes at the next linking on Punaise |
+| Webhook delivery ids and event names | `github_deliveries` | refuse replays (legitimate interest) | 7 days |
+| Which card's status changed, for the live reload | `github_card_signals` | keep open boards current (contract) | 1 hour |
+| GitHub App log lines: route, event, repository and pull request numbers, delivery id, workspace or card id | Vercel's function logs (`server/github.ts`) | security, debugging (legitimate interest) | 1 day on Pro |
 | Session, theme, and whether the sidebar is open (`punaise.sidebar`) | the browser's local storage; the session's tokens go to Supabase with each request, the theme and the sidebar state are never sent | needed for the app to work as the person set it (no consent needed: CNIL's exemption for strictly necessary storage) | the session until sign-out; the theme and the sidebar until cleared |
+| A linking's id, while an owner links the GitHub App | the cookie `__Host-punaise-github` (`HttpOnly`), sent only to Punaise | tie GitHub's answer to the browser that asked (strictly necessary, no consent needed) | 10 minutes, cleared by the callback |
 
 No analytics, no advertising, no third-party scripts (the Content-Security-Policy allows only the
 site and Supabase).
@@ -34,7 +41,7 @@ profile included) and sessions (IP address and browser), the profile, membership
 comment, GitHub link, label, label put on a card, milestone, dependency, checklist item, activity row and grant they wrote, the cards assigned to them (id, title
 and workspace), the activity rows that name them: an assignment someone else made, an
 ownership handed to them, and every notification, with their read marker and the items they
-opened, their grant history, when each of their clients was last used, and their claims. It deletes the account (`delete_my_account()`). Both
+opened, their grant history, when each of their clients was last used, their claims, and the GitHub App installations they linked (workspace, account, repositories, when). It deletes the account (`delete_my_account()`). Both
 refuse an MCP client's token. Deleting:
 
 - removes every workspace the person alone belongs to, with its cards, comments, links and activity;
@@ -46,7 +53,8 @@ refuse an MCP client's token. Deleting:
 - deletes Supabase Auth's audit rows about the person (they carry the email and have no foreign
   key to cascade through);
 - deletes the auth user, which ends every session and removes the profile, memberships, grants,
-  clients' last use, claims and notification read state; activity rows that named the person as a card's author or assignee
+  clients' last use, claims, notification read state and the GitHub App installations they linked
+  (leaving a workspace removes those too, with an activity row); activity rows that named the person as a card's author or assignee
   keep no id, nor do the rows of a claim of theirs released or taken over by someone else.
 
 A workspace owner can also delete one workspace from its settings page: its columns, cards,
@@ -65,6 +73,7 @@ change with it.
 | Supabase Pte. Ltd. (Singapore; its terms name it as the contracting entity) | database, authentication, OAuth server, sign-in emails | project `punaise` in eu-west-3 (Paris), done; sign its DPA; set a custom SMTP sender before anyone but the owner is invited (the built-in one is for testing), which adds that email provider here |
 | Vercel Inc. | hosting of the site and of the MCP function | function region `cdg1` (Paris), done; sign its DPA |
 | GitHub, Inc. | identity provider, only for people who sign in with GitHub | no repository scope; GitHub is the person's own provider, not a processor of Punaise's data beyond the sign-in |
+| GitHub, Inc. (the GitHub App) | the source of the pull request state and checks an installer grants through the App, read with tokens that never leave the function; linking reads which installations and repositories the owner reaches, with a token used once and revoked | not a processor: Punaise reads data the installer controls on GitHub, and stores only what the table above says |
 
 The header shows a GitHub user's avatar straight from `avatars.githubusercontent.com`, so each
 page load sends the visitor's IP address and browser details to GitHub (with no referrer:

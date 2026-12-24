@@ -898,6 +898,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"cancel_github_link":
+{ Args: { "nonce": string }; Returns: undefined
+                           },
 "claim_card":
 { Args: { "card": string,"minutes"?: number }; Returns: {
               "card_id": string,
@@ -1019,6 +1022,11 @@ isOneToOne: false
 "github_installation":
 { Args: { "account": string,"account_type": string,"action": string,"installation": number,"repos"?: Json,"secret": string }; Returns: undefined
                            },
+"github_link_choices":
+{ Args: { "nonce": string }; Returns: {
+              "account": string,"account_type": string,"installation_id": number,"linked": boolean,"repos": Json
+            }[]
+                           },
 "github_links_to_refresh":
 { Args: { "card"?: string,"ws"?: string }; Returns: {
               "fetched_at": string,"installation_id": number,"number": number,"owner": string,"repo": string,"repo_id": number
@@ -1032,6 +1040,15 @@ isOneToOne: false
                            },
 "github_seen":
 { Args: { "delivery": string,"secret": string }; Returns: boolean
+                           },
+"github_verified":
+{ Args: { "installations": Json,"nonce": string,"secret": string }; Returns: string
+                           },
+"github_wants_checks":
+{ Args: { "head_sha": string,"installation": number,"repo_id": number,"secret": string }; Returns: boolean
+                           },
+"link_github_installation":
+{ Args: { "installation": number,"nonce": string }; Returns: undefined
                            },
 "list_notifications":
 { Args: { "before"?: number,"lim"?: number }; Returns: {
@@ -1220,6 +1237,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"start_github_link":
+{ Args: { "ws": string }; Returns: string
+                           },
 "take_over_claim":
 { Args: { "card": string,"minutes"?: number }; Returns: {
               "card_id": string,
@@ -1240,6 +1260,9 @@ isOneToOne: false
       } },
 "touch_client":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"unlink_github_installation":
+{ Args: { "installation": number,"ws": string }; Returns: undefined
                            },
 "unread_notification_count":
 { Args: Record<PropertyKey, never>; Returns: number
