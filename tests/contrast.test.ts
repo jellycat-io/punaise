@@ -242,6 +242,14 @@ for (const [theme, selector] of [
           ['text in a hovered field on card', c('foreground'), fill('input', 0.5, c('card')), 4.5],
         ] as [string, Rgb, Rgb, number][])
       : []),
+    // A picked option's chip in a multi-select field: its secondary fill matches the field, so its
+    // muted-foreground edge is the boundary, on the field over each surface (filled in dark).
+    ...[...surfaces, 'popover'].map((s): [string, Rgb, Rgb, number] => [
+      `multi-select chip edge on a field on ${s}`,
+      c('muted-foreground'),
+      theme === 'dark' ? fill('input', 0.3, c(s)) : c(s),
+      3,
+    ]),
   ];
 
   describe(`${theme} theme`, () => {

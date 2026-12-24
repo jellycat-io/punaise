@@ -116,7 +116,11 @@ function ComboboxChips({ className, ...props }: ComboboxPrimitive.Chips.Props & 
   );
 }
 
-/** A picked item; its remove button is named by `removeLabel`, since an icon alone has no name. */
+/**
+ * A picked item; its remove button is named by `removeLabel`, since an icon alone has no name. The
+ * secondary fill matches the field, so the chip's edge is `muted-foreground`, at least 3:1 on it;
+ * the remove button fits inside that edge, so its hover fill never covers it.
+ */
 function ComboboxChip({
   className,
   children,
@@ -127,14 +131,14 @@ function ComboboxChip({
     <ComboboxPrimitive.Chip
       data-slot="combobox-chip"
       className={cn(
-        'flex h-6 w-fit max-w-full items-center gap-1 rounded-sm bg-muted pl-1.5 text-xs font-medium text-foreground',
+        'flex h-6 w-fit max-w-full items-center gap-1 rounded-sm border border-muted-foreground bg-secondary pl-1.5 text-xs font-medium text-secondary-foreground',
         className,
       )}
       {...props}
     >
       {children}
       <ComboboxPrimitive.ChipRemove
-        render={<Button variant="ghost" size="icon-xs" />}
+        render={<Button variant="ghost" size="icon-xs" className="size-5" />}
         aria-label={removeLabel}
         data-slot="combobox-chip-remove"
       >
@@ -148,7 +152,7 @@ function ComboboxChipsInput({ className, ...props }: ComboboxPrimitive.Input.Pro
   return (
     <ComboboxPrimitive.Input
       data-slot="combobox-chip-input"
-      className={cn('min-w-24 flex-1 bg-transparent px-1 outline-none placeholder:text-muted-foreground', className)}
+      className={cn('min-w-12 flex-1 bg-transparent px-1 outline-none placeholder:text-muted-foreground', className)}
       {...props}
     />
   );
