@@ -58,7 +58,7 @@ export function TileDetails(props: {
         </span>
       )}
       {card.blocked_at && (
-        <span className="inline-flex items-center gap-1 rounded-sm bg-destructive/10 px-1 font-medium text-destructive dark:bg-destructive/20">
+        <span className="inline-flex items-center gap-1 rounded-sm border border-destructive px-1 font-medium text-destructive">
           <OctagonX aria-hidden="true" className="size-3.5" />
           Blocked<span className="sr-only">,</span>
         </span>

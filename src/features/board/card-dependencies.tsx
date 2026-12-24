@@ -1,11 +1,11 @@
-// The card sheet's Dependencies: the cards this one waits on (Blocked by) and the cards waiting on
+// The card sheet's Dependencies: the card's own block first (passed in), the cards this one waits on (Blocked by) and the cards waiting on
 // it (Blocks), each a link that opens that card, with its state in words and a Remove button, and
 // under each list an add button that opens a card picker over the board's live cards. A card that
 // would close a loop stays in the picker, disabled, saying so, and the input's description counts
 // them, since the list's arrow keys skip disabled options. Changes are said through the polite live
 // region; a refusal through the sheet's alert, with the picker left open.
 import { Plus, X } from 'lucide-react';
-import { useId, useRef, useState } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
@@ -61,7 +61,10 @@ export function CardDependencies(props: {
   onChanged: () => Promise<void>;
   /** A refusal, said in the sheet's alert. */
   onError: (message: string | null) => void;
+  /** What comes first under the heading: the card's own block. */
+  children?: ReactNode;
 }) {
+  const { children, ...lists } = props;
   const heading = useId();
   const links: Link[] = props.cards.flatMap((c) => c.blocked_by.map((b) => ({ card_id: c.id, blocker_id: b.id })));
   return (
@@ -69,8 +72,9 @@ export function CardDependencies(props: {
       <h3 id={heading} className="text-xs font-semibold text-muted-foreground uppercase">
         Dependencies
       </h3>
+      {children}
       {(['blocked_by', 'blocks'] as const).map((side) => (
-        <DependencyList key={side} side={side} links={links} {...props} />
+        <DependencyList key={side} side={side} links={links} {...lists} />
       ))}
     </section>
   );

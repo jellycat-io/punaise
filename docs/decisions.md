@@ -162,8 +162,8 @@ rounds the corners itself and fills transparent ones with black. The bare mark
 ## 2026-12-20 · The brand theme
 
 `src/styles.css` is a complete shadcn/ui theme in shadcn's Tailwind 4 layout (`:root`, `.dark`,
-`@theme inline`): background, foreground, card, popover, primary, secondary, muted, accent,
-destructive with their foregrounds, border, input, ring, chart-1 to 5, radius and the sidebar
+`@theme inline`): background, foreground, card, popover, primary, secondary, muted, accent
+with their foregrounds, destructive, border, input, ring, chart-1 to 5, radius and the sidebar
 tokens, plus Punaise's own `--column` and `--agent`. Values are hex rather than shadcn's oklch, so
 the brand colours stay exact and the contrast test reads them directly. It replaces the pin-red
 palette and supersedes the values in "Colours measured, tokens changed to pass".
@@ -178,12 +178,9 @@ palette and supersedes the values in "Colours measured, tokens changed to pass".
 - `--agent`, the colour of an MCP client's work, is teal (#0f766e light, #5eead4 dark), about 80°
   of hue from the violet, so a client's activity never reads as the person's own. A test holds it
   at least 60° away. Light teal on a column is the tightest plain token text pair, 4.69:1.
-- Destructive is #a31c14 in light (7.18:1 as text on the page) and #fca5a5 in dark. The Base UI
-  parts draw a destructive button as that colour on a tint of itself (10%, 20% hovered, in light;
-  20% and 30% in dark), on a card, the page or a column; the tightest is 4.53:1, dark hovered on
-  a card. The light value was #b42318, then #ab1f16, until the hovered tint measured 4.42:1 on
-  the page and 4.39:1 on a column. `--destructive-foreground` (near-white in light, 7.57:1; ink in dark, 8.90:1) stays in the token set for text on a solid
-  destructive fill.
+- Destructive is shadcn's stock red, #e7000b in light and #ff6467 in dark, with no foreground
+  token, as shadcn ships it ("Stock shadcn parts"). As error text it is 4.77:1 on the light page
+  and card, 6.21:1 on a dark card; as the error toast's icon and border it is at least 4.38:1.
 - Field borders (`--input`) are shadcn's stock values ("Stock shadcn parts"). Dark fields are
   filled with `--input` at 30%, so the placeholder there is measured on the blend.
 - Chart colours reach 3:1 on a card in both themes; nothing draws a chart yet.
@@ -338,8 +335,8 @@ owner's call: the cream and ink-violet backgrounds read as "not very shadcn/verc
 "accents" is read as those brand touches: the `--accent` token, which shadcn paints behind a
 highlighted menu item or a pressed toggle, is neutral like shadcn's own, so a hovered item never
 reads as a primary action. It supersedes the neutrals in "The brand theme" and every ratio
-measured there; primary, ring, destructive, `--agent` and the chart colours keep their values,
-except light `--destructive-foreground`, now white (7.68:1). `neutral` rather than `zinc`: zinc leans blue, which
+measured there; primary, ring, `--agent` and the chart colours keep their values, and
+destructive is shadcn's stock red ("The card sheet"). `neutral` rather than `zinc`: zinc leans blue, which
 neither the violet nor Vercel's greys want.
 
 - Light: page and cards white, text #0a0a0a (19.80:1), muted and columns #f5f5f5, muted text
@@ -1706,9 +1703,14 @@ This is a **known WCAG 2.2 AA exception** (1.4.11 and 1.4.3), the owner's inform
   `bg-accent`.
 - A hovered primary button is `bg-primary/80`; its text is held at 3:1 in light, not 4.5:1
   (3.44:1 on a card with the violet).
+- A destructive button or badge is the stock red on a tint of itself (10%, 20% hovered, in light;
+  20% and 30% in dark), and a focused destructive menu item is the red on its 10% (20% dark) tint.
+  Their text is held at 3:1 in light, 3.06:1 at the tightest (a hovered button on a column),
+  4.01:1 at rest on the page, a card or a menu. In dark it reaches 4.5:1 at rest (4.66:1 on a
+  card or a menu) and is held at 3:1 hovered (3.83:1 on a card).
 
-The exception covers only field edges, the parts' focus rings (the trace's aside) and the hovered
-primary button: text stays at AA. So the trace's time keeps full `text-muted-foreground`, where
+The exception covers only field edges, the parts' focus rings (the trace's aside), the hovered
+primary button and the destructive red on its tint: other text stays at AA. So the trace's time keeps full `text-muted-foreground`, where
 the registry's `/70` would put it under 4.5:1.
 
 What stays: every behaviour, label, aria and focus change the parts carried, the local `cn`
@@ -1870,3 +1872,32 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
 - **Leaving a workspace that went (deleted, or no longer a member) reloads the list before going
   to `/`**, and `/` never forwards from a list whose last load failed, so it never opens the
   workspace just lost. A person who moved to another page meanwhile stays there.
+
+## 2026-12-24 · The card sheet
+
+- **Two columns, the card's properties in a rail** (the owner's pick of three prototypes: "A with
+  B's rows"). The sheet is 896 px wide from lg: description, criteria, checklist and links on the
+  left, then Comments and Activity as tabs; on the right, label-left rows for column, claim,
+  priority, assignee, milestone, due date and labels, then Dependencies. Below lg it is one column
+  in DOM order, properties first. Why: the single column was 3,400 px tall for a busy card, with
+  its properties in three places. The plan is `docs/plans/card-sheet.md`.
+- **Blocked sits with the dependencies** (the owner: "Blocked should not be alone lost in the
+  middle"), first under the heading, with its reason.
+- **Archive and Delete are in the header** (the owner: "Actions should be more visible"), as
+  buttons with their words from sm; Delete still asks first. No other action was added.
+- **Below sm they go in a "Card actions" ⋯ menu and the title wraps** (the owner's pick: "⋯ menu,
+  title wraps"), never truncated. Why: two buttons beside Close left a 375 px title a third of
+  the width.
+- **The properties come first in focus and reading order at every width** (the owner: "Keep it"),
+  right after the header, though from lg the rail sits on the right.
+- **`--destructive` is shadcn's stock red** (the owner, after a vivid custom red: "Put back the
+  stock shadcn destructive"): #e7000b in light and #ff6467 in dark, replacing #a31c14 and #fca5a5,
+  with no `--destructive-foreground`, which stock shadcn does not have. The button and badge
+  variants were already stock. Its text on its own tint is under 4.5:1, recorded with its ratios
+  under "Stock shadcn parts". Why: the old reds looked faded beside the violet, and the owner
+  wants the stock look rather than a custom one.
+- **Punaise's own markup keeps the red at AA** (the owner: the exception is for stock parts only).
+  A tile's Blocked chip is the red word in a red outline on the card, and a column's errors
+  (rename, add a column, pin a card) sit on a card-coloured strip inside the column: 4.77:1 in
+  light, 6.21:1 in dark, where the stock red on its tint or on a column measured 4.01:1 and
+  4.38:1.

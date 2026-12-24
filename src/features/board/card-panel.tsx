@@ -1,12 +1,20 @@
-import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Trash2, X } from 'lucide-react';
+import { Archive, ArchiveRestore, ArrowDown, ArrowUp, Ellipsis, Trash2, X } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Bone, BoneLines, Loading } from '@/components/loading';
+import { Tip } from '@/components/tip';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Sheet, SheetContent } from '@/components/ui/sheet';
 import { onToast } from '@/components/ui/sonner';
 import { closeOverlay, overlay, overlayOwns } from '@/app/shortcuts.ts';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import {
   addComment,
@@ -31,7 +39,8 @@ import { CardActivity, Who } from './card-activity.tsx';
 import { CardChecklist } from './card-checklist.tsx';
 import { CardClaim } from './card-claim.tsx';
 import { CardDependencies } from './card-dependencies.tsx';
-import { CardDetails } from './card-details.tsx';
+import { CardBlock, CardDetails, PropertyRow } from './card-details.tsx';
+import { useCardSaver } from './card-saver.ts';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
 
@@ -116,7 +125,7 @@ export function CardPanel(props: {
   const [restoreTo, setRestoreTo] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const commentBox = useRef<HTMLTextAreaElement>(null);
-  const ids = { title: useId(), column: useId(), description: useId(), comment: useId(), error: useId() };
+  const ids = { title: useId(), column: useId(), description: useId(), error: useId() };
 
   function setComment(value: string) {
     setCommentState(value);
@@ -234,7 +243,7 @@ export function CardPanel(props: {
         side="right"
         showCloseButton={false}
         aria-labelledby={ids.title}
-        className="gap-0 bg-card text-base text-card-foreground data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+        className="gap-0 bg-card text-base text-card-foreground data-[side=right]:w-full data-[side=right]:sm:max-w-xl data-[side=right]:lg:max-w-4xl"
         initialFocus={heading}
         // The board returns focus to the card's tile itself, after the route changes.
         finalFocus={false}
@@ -245,20 +254,75 @@ export function CardPanel(props: {
     </Sheet>
   );
 
+  const saver = useCardSaver(props.cardId, props.onChanged, setError);
+  const rowsId = useId();
+
   return frame(
     <>
-      <div className="flex items-start justify-between gap-3 border-b px-5 py-4">
-        {title}
-        {!card && (
-          // Pulled over the row's gap, where the title starts once it arrives.
-          <Loading className="mr-auto -ml-3">
-            <Bone className="h-6 w-48" />
-          </Loading>
+      <div className="flex items-start gap-2 border-b py-3 pr-3 pl-5">
+        <div className="min-w-0 flex-1 py-1">
+          {title}
+          {!card && (
+            <Loading>
+              <Bone className="h-6 w-48" />
+            </Loading>
+          )}
+        </div>
+        {card && (
+          <>
+            {/* From sm the actions are buttons: one for Archive and Restore, so focus stays on it
+                when a restore turns it back into Archive. Below sm they go in a menu, so the
+                title keeps the width and wraps. */}
+            <Button
+              variant="outline"
+              className="max-sm:hidden"
+              onClick={() => void (card.archived_at ? restore() : archive())}
+            >
+              {card.archived_at ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
+              {card.archived_at ? 'Restore' : 'Archive'}
+              <span className="sr-only"> card</span>
+            </Button>
+            {mayDelete && (
+              <Button variant="destructive" className="max-sm:hidden" onClick={() => setConfirming(true)}>
+                <Trash2 aria-hidden="true" />
+                Delete
+                <span className="sr-only"> card</span>
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={<Button variant="ghost" size="icon" className="sm:hidden" aria-label="Card actions" />}
+              >
+                <Ellipsis aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onClick={() => void (card.archived_at ? restore() : archive())}>
+                  {card.archived_at ? <ArchiveRestore aria-hidden="true" /> : <Archive aria-hidden="true" />}
+                  {card.archived_at ? 'Restore card' : 'Archive card'}
+                </DropdownMenuItem>
+                {mayDelete && (
+                  <DropdownMenuItem variant="destructive" onClick={() => setConfirming(true)}>
+                    <Trash2 aria-hidden="true" />
+                    Delete card
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <span aria-hidden="true" className="mx-1 mt-1 h-6 w-px shrink-0 bg-border" />
+          </>
         )}
-        <Button variant="ghost" size="icon" aria-label="Close the card" onClick={props.onClose}>
-          <X />
-        </Button>
+        <Tip
+          label="Close the card"
+          render={<Button variant="ghost" size="icon" aria-label="Close the card" onClick={props.onClose} />}
+        >
+          <X aria-hidden="true" />
+        </Tip>
       </div>
+      {card?.archived_at && (
+        <p className="border-b bg-muted px-5 py-2 text-sm text-muted-foreground">
+          Archived {when(card.archived_at)}: it is off the board until restored.
+        </p>
+      )}
       {props.failure && (
         <p role="alert" className="px-5 pt-3 text-sm text-destructive">
           {props.failure}
@@ -270,182 +334,187 @@ export function CardPanel(props: {
         </p>
       )}
       {!card && (
-        <Loading className="flex-1 space-y-6 overflow-hidden px-5 pt-4">
-          {[1, 1, 3, 2].map((lines, i) => (
-            <div key={i} className="space-y-2">
-              <Bone className="h-3 w-20" />
-              {lines === 1 ? <Bone className="h-9 w-full" /> : <BoneLines count={lines} />}
-            </div>
-          ))}
+        <Loading className="grid flex-1 grid-cols-1 overflow-hidden lg:grid-cols-[minmax(0,1fr)_20rem]">
+          {/* The loaded sheet's shape: the rail first below lg, on the right from lg. */}
+          <div className="space-y-2.5 border-b bg-muted/40 px-5 py-4 lg:col-start-2 lg:row-start-1 lg:border-b-0 lg:border-l">
+            {[1, 2, 3, 4, 5].map((i) => (
+              <Bone key={i} className="h-7 w-full" />
+            ))}
+          </div>
+          <div className="space-y-6 px-5 pt-4 lg:col-start-1 lg:row-start-1">
+            {[1, 3, 2].map((lines, i) => (
+              <div key={i} className="space-y-2">
+                <Bone className="h-3 w-20" />
+                {lines === 1 ? <Bone className="h-9 w-full" /> : <BoneLines count={lines} />}
+              </div>
+            ))}
+          </div>
         </Loading>
       )}
       {card && (
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 pt-4 pb-[calc(1rem+var(--toast-reach,0px))]">
-          <section className="space-y-2">
-            <label htmlFor={ids.column} className={SECTION_HEADING}>
-              Column
-            </label>
-            <Select
-              value={card.column_id ?? restoreTo}
-              items={props.columns.map((c) => ({ value: c.id, label: c.name }))}
-              onValueChange={(columnId) => {
-                if (!columnId) return;
-                // A card with no column only remembers where its restore will put it.
-                if (card.column_id) props.onMove(columnId);
-                else setRestoreTo(columnId);
-              }}
-            >
-              <SelectTrigger id={ids.column} className="w-full">
-                <SelectValue placeholder="Column deleted: choose one to restore to" />
-              </SelectTrigger>
-              <SelectContent>
-                {props.columns.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {props.place && (
-              // Disabled at an end but still focusable, so pressing the last step keeps focus here.
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  focusableWhenDisabled
-                  disabled={props.place.index === 0}
-                  onClick={() => props.onShift('up')}
-                >
-                  <ArrowUp aria-hidden="true" /> Move up
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  focusableWhenDisabled
-                  disabled={props.place.index === props.place.count - 1}
-                  onClick={() => props.onShift('down')}
-                >
-                  <ArrowDown aria-hidden="true" /> Move down
-                </Button>
-              </div>
-            )}
-          </section>
+        <div className="flex-1 overflow-y-auto pb-[calc(1rem+var(--toast-reach,0px))]">
+          {/* One column below lg, in DOM order: the properties, the content, the feed. From lg the
+              properties move to a rail on the right, beside both. */}
+          <div className="grid grid-cols-1 lg:min-h-full lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr]">
+            <div className="space-y-6 border-b bg-muted/40 px-5 py-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:border-b-0 lg:border-l">
+              <section aria-labelledby={rowsId} className="space-y-2.5">
+                <h3 id={rowsId} className="sr-only">
+                  Properties
+                </h3>
+                <PropertyRow label="Column" htmlFor={ids.column}>
+                  <div className="flex items-center gap-1">
+                    <Select
+                      value={card.column_id ?? restoreTo}
+                      items={props.columns.map((c) => ({ value: c.id, label: c.name }))}
+                      onValueChange={(columnId) => {
+                        if (!columnId) return;
+                        // A card with no column only remembers where its restore will put it.
+                        if (card.column_id) props.onMove(columnId);
+                        else setRestoreTo(columnId);
+                      }}
+                    >
+                      <SelectTrigger id={ids.column} size="sm" className="min-w-0 flex-1">
+                        <SelectValue placeholder="Deleted: choose one" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {props.columns.map((c) => (
+                          <SelectItem key={c.id} value={c.id}>
+                            {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {props.place && (
+                      // Disabled at an end but still focusable, so pressing the last step keeps focus here.
+                      <>
+                        <Tip
+                          label="Move up"
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Move up"
+                              focusableWhenDisabled
+                              disabled={props.place.index === 0}
+                              onClick={() => props.onShift('up')}
+                            />
+                          }
+                        >
+                          <ArrowUp aria-hidden="true" />
+                        </Tip>
+                        <Tip
+                          label="Move down"
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label="Move down"
+                              focusableWhenDisabled
+                              disabled={props.place.index === props.place.count - 1}
+                              onClick={() => props.onShift('down')}
+                            />
+                          }
+                        >
+                          <ArrowDown aria-hidden="true" />
+                        </Tip>
+                      </>
+                    )}
+                  </div>
+                </PropertyRow>
+                <PropertyRow label="Claim" top>
+                  <CardClaim card={card} me={props.me} onChanged={props.onChanged} onError={setError} />
+                </PropertyRow>
+                <CardDetails
+                  card={card}
+                  members={props.members}
+                  labels={props.labels}
+                  milestones={props.milestones}
+                  today={props.today}
+                  saver={saver}
+                  onError={setError}
+                />
+              </section>
+              <CardDependencies
+                card={card}
+                cards={props.cards}
+                columns={props.columns}
+                cardHref={props.cardHref}
+                onOpen={props.onOpenCard}
+                onChanged={props.onChanged}
+                onError={setError}
+              >
+                <CardBlock card={card} saver={saver} />
+              </CardDependencies>
+            </div>
 
-          <section className="space-y-2" aria-labelledby={`${ids.column}-claim`}>
-            <h3 id={`${ids.column}-claim`} className={SECTION_HEADING}>
-              Claim
-            </h3>
-            <CardClaim card={card} me={props.me} onChanged={props.onChanged} onError={setError} />
-          </section>
-
-          <CardDependencies
-            card={card}
-            cards={props.cards}
-            columns={props.columns}
-            cardHref={props.cardHref}
-            onOpen={props.onOpenCard}
-            onChanged={props.onChanged}
-            onError={setError}
-          />
-
-          <section className="space-y-2">
-            <label htmlFor={ids.description} className={SECTION_HEADING}>
-              Description
-            </label>
-            <Textarea
-              id={ids.description}
-              value={description ?? card.description}
-              onChange={(e) => setDescription(e.target.value)}
-              onBlur={() => void saveDescription()}
-              placeholder="What this card is about, and where it stands."
-              maxLength={DESCRIPTION_MAX}
-              rows={4}
-            />
-          </section>
-
-          <CardChecklist
-            cardId={card.id}
-            kind="criterion"
-            items={card.criteria}
-            onChanged={props.onChanged}
-            onError={setError}
-          />
-
-          <CardDetails
-            card={card}
-            members={props.members}
-            labels={props.labels}
-            milestones={props.milestones}
-            today={props.today}
-            onChanged={props.onChanged}
-            onError={setError}
-          />
-
-          <CardChecklist cardId={card.id} items={card.checklist} onChanged={props.onChanged} onError={setError} />
-
-          <CardLinks cardId={card.id} links={card.links} onChanged={props.onChanged} />
-
-          <section className="space-y-3" aria-labelledby={ids.comment}>
-            <h3 id={ids.comment} className={SECTION_HEADING}>
-              Comments
-            </h3>
-            {card.comments.length === 0 && <p className="text-sm text-muted-foreground">No comment yet.</p>}
-            <ul className="space-y-3">
-              {card.comments.map((c) => (
-                <CommentItem key={c.id} comment={c} />
-              ))}
-            </ul>
-            <form className="space-y-2" onSubmit={(e) => void submitComment(e)}>
-              <Textarea
-                ref={commentBox}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                aria-label="New comment"
-                aria-describedby={error ? ids.error : undefined}
-                placeholder="Write a comment"
-                maxLength={COMMENT_MAX}
-                rows={3}
+            <div className="space-y-6 px-5 pt-4 lg:col-start-1 lg:row-start-1">
+              <section className="space-y-2">
+                <label htmlFor={ids.description} className={SECTION_HEADING}>
+                  Description
+                </label>
+                <Textarea
+                  id={ids.description}
+                  value={description ?? card.description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  onBlur={() => void saveDescription()}
+                  placeholder="What this card is about, and where it stands."
+                  maxLength={DESCRIPTION_MAX}
+                  rows={4}
+                />
+              </section>
+              <CardChecklist
+                cardId={card.id}
+                kind="criterion"
+                items={card.criteria}
+                onChanged={props.onChanged}
+                onError={setError}
               />
-              <Button type="submit" size="sm" disabled={!comment.trim()}>
-                Comment
-              </Button>
-            </form>
-          </section>
+              <CardChecklist cardId={card.id} items={card.checklist} onChanged={props.onChanged} onError={setError} />
+              <CardLinks cardId={card.id} links={card.links} onChanged={props.onChanged} />
+            </div>
 
-          <section className="space-y-2">
-            <h3 className={SECTION_HEADING}>Activity</h3>
-            <CardActivity
-              activity={card.activity}
-              columns={props.columns}
-              members={props.members}
-              today={props.today}
-            />
-          </section>
-
-          <section className="flex flex-wrap gap-2 border-t pt-4" aria-label="Card actions">
-            {card.archived_at && (
-              <p className="w-full text-sm text-muted-foreground">
-                Archived {when(card.archived_at)}: it is off the board until restored.
-              </p>
-            )}
-            {/* One button for both, so focus stays on it when a restore turns it back into Archive. */}
-            <Button variant="outline" size="sm" onClick={() => void (card.archived_at ? restore() : archive())}>
-              {card.archived_at ? (
-                <>
-                  <ArchiveRestore /> Restore card
-                </>
-              ) : (
-                <>
-                  <Archive /> Archive card
-                </>
-              )}
-            </Button>
-            {mayDelete && (
-              <Button variant="destructive" size="sm" onClick={() => setConfirming(true)}>
-                <Trash2 /> Delete card
-              </Button>
-            )}
-          </section>
+            <Tabs defaultValue="comments" className="gap-3 px-5 pt-6 lg:col-start-1 lg:row-start-2">
+              <TabsList variant="line" className="w-full justify-start border-b">
+                <TabsTrigger value="comments" className="flex-none px-2">
+                  Comments <span className="text-muted-foreground">{card.comments.length}</span>
+                </TabsTrigger>
+                <TabsTrigger value="activity" className="flex-none px-2">
+                  Activity <span className="text-muted-foreground">{card.activity.length}</span>
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="comments" className="space-y-3">
+                {card.comments.length === 0 && <p className="text-sm text-muted-foreground">No comment yet.</p>}
+                <ul className="space-y-3">
+                  {card.comments.map((c) => (
+                    <CommentItem key={c.id} comment={c} />
+                  ))}
+                </ul>
+                <form className="space-y-2" onSubmit={(e) => void submitComment(e)}>
+                  <Textarea
+                    ref={commentBox}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    aria-label="New comment"
+                    aria-describedby={error ? ids.error : undefined}
+                    placeholder="Write a comment"
+                    maxLength={COMMENT_MAX}
+                    rows={3}
+                  />
+                  <Button type="submit" size="sm" disabled={!comment.trim()}>
+                    Comment
+                  </Button>
+                </form>
+              </TabsContent>
+              <TabsContent value="activity">
+                <CardActivity
+                  activity={card.activity}
+                  columns={props.columns}
+                  members={props.members}
+                  today={props.today}
+                />
+              </TabsContent>
+            </Tabs>
+          </div>
           {mayDelete && (
             <DeleteCardDialog
               card={card}

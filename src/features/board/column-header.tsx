@@ -119,7 +119,7 @@ export function ColumnHeader(props: {
             }}
           />
           {error && (
-            <p id={errorId} role="alert" className="text-sm text-destructive">
+            <p id={errorId} role="alert" className="rounded-md bg-card px-2 py-1 text-sm text-destructive">
               {error}
             </p>
           )}

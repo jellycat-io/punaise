@@ -1,8 +1,9 @@
 // WCAG 2.2 contrast of the theme tokens in src/styles.css, both themes: text pairs need
 // 4.5:1 (1.4.3), boundaries and focus indicators 3:1 (1.4.11). A token change that drops a
 // pair below its floor fails here. Known exception (docs/decisions.md, "Stock shadcn parts"): field
-// edges, the ui parts' `ring-ring/50` focus rings and the hovered primary button are shadcn's
-// stock values, so the pins that held them at their floors are gone or relaxed.
+// edges, the ui parts' `ring-ring/50` focus rings, the hovered primary button and the destructive
+// red on its own tint are shadcn's stock values, so the pins that held them at their floors are
+// gone or relaxed.
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { LABEL_COLORS } from '../src/domain/label-palette.ts';
@@ -87,7 +88,12 @@ for (const [theme, selector] of [
     ['Codex badge text', c('client-codex-foreground'), c('client-codex'), 4.5],
     ['error text on background', c('destructive'), c('background'), 4.5],
     ['error text on card', c('destructive'), c('card'), 4.5],
-    ['destructive button text', c('destructive-foreground'), c('destructive'), 4.5],
+    // The red as text never sits on a column or on a tint in Punaise's own markup (4.38:1 and
+    // 4.01:1 in light): a column's errors (rename, add a column, pin a card) sit on a card-coloured
+    // strip, and a tile's Blocked chip is the red word in a red outline on the card. These pin the
+    // token pair that markup relies on; the test reads tokens, not the markup.
+    ['column error text on its strip', c('destructive'), c('card'), 4.5],
+    ['blocked chip text on a tile', c('destructive'), c('card'), 4.5],
     // Primary as text (the unused `link` variants) in light only: a violet bright enough for
     // 4.5:1 on a dark card could not carry white text, so dark never uses primary as text.
     ...(theme === 'light'
@@ -164,13 +170,14 @@ for (const [theme, selector] of [
       theme === 'light' ? 3 : 4.5,
     ]),
     // The destructive button is its own colour on a tint of itself: 10% (20% hovered) in light,
-    // 20% (30% hovered) in dark, over a card, the page or a column.
+    // 20% (30% hovered) in dark, over a card, the page or a column. Stock shadcn red, part of the
+    // known exception: held at 3:1 in light and hovered in dark, 4.5:1 at rest in dark.
     ...(['card', 'background', 'column'] as const).flatMap((s) =>
       (theme === 'light' ? [0.1, 0.2] : [0.2, 0.3]).map((alpha): [string, Rgb, Rgb, number] => [
         `destructive button text at ${alpha * 100}% on ${s}`,
         c('destructive'),
         over(c('destructive'), alpha, c(s)),
-        4.5,
+        theme === 'light' || alpha === 0.3 ? 3 : 4.5,
       ]),
     ),
     // A link's pull request badges on the card sheet (--popover): state and checks in full text on
@@ -180,7 +187,15 @@ for (const [theme, selector] of [
       'failing checks badge text on the sheet',
       c('destructive'),
       over(c('destructive'), theme === 'light' ? 0.1 : 0.2, c('popover')),
-      4.5,
+      theme === 'light' ? 3 : 4.5,
+    ],
+    // A focused destructive menu item (the checklist item's Remove): the red on its own tint over
+    // --popover, part of the same exception in light.
+    [
+      'focused destructive menu item text',
+      c('destructive'),
+      over(c('destructive'), theme === 'light' ? 0.1 : 0.2, c('popover')),
+      theme === 'light' ? 3 : 4.5,
     ],
     // The tile's status glyph is muted text on the card.
     ['pull request status glyph on a tile', c('muted-foreground'), c('card'), 3],

@@ -1,11 +1,12 @@
-// The card sheet's Details: priority, assignee, milestone, due date, the block with its reason, and
-// labels. Each
-// field saves on its own (the date and the reason when they lose focus) and says what changed
-// through the polite live region, as reorders do, with no toast.
-import { Plus } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+// The card sheet's properties: label-left rows for priority, assignee, milestone, due date and
+// labels, and the block with its reason, which sits with the dependencies. Each field saves on its
+// own (the date and the reason when they lose focus) and says what changed through the polite live
+// region, as reorders do, with no toast. Every save goes through the sheet's queue (card-saver.ts).
+import { Plus, X } from 'lucide-react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import { MultiSelect } from '@/components/multi-select';
+import { Tip } from '@/components/tip';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -17,9 +18,7 @@ import {
   LABELS_PER_CARD,
   PRIORITIES,
   setCardLabels,
-  updateCard,
   type Card,
-  type CardFields,
   type CardLabelRef,
   type Label,
   type Milestone,
@@ -27,16 +26,39 @@ import {
 } from '@/db/board.ts';
 import { formatDue } from '@/domain/due.ts';
 import { LABEL_CLASSES } from '@/domain/label-palette.ts';
-import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { NewLabelForm } from './label-form.tsx';
-import { cardFieldSave } from './board-bridge.ts';
+import type { CardSaver } from './card-saver.ts';
 import { PRIORITY_LABELS } from '@/domain/card-words.ts';
 
 const NOBODY = 'nobody';
 const NO_MILESTONE = 'none';
 const milestoneLabel = (m: Milestone) => (m.closed_at === null ? m.name : `${m.name} (closed)`);
-const FIELD_LABEL = 'text-sm font-medium';
+
+/** One property: its name on the left, its control on the right. */
+export function PropertyRow(props: { label: ReactNode; htmlFor?: string; top?: boolean; children: ReactNode }) {
+  const nameId = useId();
+  // A row whose controls have no single field names them as a group instead.
+  const name = props.htmlFor ? (
+    <label htmlFor={props.htmlFor} className="text-sm text-muted-foreground">
+      {props.label}
+    </label>
+  ) : (
+    <span id={nameId} className="text-sm text-muted-foreground">
+      {props.label}
+    </span>
+  );
+  return (
+    <div
+      role={props.htmlFor ? undefined : 'group'}
+      aria-labelledby={props.htmlFor ? undefined : nameId}
+      className={`grid grid-cols-[5rem_minmax(0,1fr)] gap-x-2 ${props.top ? 'items-start [&>:first-child]:pt-1' : 'items-center'}`}
+    >
+      {name}
+      <div className="min-w-0">{props.children}</div>
+    </div>
+  );
+}
 
 export function CardDetails(props: {
   card: Card & { labels: CardLabelRef[] };
@@ -47,19 +69,17 @@ export function CardDetails(props: {
   milestones: Milestone[];
   /** The viewer's local date, `YYYY-MM-DD`. */
   today: string;
-  onChanged: () => Promise<void>;
+  saver: CardSaver;
   /** The database's refusal, shown by the sheet; null clears it. */
   onError: (message: string | null) => void;
 }) {
-  const { card } = props;
+  const { card, saver } = props;
+  const { save, enqueue } = saver;
   const ids = {
-    heading: useId(),
     priority: useId(),
     assignee: useId(),
     milestone: useId(),
     due: useId(),
-    blocked: useId(),
-    reason: useId(),
     labels: useId(),
     cap: useId(),
   };
@@ -69,36 +89,6 @@ export function CardDetails(props: {
   const labelsButton = useRef<HTMLButtonElement>(null);
   const labelName = useRef<HTMLInputElement>(null);
   const [due, setDue] = useState<string | null>(null);
-  const [reason, setReason] = useState<string | null>(null);
-
-  // Saves run one after the other: a field's save on blur lands before the click that caused the
-  // blur (the reason before the unblock, the typed date before Clear).
-  const queue = useRef(Promise.resolve());
-  function save(patch: CardFields, said: string): Promise<void> {
-    return enqueue(() => updateCard(supabase, card.id, patch), said);
-  }
-
-  useEffect(() => {
-    cardFieldSave.set({ cardId: card.id, save });
-    return () => cardFieldSave.set(null);
-  });
-
-  function enqueue(change: () => Promise<unknown>, said: string): Promise<void> {
-    const run = queue.current.then(() => write(change, said));
-    queue.current = run;
-    return run;
-  }
-
-  async function write(change: () => Promise<unknown>, said: string) {
-    try {
-      await change();
-      props.onError(null);
-      announceSuccess(said);
-      await props.onChanged();
-    } catch (e) {
-      props.onError((e as Error).message);
-    }
-  }
 
   /** `partial`: the field holds part of a date, which the browser reports as no date at all. */
   async function saveDue(partial: boolean) {
@@ -108,14 +98,6 @@ export function CardDetails(props: {
     const next = due || null;
     if (next === card.due_on) return;
     await save({ dueOn: next }, next ? `Due date set to ${formatDue(next, props.today)}.` : 'Due date cleared.');
-  }
-
-  async function saveReason() {
-    if (reason === null) return;
-    const next = reason.trim() || null;
-    setReason(null);
-    if (next === card.blocked_reason) return;
-    await save({ blockedReason: next }, next ? 'Block reason saved.' : 'Block reason cleared.');
   }
 
   const people = props.members.map((m) => ({ value: m.id, label: m.display_name }));
@@ -138,168 +120,125 @@ export function CardDetails(props: {
     );
   }
   return (
-    <section className="space-y-3" aria-labelledby={ids.heading}>
-      <h3 id={ids.heading} className="text-xs font-semibold text-muted-foreground uppercase">
-        Details
-      </h3>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5">
-          <label htmlFor={ids.priority} className={FIELD_LABEL}>
-            Priority
-          </label>
-          <Select
-            value={card.priority}
-            items={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))}
-            onValueChange={(value) => {
-              if (!value || value === card.priority) return;
-              void save({ priority: value }, `Priority set to ${PRIORITY_LABELS[value]}.`);
+    <>
+      <PropertyRow label="Priority" htmlFor={ids.priority}>
+        <Select
+          value={card.priority}
+          items={PRIORITIES.map((p) => ({ value: p, label: PRIORITY_LABELS[p] }))}
+          onValueChange={(value) => {
+            if (!value || value === card.priority) return;
+            void save({ priority: value }, `Priority set to ${PRIORITY_LABELS[value]}.`);
+          }}
+        >
+          <SelectTrigger id={ids.priority} size="sm" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {PRIORITIES.map((p) => (
+              <SelectItem key={p} value={p}>
+                {PRIORITY_LABELS[p]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </PropertyRow>
+
+      <PropertyRow label="Assignee" htmlFor={ids.assignee}>
+        <Select
+          value={card.assignee_id ?? NOBODY}
+          items={[{ value: NOBODY, label: 'Nobody' }, ...people]}
+          onValueChange={(value) => {
+            if (!value || value === (card.assignee_id ?? NOBODY)) return;
+            const member = props.members.find((m) => m.id === value);
+            void save(
+              { assigneeId: member ? member.id : null },
+              member ? `Assigned to ${member.display_name}.` : 'Unassigned.',
+            );
+          }}
+        >
+          <SelectTrigger id={ids.assignee} size="sm" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NOBODY}>Nobody</SelectItem>
+            {props.members.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                <MemberAvatar size="sm" name={m.display_name} avatarUrl={m.avatar_url} />
+                {m.display_name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </PropertyRow>
+
+      <PropertyRow label="Milestone" htmlFor={ids.milestone}>
+        <Select
+          value={card.milestone_id ?? NO_MILESTONE}
+          items={[
+            { value: NO_MILESTONE, label: 'None' },
+            ...offered.map((m) => ({ value: m.id, label: milestoneLabel(m) })),
+          ]}
+          onValueChange={(value) => {
+            if (!value || value === (card.milestone_id ?? NO_MILESTONE)) return;
+            const milestone = props.milestones.find((m) => m.id === value);
+            void save(
+              { milestoneId: milestone ? milestone.id : null },
+              milestone ? `Milestone set to ${milestone.name}.` : 'Milestone cleared.',
+            );
+          }}
+        >
+          <SelectTrigger id={ids.milestone} size="sm" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NO_MILESTONE}>None</SelectItem>
+            {offered.map((m) => (
+              <SelectItem key={m.id} value={m.id} disabled={m.closed_at !== null}>
+                {milestoneLabel(m)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </PropertyRow>
+
+      <PropertyRow label="Due date" htmlFor={ids.due}>
+        <div className="flex items-center gap-1">
+          <Input
+            id={ids.due}
+            type="date"
+            className="h-7 min-w-0 flex-1 text-sm"
+            value={due ?? card.due_on ?? ''}
+            onChange={(e) => setDue(e.target.value)}
+            onBlur={(e) => void saveDue(e.currentTarget.validity.badInput)}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault();
+              void saveDue(e.currentTarget.validity.badInput);
             }}
-          >
-            <SelectTrigger id={ids.priority} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {PRIORITIES.map((p) => (
-                <SelectItem key={p} value={p}>
-                  {PRIORITY_LABELS[p]}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor={ids.assignee} className={FIELD_LABEL}>
-            Assignee
-          </label>
-          <Select
-            value={card.assignee_id ?? NOBODY}
-            items={[{ value: NOBODY, label: 'Nobody' }, ...people]}
-            onValueChange={(value) => {
-              if (!value || value === (card.assignee_id ?? NOBODY)) return;
-              const member = props.members.find((m) => m.id === value);
-              void save(
-                { assigneeId: member ? member.id : null },
-                member ? `Assigned to ${member.display_name}.` : 'Unassigned.',
-              );
-            }}
-          >
-            <SelectTrigger id={ids.assignee} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NOBODY}>Nobody</SelectItem>
-              {props.members.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  <MemberAvatar size="sm" name={m.display_name} avatarUrl={m.avatar_url} />
-                  {m.display_name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor={ids.milestone} className={FIELD_LABEL}>
-            Milestone
-          </label>
-          <Select
-            value={card.milestone_id ?? NO_MILESTONE}
-            items={[
-              { value: NO_MILESTONE, label: 'None' },
-              ...offered.map((m) => ({ value: m.id, label: milestoneLabel(m) })),
-            ]}
-            onValueChange={(value) => {
-              if (!value || value === (card.milestone_id ?? NO_MILESTONE)) return;
-              const milestone = props.milestones.find((m) => m.id === value);
-              void save(
-                { milestoneId: milestone ? milestone.id : null },
-                milestone ? `Milestone set to ${milestone.name}.` : 'Milestone cleared.',
-              );
-            }}
-          >
-            <SelectTrigger id={ids.milestone} className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={NO_MILESTONE}>None</SelectItem>
-              {offered.map((m) => (
-                <SelectItem key={m.id} value={m.id} disabled={m.closed_at !== null}>
-                  {milestoneLabel(m)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="space-y-1.5">
-          <label htmlFor={ids.due} className={FIELD_LABEL}>
-            Due date
-          </label>
-          <div className="flex gap-2">
-            <Input
-              id={ids.due}
-              type="date"
-              className="w-auto"
-              value={due ?? card.due_on ?? ''}
-              onChange={(e) => setDue(e.target.value)}
-              onBlur={(e) => void saveDue(e.currentTarget.validity.badInput)}
-              onKeyDown={(e) => {
-                if (e.key !== 'Enter') return;
-                e.preventDefault();
-                void saveDue(e.currentTarget.validity.badInput);
-              }}
-            />
-            {card.due_on && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setDue(null);
-                  void save({ dueOn: null }, 'Due date cleared.');
-                }}
-              >
-                Clear<span className="sr-only"> the due date</span>
-              </Button>
-            )}
-          </div>
-        </div>
-
-        <div className="space-y-2 sm:col-span-2">
-          <div className="flex items-center gap-2">
-            <Checkbox
-              id={ids.blocked}
-              // Base UI puts the id on its hidden input, so the label names the checkbox by id.
-              aria-labelledby={`${ids.blocked}-label`}
-              checked={card.blocked_at !== null}
-              onCheckedChange={(checked) =>
-                void save({ blocked: checked }, checked ? 'Card marked blocked.' : 'Card unblocked.')
+          />
+          {card.due_on && (
+            <Tip
+              label="Clear the due date"
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Clear the due date"
+                  onClick={() => {
+                    setDue(null);
+                    void save({ dueOn: null }, 'Due date cleared.');
+                  }}
+                />
               }
-            />
-            <label id={`${ids.blocked}-label`} htmlFor={ids.blocked} className={FIELD_LABEL}>
-              Blocked
-            </label>
-          </div>
-          {card.blocked_at !== null && (
-            <div className="space-y-1.5">
-              <label htmlFor={ids.reason} className={FIELD_LABEL}>
-                Why it is blocked <span className="font-normal text-muted-foreground">(optional)</span>
-              </label>
-              <Textarea
-                id={ids.reason}
-                value={reason ?? card.blocked_reason ?? ''}
-                onChange={(e) => setReason(e.target.value)}
-                onBlur={() => void saveReason()}
-                maxLength={BLOCKED_REASON_MAX}
-                rows={2}
-              />
-            </div>
+            >
+              <X aria-hidden="true" />
+            </Tip>
           )}
         </div>
+      </PropertyRow>
 
-        <div className="space-y-1.5 sm:col-span-2">
-          <label htmlFor={ids.labels} className={`block ${FIELD_LABEL}`}>
-            Labels
-          </label>
+      <PropertyRow label="Labels" htmlFor={ids.labels} top>
+        <div className="space-y-1.5">
           <MultiSelect
             id={ids.labels}
             options={props.labels.map((l) => ({
@@ -329,38 +268,84 @@ export function CardDetails(props: {
               A card carries at most {LABELS_PER_CARD} labels.
             </p>
           )}
-          <div>
-            <Button ref={labelsButton} variant="outline" size="sm" disabled={full} onClick={() => setCreating(true)}>
-              <Plus aria-hidden="true" /> New label
-            </Button>
-            <Popover open={creating} onOpenChange={setCreating}>
-              <PopoverContent
-                anchor={labelsButton}
-                align="start"
-                initialFocus={labelName}
-                // Back to the labels field: the new label may fill the card, which disables "New label".
-                finalFocus={() => document.getElementById(ids.labels)}
-              >
-                <PopoverHeader>
-                  <PopoverTitle>Create a label</PopoverTitle>
-                </PopoverHeader>
-                <NewLabelForm
-                  compact
-                  workspaceId={card.workspace_id}
-                  nameRef={labelName}
-                  onCreated={async (label) => {
-                    setCreating(false);
-                    await enqueue(
-                      () => setCardLabels(supabase, card.id, { add: [label.id] }),
-                      `Label ${label.name} created and added.`,
-                    );
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
-          </div>
+          <Button ref={labelsButton} variant="outline" size="sm" disabled={full} onClick={() => setCreating(true)}>
+            <Plus aria-hidden="true" /> New label
+          </Button>
+          <Popover open={creating} onOpenChange={setCreating}>
+            <PopoverContent
+              anchor={labelsButton}
+              align="start"
+              initialFocus={labelName}
+              // Back to the labels field: the new label may fill the card, which disables "New label".
+              finalFocus={() => document.getElementById(ids.labels)}
+            >
+              <PopoverHeader>
+                <PopoverTitle>Create a label</PopoverTitle>
+              </PopoverHeader>
+              <NewLabelForm
+                compact
+                workspaceId={card.workspace_id}
+                nameRef={labelName}
+                onCreated={async (label) => {
+                  setCreating(false);
+                  await enqueue(
+                    () => setCardLabels(supabase, card.id, { add: [label.id] }),
+                    `Label ${label.name} created and added.`,
+                  );
+                }}
+              />
+            </PopoverContent>
+          </Popover>
         </div>
+      </PropertyRow>
+    </>
+  );
+}
+
+/** The card's own block: Blocked, and why while it is, shown with the dependencies. */
+export function CardBlock({ card, saver }: { card: Card; saver: CardSaver }) {
+  const ids = { blocked: useId(), reason: useId() };
+  const [reason, setReason] = useState<string | null>(null);
+
+  async function saveReason() {
+    if (reason === null) return;
+    const next = reason.trim() || null;
+    setReason(null);
+    if (next === card.blocked_reason) return;
+    await saver.save({ blockedReason: next }, next ? 'Block reason saved.' : 'Block reason cleared.');
+  }
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Checkbox
+          id={ids.blocked}
+          // Base UI puts the id on its hidden input, so the label names the checkbox by id.
+          aria-labelledby={`${ids.blocked}-label`}
+          checked={card.blocked_at !== null}
+          onCheckedChange={(checked) =>
+            void saver.save({ blocked: checked }, checked ? 'Card marked blocked.' : 'Card unblocked.')
+          }
+        />
+        <label id={`${ids.blocked}-label`} htmlFor={ids.blocked} className="text-sm font-medium">
+          Blocked
+        </label>
       </div>
-    </section>
+      {card.blocked_at !== null && (
+        <div className="space-y-1.5">
+          <label htmlFor={ids.reason} className="text-sm font-medium">
+            Why it is blocked <span className="font-normal text-muted-foreground">(optional)</span>
+          </label>
+          <Textarea
+            id={ids.reason}
+            value={reason ?? card.blocked_reason ?? ''}
+            onChange={(e) => setReason(e.target.value)}
+            onBlur={() => void saveReason()}
+            maxLength={BLOCKED_REASON_MAX}
+            rows={2}
+          />
+        </div>
+      )}
+    </div>
   );
 }
