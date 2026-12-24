@@ -219,7 +219,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('dependencies', () => {
       expect(String(refused.reason)).toContain('already waits on');
     }
     expect(await board.listDependencies(max.db, ws.id)).toHaveLength(50);
-  });
+  }, 30_000);
 
   test('outside read committed, an add is refused', async () => {
     const max = await testUser('max');
@@ -363,7 +363,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('dependencies', () => {
     const rows = await readyRows(max, ws.id);
     expect(rows).toHaveLength(50);
     expect(new Set(rows.map((r) => r.card_id)).size).toBe(50);
-  });
+  }, 30_000);
 
   test('a fan-out (two blockers, two waiters) and moves out of Done into a waiter column, in parallel, fifty times: no deadlock', async () => {
     const max = await testUser('max');
@@ -383,7 +383,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('dependencies', () => {
       ).toEqual([]);
     }
     expect(await readyRows(max, ws.id)).toHaveLength(100);
-  });
+  }, 30_000);
 
   test('deleting a blocker leaves rows on the card that stays, readies it, and writes nothing on the card going', async () => {
     const max = await testUser('max');

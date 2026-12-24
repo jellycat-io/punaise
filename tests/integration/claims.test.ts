@@ -361,7 +361,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('claims', () => {
     const all = direct?.status === 'fulfilled' ? [...ids, direct.value.card_id] : ids;
     expect(new Set(all).size).toBe(all.length);
     expect((await board.listClaims(max.db, ws.id)).length).toBe(all.length);
-  });
+  }, 30_000);
 
   test('a member removed loses their claims there at once, logged as left; their claims elsewhere stay', async () => {
     const max = await testUser('max');

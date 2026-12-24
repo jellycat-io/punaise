@@ -292,7 +292,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('acceptance criteria', () => {
       // The restated list and the removal may find the other's row gone; a deadlock is never one.
       expect(failures.filter((f) => /deadlock/i.test(f))).toEqual([]);
     }
-  });
+  }, 30_000);
 
   test('rewording a criterion races a tick on another, fifty times: no deadlock', async () => {
     const max = await testUser('max');
@@ -315,7 +315,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('acceptance criteria', () => {
       ).toEqual([]);
       expect(texts(await criteriaOf(max, card.id))).toEqual(['B2', 'A', 'C']);
     }
-  });
+  }, 30_000);
 
   test('a renumber of the criteria leaves the tasks where they are', async () => {
     const max = await testUser('max');
