@@ -2,6 +2,7 @@
 // query string is its filter and sort, kept as the board opens and closes its cards.
 export type Route =
   | { name: 'home' }
+  | { name: 'sign-in' }
   | { name: 'board'; workspaceId: string; cardId: string | null }
   | { name: 'workspace-settings'; workspaceId: string }
   | { name: 'consent'; authorizationId: string | null }
@@ -23,6 +24,7 @@ export const cardPath = (workspaceId: string, cardId: string, search = '') =>
 export function matchRoute(pathname: string, search = ''): Route {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/') return { name: 'home' };
+  if (path === '/sign-in') return { name: 'sign-in' };
   if (path === '/oauth/consent')
     return { name: 'consent', authorizationId: new URLSearchParams(search).get('authorization_id') };
   if (path === '/connections') return { name: 'connections' };

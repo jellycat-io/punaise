@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils.ts';
 import { AppSidebar } from './app-sidebar.tsx';
 import { Footer } from './footer.tsx';
 import { AppLink } from './link.tsx';
-import { useRoute } from './navigation.ts';
+import { navigate, useRoute } from './navigation.ts';
 import type { Route } from './routes.ts';
 import { useMyProfile } from './my-profile.ts';
 import { useSession } from './session.ts';
@@ -59,12 +59,12 @@ export function App() {
   const page = pageKey(route);
   const main = useRef<HTMLElement>(null);
   // The page the document loaded on keeps the browser's own focus; it is forgotten once left.
-  const landingPage = useRef(page);
+  const loadedPage = useRef(page);
 
   // A new page moves focus to its content, as a full page load would put a screen reader there.
   useEffect(() => {
-    if (page === landingPage.current) return;
-    landingPage.current = '';
+    if (page === loadedPage.current) return;
+    loadedPage.current = '';
     // Pages other than a board scroll the window, which would otherwise keep the last page's offset.
     scrollTo(0, 0);
     main.current?.focus({ preventScroll: true });
@@ -78,6 +78,17 @@ export function App() {
   const shell = session && route.name !== 'consent' ? session : null;
   const [sidebarOpen, setSidebarOpen] = useSidebarState(sidebarOpenByDefault);
   const profile = useMyProfile(shell?.user.id ?? null);
+
+  // The sign-in page has nothing to offer a signed-in person, and must not come back on Back:
+  // a sign-in that returns here (GitHub, a magic link) lands on the workspaces.
+  const signedInOnSignIn = route.name === 'sign-in' && !!session;
+  useEffect(() => {
+    if (!signedInOnSignIn) return;
+    // A sign-in that returned to the page the document loaded on is still that page load: the
+    // workspaces take its place and keep the browser's own focus.
+    if (loadedPage.current === 'sign-in') loadedPage.current = 'home';
+    navigate('/', { replace: true });
+  }, [signedInOnSignIn]);
 
   const content = (
     <div className={cn('flex min-w-0 flex-1 flex-col', board ? 'h-dvh' : 'min-h-dvh')}>
@@ -111,7 +122,7 @@ export function App() {
           <SignIn
             {...(route.name === 'consent' ? { reason: 'An MCP client is asking for access to your board.' } : {})}
           />
-        ) : route.name === 'home' ? (
+        ) : route.name === 'sign-in' ? null : route.name === 'home' ? (
           <WorkspaceList />
         ) : route.name === 'board' ? (
           <Board workspaceId={route.workspaceId} cardId={route.cardId} />

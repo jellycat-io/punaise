@@ -25,6 +25,11 @@ test('the account page and the two notices have their own paths', () => {
   expect(matchRoute('/account')).toEqual({ name: 'account' });
 });
 
+test('signing in has its own path', () => {
+  expect(matchRoute('/sign-in')).toEqual({ name: 'sign-in' });
+  expect(matchRoute('/sign-in/', '?code=abc')).toEqual({ name: 'sign-in' });
+});
+
 test('anything else is home, connections or not found', () => {
   expect(matchRoute('/')).toEqual({ name: 'home' });
   expect(matchRoute('/connections')).toEqual({ name: 'connections' });
