@@ -81,9 +81,10 @@ library.
   scrolled, its sideways position swings with it. It moves only when the person scrolls, so it is
   never motion that starts on its own (2.2.2). While nothing scrolls, it rests at the park spot.
 - **Reduced motion**: one frame at the park spot, no animation loop, no listeners.
-- **The copy stays readable**: the canvas reads the copy block's box (a ResizeObserver) and,
-  inside it, draws holes only, never a lit head, and caps the glow there. This holds at every
-  width, since the box is measured, not guessed.
+- **The copy stays readable**: the canvas reads the copy block's box (a ResizeObserver) and
+  draws no pin inside it or within 12 px of it, past the farthest a lifted pin paints. The copy
+  sits on the glow alone, capped at its peak opacity everywhere. This holds at every width, since
+  the box is measured, not guessed.
 - **Cost**: the loop runs only while the hero is on screen (IntersectionObserver) and the tab is
   visible, stops once the light has settled on its target, and caps the device pixel ratio at 2.
 - **Theme**: colours come from the theme's tokens, re-read when the `.dark` class changes.
@@ -175,7 +176,7 @@ Today the build is one script, 1,084 kB (325 kB gzip), with one 108 kB styleshee
 - Targets at least 24 px (2.5.8). Text reflows at 320 px with no sideways scroll (1.4.10).
 - The canvas and the board are `aria-hidden`; the caption carries the board's meaning.
 - Contrast is measured, not guessed: the brightest pixel the copy can sit on is the background
-  with the capped glow (and a hole, never a head). Those composites, light and dark, join
+  with the glow at its peak, since no pin is drawn under the copy. Those composites, light and dark, join
   `tests/contrast.test.ts` as pairs: the heading and the lead (`foreground`, `muted-foreground`)
   over the glow's peak at its cap, and the small caption text over the board's surface. All at
   4.5:1 or more; the pin heads outside the copy are decoration, outside 1.4.11.

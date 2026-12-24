@@ -9,6 +9,7 @@ import { hasNavigated, openFrom } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
 import { SIGN_UPS_CLOSED, signUpsClosed } from '@/features/auth/sign-ups.ts';
 import { ThemeControl } from '@/features/theme.tsx';
+import { PinField } from './pin-field.tsx';
 
 const HEADING = 'A kanban board your coding agent can read.';
 
@@ -162,6 +163,7 @@ export function Landing() {
   useTitle(HEADING.replace(/\.$/, ''));
   const closed = useSignUpsClosed();
   const main = useRef<HTMLElement>(null);
+  const copy = useRef<HTMLDivElement>(null);
   // Reached from another page, the content takes focus, as a page load would put a screen reader there.
   useEffect(() => {
     if (hasNavigated()) main.current?.focus({ preventScroll: true });
@@ -186,22 +188,26 @@ export function Landing() {
       </header>
       <main id="main" ref={main} tabIndex={-1} className="flex-1 outline-none">
         <section aria-labelledby="landing-heading" className="relative isolate overflow-hidden border-b">
-          <div className="relative mx-auto flex max-w-3xl flex-col items-center px-6 pt-20 pb-16 text-center sm:pt-28">
-            <h1 id="landing-heading" className="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
-              {HEADING}
-            </h1>
-            <p className="mt-6 max-w-xl text-lg text-pretty text-muted-foreground">
-              Punaise is a small board with an MCP server. A Claude Code or Codex session calls <Code>next_card</Code>,
-              gets the top card in Ready, and holds a claim on it for 4 hours while it works.
-            </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <SignInLink size="lg" variant="default" />
-              <a href="#how" className={buttonVariants({ size: 'lg', variant: 'outline' })}>
-                How it works
-              </a>
+          <PinField copy={copy} />
+          <div className="relative mx-auto max-w-3xl px-6 pt-20 pb-16 text-center sm:pt-28">
+            {/* The box the pin field keeps clear: the copy itself, without the padding. */}
+            <div ref={copy} className="flex flex-col items-center">
+              <h1 id="landing-heading" className="text-4xl font-semibold tracking-tight text-balance sm:text-6xl">
+                {HEADING}
+              </h1>
+              <p className="mt-6 max-w-xl text-lg text-pretty text-muted-foreground">
+                Punaise is a small board with an MCP server. A Claude Code or Codex session calls <Code>next_card</Code>
+                , gets the top card in Ready, and holds a claim on it for 4 hours while it works.
+              </p>
+              <div className="mt-8 flex flex-wrap justify-center gap-3">
+                <SignInLink size="lg" variant="default" />
+                <a href="#how" className={buttonVariants({ size: 'lg', variant: 'outline' })}>
+                  How it works
+                </a>
+              </div>
+              {/* Two lines reserved, so the notice arriving never moves the page. */}
+              <p className="mt-3 min-h-10 max-w-sm text-sm text-muted-foreground">{closed ? SIGN_UPS_CLOSED : ''}</p>
             </div>
-            {/* Two lines reserved, so the notice arriving never moves the page. */}
-            <p className="mt-3 min-h-10 max-w-sm text-sm text-muted-foreground">{closed ? SIGN_UPS_CLOSED : ''}</p>
           </div>
         </section>
 
