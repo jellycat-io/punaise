@@ -248,6 +248,16 @@
   mask: url('/assets/punaise-v3-mark.svg') center / contain no-repeat;
 }
 
+/* The landing board's current step filling its segment (src/features/landing/demo-board.tsx). */
+@keyframes demo-step {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

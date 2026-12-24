@@ -250,6 +250,10 @@ for (const [theme, selector] of [
       theme === 'dark' ? fill('input', 0.3, c(s)) : c(s),
       3,
     ]),
+    // The landing board's step segments: the violet fill against the empty track (--border over
+    // the page) and against the page itself; the caption beside them is muted text on background.
+    ['landing step fill on its track', c('primary'), fill('border', 1, c('background')), 3],
+    ['landing step fill on background', c('primary'), c('background'), 3],
   ];
 
   describe(`${theme} theme`, () => {

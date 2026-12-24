@@ -10,8 +10,8 @@ Anyone signed in still gets their workspaces at `/`. The rulings are in `docs/de
 A card is a whole brief. A fresh Claude Code or Codex session, with no chat history, finds it over
 MCP, claims it, reads what done means, does the work, links the pull request and hands the card
 back with evidence. The next session starts from the card, not from a transcript. The page tells
-that loop once, in the hero's board, then shows one session's tool calls, abridged, with the refusal that keeps a card out of Done
-until its criteria are met.
+that loop once, in the hero's board, then shows one session's tool calls, abridged, with the
+refusal that keeps a card out of Done until its criteria are met.
 
 ## Sections and copy
 
@@ -98,13 +98,22 @@ library.
 
 ### The mini board
 
-Six steps, 1.7 s each, 2.6 s on the last before it loops. A mouse over the board holds it; a
-"Pause the demo" button (an `aria-pressed` toggle that shows the Play glyph while paused) pauses
-it for keyboard, touch and screen readers. The caption is the figure's last child, beside the
-button, with room for three lines below `md` and two above. The board itself is `aria-hidden`; the caption is the text
-alternative and is not a live region, so a screen reader is not interrupted every 1.7 s; its
-sr-only prefix says "Step 2 of 6". Under reduced motion it shows the final state, and the caption
-becomes the six steps as an ordered list.
+Six steps, 1.7 s each, 2.6 s on the last before it loops. Under the board, a slim strip:
+
+- **Six segments**, one per step: done steps full in violet, the current one filling over its
+  step's time, the rest an empty track. The filling segment's animation ends the step, so a pause
+  freezes the bar and the demo together. They are decoration (`aria-hidden`); the caption says
+  which step it is.
+- **A ghost icon button**, "Pause the demo", an `aria-pressed` toggle that shows the Play glyph
+  while paused, for keyboard, touch and screen readers; a mouse over the board holds it too. Its
+  glyph lines up with the segments' left edge and the caption's first line.
+- **The caption**, the figure's last child, beside the button, with room for three lines below
+  `md` and two above.
+
+The board itself is `aria-hidden`; the caption is the text alternative and is not a live region,
+so a screen reader is not interrupted every 1.7 s; its sr-only prefix says "Step 2 of 6". Under
+reduced motion there are no segments and no button: the board shows the final state, and the
+caption becomes the six steps as an ordered list.
 
 - **From `md` up**: three columns (Ready, In progress, Done), each stacking its cards from the
   top: the demo card above "Import cards from a CSV" in Ready, "Write the privacy notice" in

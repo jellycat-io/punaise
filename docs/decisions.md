@@ -185,7 +185,7 @@ palette and supersedes the values in "Colours measured, tokens changed to pass".
   filled with `--input` at 30%, so the placeholder there is measured on the blend.
 - Chart colours reach 3:1 on a card in both themes; nothing draws a chart yet.
 
-`tests/contrast.test.ts` pins 111 pairs in light and 116 in dark (dark adds the field blends),
+`tests/contrast.test.ts` pins 113 pairs in light and 118 in dark (dark adds the field blends),
 and the agent hue rule for both.
 
 ## 2026-12-20 · shadcn parts on Base UI, from the CLI, with local adaptations
@@ -1936,3 +1936,9 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   adaptation of the stock part. Why: the card activity uses them and the landing page doesn't, so
   in one file they put Base UI's Collapsible in the chunk both share, which took the visitor's
   script to 101.8 kB, over its 100 kB budget; apart, it measures 97.4 kB.
+- **The live board ends in a slim strip** (the owner: "The bottom of the board animation in the
+  hero could use some work too (the pause button and the line next to it)"): six step segments,
+  the current one filling over its step and freezing on pause, then a ghost pause button beside
+  the caption. The violet fill holds 3:1 on its track and on the page. Why: the outlined square
+  and the bare line read as unfinished, and the segments show where the loop is without more
+  text.

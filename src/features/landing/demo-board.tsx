@@ -187,6 +187,36 @@ function Rail({ step }: { step: DemoStep }) {
   );
 }
 
+/**
+ * One segment per step: done ones full, the current one filling over its step's time, the rest
+ * empty. The filling segment's animation ends the step, so pausing it freezes the bar and the
+ * demo together. Decoration: the caption says which step it is.
+ */
+function Steps({ index, running, onStepEnd }: { index: number; running: boolean; onStepEnd: () => void }) {
+  return (
+    <div aria-hidden="true" className="col-span-2 flex gap-1">
+      {DEMO_STEPS.map((s, i) => (
+        <span key={s.caption} className="h-1 flex-1 overflow-hidden rounded-full bg-border">
+          {i < index && <span className="block h-full bg-primary" />}
+          {i === index && (
+            <span
+              className="block h-full origin-left bg-primary"
+              style={{
+                animationName: 'demo-step',
+                animationDuration: `${stepDuration(index)}ms`,
+                animationTimingFunction: 'linear',
+                animationFillMode: 'forwards',
+                animationPlayState: running ? 'running' : 'paused',
+              }}
+              onAnimationEnd={onStepEnd}
+            />
+          )}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 export function DemoBoard() {
   const still = useReducedMotion();
   const [index, setIndex] = useState(0);
@@ -195,40 +225,40 @@ export function DemoBoard() {
   const [hovered, setHovered] = useState(false);
   const running = !still && !paused && !hovered;
 
-  useEffect(() => {
-    if (!running) return;
-    const id = setTimeout(() => setIndex((i) => (i + 1) % DEMO_STEPS.length), stepDuration(index));
-    return () => clearTimeout(id);
-  }, [running, index]);
-
   const step = DEMO_STEPS[still ? LAST : index]!;
 
-  // A grid, so the button and the caption sit side by side while the caption stays the figure's
-  // last child, which names it.
+  // A grid, so the steps, the button and the caption sit in one strip under the board while the
+  // caption stays the figure's last child, which names it.
   return (
     <figure
-      className="grid grid-cols-[auto_1fr] items-start gap-x-3 rounded-xl border bg-background p-3 shadow-xl"
+      className="grid grid-cols-[auto_1fr] items-start gap-x-2 gap-y-3 rounded-xl border bg-background p-3 shadow-xl"
       onPointerEnter={(event) => event.pointerType === 'mouse' && setHovered(true)}
       onPointerLeave={() => setHovered(false)}
     >
-      <div aria-hidden="true" className="col-span-2 mb-3">
+      <div aria-hidden="true" className="col-span-2">
         <Columns step={step} still={still} />
         <Rail step={step} />
       </div>
       {!still && (
-        <Button
-          variant="outline"
-          size="icon-sm"
-          aria-label="Pause the demo"
-          aria-pressed={paused}
-          onClick={() => setPaused((p) => !p)}
-        >
-          {/* Paused, it shows Play: the glyph says what pressing it again does. */}
-          {paused ? <Play /> : <Pause />}
-        </Button>
+        <>
+          <Steps index={index} running={running} onStepEnd={() => setIndex((i) => (i + 1) % DEMO_STEPS.length)} />
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            // Pulled left by the icon's inset, so the glyph lines up with the step segments.
+            className="-ml-1.5 text-muted-foreground"
+            aria-label="Pause the demo"
+            aria-pressed={paused}
+            onClick={() => setPaused((p) => !p)}
+          >
+            {/* Paused, it shows Play: the glyph says what pressing it again does. */}
+            {paused ? <Play /> : <Pause />}
+          </Button>
+        </>
       )}
-      {/* Three lines reserved below md, two above: a longer caption never moves the page. */}
-      <figcaption className={cn('min-h-15 text-sm text-muted-foreground md:min-h-10', still && 'col-span-2')}>
+      {/* Three lines reserved below md, two above, plus the top padding, so a longer caption never
+          moves the page. The padding centres the first line on the 28 px button. */}
+      <figcaption className={cn('min-h-16 pt-1 text-sm text-muted-foreground md:min-h-11', still && 'col-span-2 pt-0')}>
         {still ? (
           <ol className="list-decimal space-y-0.5 pl-5">
             {DEMO_STEPS.map((s) => (
