@@ -1,0 +1,58 @@
+// A signed-in `/`: it replaces itself with the last workspace opened, else the first, and an
+// account with none sees the empty state and its Create workspace dialog.
+import { describe, expect, test } from 'bun:test';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { ME, WORKSPACE_ID } from './fake-backend.ts';
+import type { Workspace } from '@/db/board.ts';
+
+const { Home } = await import('@/features/workspaces/home.tsx');
+const { WorkspacesContext } = await import('@/app/workspaces.ts');
+const { rememberWorkspace } = await import('@/app/last-workspace.ts');
+
+const SIDE = '00000000-0000-4000-8000-0000000000a2';
+const workspace = (id: string, name: string): Workspace => ({
+  id,
+  name,
+  created_by: ME.id,
+  created_at: '2026-12-24T10:00:00.000Z',
+  repository: null,
+});
+
+function renderHome(workspaces: Workspace[], forwarded: string[] = []) {
+  render(
+    <WorkspacesContext value={{ workspaces, error: null, reload: async () => {} }}>
+      <Home userId={ME.id} onForward={(id) => forwarded.push(id)} />
+    </WorkspacesContext>,
+  );
+}
+
+describe('signed-in home', () => {
+  test('`/` replaces itself with the workspace opened last', async () => {
+    rememberWorkspace(ME.id, SIDE);
+    const before = history.length;
+    const forwarded: string[] = [];
+    renderHome([workspace(WORKSPACE_ID, 'Marrow'), workspace(SIDE, 'Side')], forwarded);
+    await waitFor(() => expect(location.pathname).toBe(`/w/${SIDE}`));
+    expect(history.length).toBe(before);
+    expect(forwarded).toEqual([SIDE]);
+  });
+
+  test('with none remembered, or one since lost, `/` opens the first workspace', async () => {
+    rememberWorkspace(ME.id, '00000000-0000-4000-8000-0000000000ff');
+    renderHome([workspace(WORKSPACE_ID, 'Marrow'), workspace(SIDE, 'Side')]);
+    await waitFor(() => expect(location.pathname).toBe(`/w/${WORKSPACE_ID}`));
+  });
+
+  test('with no workspace, the empty state offers Create workspace in a dialog that Escape closes', async () => {
+    const user = userEvent.setup();
+    renderHome([]);
+    expect(await screen.findByRole('heading', { name: 'No workspace yet.' })).toBeInTheDocument();
+    expect(location.pathname).toBe('/');
+    const create = screen.getByRole('button', { name: 'Create workspace' });
+    await user.click(create);
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+});

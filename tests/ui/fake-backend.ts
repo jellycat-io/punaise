@@ -1,0 +1,134 @@
+// An in-memory stand-in for the query layer (src/db/board.ts), for
+// component tests: the board's loaders read `backend`, its writes change it, and a test makes
+// the next write fail to see the board roll back. Everything else in board.ts stays real.
+import { mock } from 'bun:test';
+import { ME_ID } from './fake-supabase.ts';
+import * as real from '@/db/board.ts';
+import * as realNotifications from '@/db/notifications.ts';
+import type { BoardCard, Card, Column, Profile, Workspace } from '@/db/board.ts';
+
+const actual = { ...real };
+const notificationsActual = { ...realNotifications };
+
+export const ME: Profile = { id: ME_ID, display_name: 'Max', avatar_url: null };
+export const WORKSPACE_ID = '00000000-0000-4000-8000-0000000000a1';
+
+const iso = '2026-12-24T10:00:00.000Z';
+
+export function column(name: string, position: number, extra: Partial<Column> = {}): Column {
+  return {
+    id: `00000000-0000-4000-8000-${String(100 + position).padStart(12, '0')}`,
+    workspace_id: WORKSPACE_ID,
+    name,
+    position,
+    done: false,
+    ready: false,
+    ...extra,
+  };
+}
+
+let cards = 0;
+export function card(title: string, columnId: string, position: number): BoardCard {
+  cards += 1;
+  return {
+    id: `00000000-0000-4000-8000-${String(900 + cards).padStart(12, '0')}`,
+    workspace_id: WORKSPACE_ID,
+    column_id: columnId,
+    title,
+    description: '',
+    position,
+    created_by: ME.id,
+    created_at: iso,
+    updated_at: iso,
+    archived_at: null,
+    blocked_at: null,
+    blocked_reason: null,
+    priority: 'none',
+    due_on: null,
+    assignee_id: null,
+    milestone_id: null,
+    blocked_by: [],
+    blocks: [],
+    links: [],
+    labels: [],
+    checklist: [],
+  };
+}
+
+export const backend = {
+  workspaces: [] as Workspace[],
+  columns: [] as Column[],
+  cards: [] as BoardCard[],
+  /** The next write is refused with this error, once. */
+  refuseNext: null as Error | null,
+  /** Each write, as the board asked for it. */
+  writes: [] as { fn: string; args: unknown[] }[],
+};
+
+/** A board with `columns` and their cards, as the database would hold it. */
+export function seed(columns: Column[], boardCards: BoardCard[]): void {
+  backend.workspaces = [{ id: WORKSPACE_ID, name: 'Marrow', created_by: ME.id, created_at: iso, repository: null }];
+  backend.columns = columns;
+  backend.cards = boardCards;
+  backend.refuseNext = null;
+  backend.writes = [];
+}
+
+const sorted = (list: BoardCard[]) => list.toSorted((a, b) => a.position - b.position);
+
+function write<T>(fn: string, args: unknown[], apply: () => T): Promise<T> {
+  backend.writes.push({ fn, args });
+  const refusal = backend.refuseNext;
+  backend.refuseNext = null;
+  return refusal ? Promise.reject(refusal) : Promise.resolve(apply());
+}
+
+const positionOf = (id: string | null) => backend.cards.find((c) => c.id === id)?.position;
+
+function moveTo(cardId: string, columnId: string, position: number): Card {
+  const found = backend.cards.find((c) => c.id === cardId);
+  if (!found) throw new real.NotFoundError('move card');
+  Object.assign(found, { column_id: columnId, position });
+  return found;
+}
+
+mock.module('@/db/board.ts', () => ({
+  ...actual,
+  listWorkspaces: async () => structuredClone(backend.workspaces),
+  myRole: async () => 'owner',
+  listColumns: async () => structuredClone(backend.columns).toSorted((a, b) => a.position - b.position),
+  listCards: async () => structuredClone(sorted(backend.cards)),
+  listMembers: async () => [ME],
+  listLabels: async () => [],
+  listMilestones: async () => [],
+  listClaims: async () => [],
+  readCard: async () => Promise.reject(new real.NotFoundError('read card')),
+  moveCard: (_db: unknown, cardId: string, columnId: string) =>
+    write('moveCard', [cardId, columnId], () => moveTo(cardId, columnId, Date.now() / 1000)),
+  moveCardBetween: (
+    _db: unknown,
+    cardId: string,
+    columnId: string,
+    slot: { above: string | null; below: string | null },
+  ) =>
+    write('moveCardBetween', [cardId, columnId, slot], () =>
+      moveTo(
+        cardId,
+        columnId,
+        actual.positionBetween(positionOf(slot.above), positionOf(slot.below), Date.now() / 1000),
+      ),
+    ),
+}));
+
+export { auth } from './fake-supabase.ts';
+
+mock.module('@/db/notifications.ts', () => ({
+  ...notificationsActual,
+  listNotifications: async () => [],
+  unreadNotificationCount: async () => 0,
+  readCardNotifications: async () => {},
+  readNotifications: async () => {},
+  readAllNotifications: async () => {},
+}));
+
+mock.module('@/db/profile.ts', () => ({ myProfile: async () => ME }));

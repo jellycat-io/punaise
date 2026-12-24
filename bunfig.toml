@@ -3,3 +3,8 @@
 minimumReleaseAge = 86400
 # `bun add` writes the exact version it installed.
 exact = true
+
+[test]
+# Component tests need the DOM preload and run apart, in `bun run test:ui`, whose own
+# --path-ignore-patterns replaces this list (end-to-end files end in .e2e.ts, which bun never runs).
+pathIgnorePatterns = ["tests/ui/**"]
