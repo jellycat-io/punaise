@@ -353,10 +353,10 @@ Unlinking: Settings, "Disconnect" per installation (owner, web), which removes t
 installation. Uninstalling on GitHub removes everything (below).
 
 Probe 1: the install page's redirect carries `code`, `installation_id` and `setup_action`, not
-`state`; hence the bounce in step 2. Not verified: that the authorize page, right after an install,
-sends the person straight back with `state` and without asking again (probe: open
-`/login/oauth/authorize?client_id=…&state=x` just after installing and look at the redirect), and
-that `/user/installations/{id}/repositories` lists only the repositories the person can reach in an
+`state`; hence the bounce in step 2. The authorize page, opened just after an install in the same
+browser, sends the person straight back with no prompt, carrying `code`, `state` and
+`iss=https://github.com/login/oauth` (RFC 9207's issuer); the callback refuses any other issuer.
+Not verified: that `/user/installations/{id}/repositories` lists only the repositories the person can reach in an
 organization's installation (probe 3; no second account to run it with yet).
 
 ## Status refresh and backfill
@@ -476,14 +476,17 @@ Under "GitHub repository", owners only:
 
 Each link reads `owner/repo#12 · PR`, then a state badge (`Badge`) with a glyph and a word: Open,
 Draft, Merged, Closed; then checks: "Checks passing", "Checks failing (2)", "Checks running (1 of
-4)", or nothing when none ran. No status yet: no badge. Repository not covered: "No live status"
-with a tooltip "Link the GitHub App to this workspace in Settings" for owners.
+4)", or nothing when none ran, the failing one in the destructive badge. No status yet: no badge.
+Repository not covered: the plain words "No live status" (no tooltip: a label that takes no focus
+cannot show one to a keyboard). Opening a card asks `/github/refresh` for it when a covered link
+was never read or its status is older than 10 minutes; adding a link asks too.
 
-- The tile keeps one pull request glyph; with one link it gains the state glyph, with several the
-  most urgent one (failing checks, then open, draft, merged). "Merged, criteria unmet" shows as a
-  small warning glyph with its words in the screen-reader text.
-- The sheet's live region says a status change on the open card: "owner/repo#12 merged.", once per
-  change, never on load.
+- The tile's glyph is the state of its most urgent pull request (failing checks on an open one,
+  then open, draft, merged, closed), with a failing-checks glyph beside it, and the same words in
+  its screen-reader text ("3 links, open, checks failing"). "Merged, criteria unmet" (ship 2)
+  shows as a small warning glyph with its words in the screen-reader text.
+- The sheet's live region says a status change on the open card, a first status included:
+  "owner/repo#12 merged.", once per change, never on load nor for a link just added.
 
 ## Accessibility
 
@@ -501,9 +504,15 @@ with a tooltip "Link the GitHub App to this workspace in Settings" for owners.
 
 | Tool | Grant | Change |
 | --- | --- | --- |
-| `read_card` | read | each link adds `status: {state, checks: {state, passed, failed, running}, updated_at} \| null`, and the card adds `merged_with_unmet_criteria: boolean` |
+| `read_card` | read | each link adds `status: {state, checks: {state, passed, failed, running}, updated_at} \| null`; ship 2's card moves add the card's `merged_with_unmet_criteria: boolean` |
 | `list_cards`, `search_cards` | read | unchanged |
-| `link_card` | comment | after adding, asks `/github/refresh` for the card, best effort; the link is returned whatever happens |
+| `link_card` | comment | after adding a covered link, asks `/github/refresh` for the card with the client's own token and waits up to 2 s, best effort; the link is returned whatever happens, with its status when it came |
+
+`link_card`'s refresh goes through the public `/github/refresh`, so it shares the "GitHub routes"
+firewall budget of the function's egress addresses: past it the refresh is refused and the link
+comes back with `status: null`, its status arriving on the webhook or the next read. Not verified on
+Vercel: whether those calls share one address (probe: 31 `link_card` calls in a minute on a
+covered repository, then the firewall log).
 
 No tool reads or changes installations or card-move rules. Tool count unchanged.
 
@@ -585,10 +594,11 @@ No real GitHub call in CI: GitHub is a `fetch` the tests replace.
 
 Nothing below is done by a session; each step is the owner's.
 
-1. **Create the App** under the `jellycat-io` organization: its Settings → Developer settings →
-   GitHub Apps → New GitHub App.
-   - **Name:** Punaise (or as free); **Homepage URL:** `https://punaise.jellycat.fr`.
-   - **Callback URL:** `https://punaise.jellycat.fr/github/callback`; **Expire user authorization
+1. **The App** is `punaise-app` (`https://github.com/apps/punaise-app`), owned by the `jellycat-io`
+   organization (Settings → Developer settings → GitHub Apps), with these settings:
+   - **Homepage URL:** `https://punaise.jellycat.fr`.
+   - **Callback URL:** `https://punaise.jellycat.fr/github/callback` alone (a local callback added
+     for a probe is removed); **Expire user authorization
      tokens:** on; **Request user authorization (OAuth) during installation:** on; **Enable Device
      Flow:** off.
    - **Setup URL:** left empty (the OAuth-during-install option sends people to the callback);
@@ -608,7 +618,10 @@ Nothing below is done by a session; each step is the owner's.
    `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`
    (the PEM, converted to PKCS#8: `openssl pkcs8 -topk8 -nocrypt -in key.pem`),
    `GITHUB_WEBHOOK_SECRET`, `GITHUB_INGEST_SECRET` (`openssl rand -hex 32`), and
-   `VITE_GITHUB_APP_SLUG` (not secret: the App's URL name).
+   `VITE_GITHUB_APP_SLUG=punaise-app` (not secret: the App's URL name). Until these are deployed,
+   every webhook delivery fails with 500 or 503 and GitHub does not resend it, so an installation
+   made before then leaves no row: it is linked again from Punaise (Update repositories) once the
+   deployment is live.
 4. **Supabase:** after the migration, in the SQL editor:
    `select private.set_github_ingest_secret('<the GITHUB_INGEST_SECRET value>');`
 5. **Firewall:** the "GitHub routes" rule (above), in the Vercel project's settings.
@@ -633,7 +646,12 @@ Each slice: its tests, its migration where it has one, the README, `docs/auth.md
    `check_run` `completed` for a GitHub Actions run; (3) `/user/installations/{id}/repositories`
    lists only what an organization member can reach; (4) a failed RPC leaves no parameter in the
    Postgres logs (local: none; production: the owner's `show` above). Each answer goes into this plan, and the plan changes
-   where an answer says no.
+   where an answer says no. (1): no, `state` does not come back, hence the bounce through the
+   authorize page (Linking, step 2). (2): read in the App's Recent Deliveries after the next
+   push to `jellycat-io/punaise`. (3): not verified, with no second GitHub account to run it;
+   GitHub documents the endpoint as listing the repositories the user's token has explicit
+   access to in the installation ("List repositories accessible to the user access token",
+   docs.github.com/en/rest/apps/installations). (4): local, none.
 1. **The cache and the ingest** (`20261224000000_github_cache.sql`). The tables (coverage's
    included, written by slice 3's linking), enums,
    `activity.source` and its check, `private.log_with`, the ingest functions with the secret's

@@ -168,6 +168,17 @@ for (const [theme, selector] of [
         4.5,
       ]),
     ),
+    // A link's pull request badges on the card sheet (--popover): state and checks in full text on
+    // an outline (decorative: the word carries the state), failing checks in the destructive colour on its own tint (10% light, 20% dark).
+    ['pull request badge text on the sheet', c('foreground'), c('popover'), 4.5],
+    [
+      'failing checks badge text on the sheet',
+      c('destructive'),
+      over(c('destructive'), theme === 'light' ? 0.1 : 0.2, c('popover')),
+      4.5,
+    ],
+    // The tile's status glyph is muted text on the card.
+    ['pull request status glyph on a tile', c('muted-foreground'), c('card'), 3],
     // A label chip: its colour's strong shade on its tint, as text, and the tint against the tile.
     ...LABEL_COLORS.map((l): [string, Rgb, Rgb, number] => [
       `${l} label text on its tint`,

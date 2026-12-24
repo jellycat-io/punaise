@@ -60,13 +60,15 @@ const handoffItems = (what: string) => z.array(z.string().trim().min(1).max(1000
 export type McpConfig = {
   supabaseUrl: string;
   supabaseKey: string;
-  /** The web app's origin, for card links. */
+  /** The web app's origin, for card links and the GitHub App's refresh. */
   appUrl: string;
+  /** The refresh's fetch; tests replace it. */
+  fetch?: typeof fetch;
   /** Logs one line per request and per tool call; see docs/debugging.md. */
   log?: (line: string) => void;
 };
 
-type Caller = { userId: string; clientId: string; db: board.Db };
+type Caller = { userId: string; clientId: string; db: board.Db; token: string };
 
 const text = (value: unknown) => ({
   content: [{ type: 'text' as const, text: typeof value === 'string' ? value : JSON.stringify(value, null, 2) }],
@@ -104,7 +106,23 @@ const linkOut = (l: board.CardLink) => ({
   url: l.url,
   by: l.author?.display_name,
   via: l.client_name ?? 'web',
+  // The GitHub App's last read of the pull request; null where it keeps none.
+  status: l.status
+    ? {
+        state: l.status.state,
+        checks: {
+          state: l.status.checks ?? 'none',
+          passed: l.status.checks_passed,
+          failed: l.status.checks_failed,
+          running: l.status.checks_running,
+        },
+        updated_at: l.status.fetched_at,
+      }
+    : null,
 });
+
+/** How long `link_card` waits for the GitHub App to read a new link before answering without it. */
+const REFRESH_WAIT_MS = 2000;
 
 /** A column named by id or by name, case ignored, among the workspace's columns in order. */
 function findColumn(columns: board.Column[], column: string): board.Column {
@@ -535,7 +553,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       description:
         'A card in full: description, `criteria` (its acceptance criteria, each `{id, text, met, met_at, evidence}`: ' +
         'what done means for the card), column, fields, its claim, `blocked_by` and `blocks` (each `{id, link, title, ' +
-        'open, archived}`; an open blocker holds the card back), the checklist, GitHub links, comments (handoffs ' +
+        'open, archived}`; an open blocker holds the card back), the checklist, GitHub links (each with its live status where the GitHub App reads it, else null), comments (handoffs ' +
         'included) and activity. ' +
         'Start here when given a card link as task context: the latest handoff says where to pick up. A claim held ' +
         'through this client shows its `id` (needed to renew and release it) and `mine: true`.',
@@ -656,13 +674,25 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     'link_card',
     {
       description:
-        'Pins a GitHub pull request to a card (only pull requests for now). Only the URL is stored: ' +
-        'Punaise calls no GitHub API and needs no GitHub permission.',
+        'Pins a GitHub pull request to a card (only pull requests for now). It needs no GitHub permission. ' +
+        'Where the workspace has linked the Punaise GitHub App to the repository, the link comes back with ' +
+        'its live status (state and checks) when the client also has the read grant, else with status null.',
       inputSchema: { card: cardInput, url: urlInput },
     },
-    run('link_card', async ({ card, url }: { card: string; url: string }) =>
-      linkOut(await board.addLink(db, cardRef(card), githubLink(url))),
-    ),
+    run('link_card', async ({ card, url }: { card: string; url: string }) => {
+      const id = cardRef(card);
+      const added = await board.addLink(db, id, githubLink(url));
+      if (!added.covered) return linkOut(added);
+      // The App reads it now, best effort: the link is returned whatever happens.
+      await (config.fetch ?? fetch)(`${config.appUrl}/github/refresh`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${caller.token}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ card: id }),
+        signal: AbortSignal.timeout(REFRESH_WAIT_MS),
+      }).catch(() => null);
+      const fresh = (await board.readCard(db, id)).links.find((l) => l.id === added.id);
+      return linkOut(fresh ?? added);
+    }),
   );
 
   server.registerTool(
@@ -1463,7 +1493,7 @@ export function createMcpHandler(config: McpConfig): (req: Request) => Promise<R
     };
     // A web-session token has no client: refusing it keeps every MCP change attributable.
     if (!claims.client_id) return 'not an OAuth client token: authorize this client through the app';
-    return { userId: data.user.id, clientId: claims.client_id, db };
+    return { userId: data.user.id, clientId: claims.client_id, db, token };
   }
 
   return async (req: Request) => {

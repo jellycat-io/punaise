@@ -76,8 +76,11 @@ Tools: `list_workspaces` (with each workspace's GitHub repository, when its owne
 links, checklist and dependencies both ways), `create_card` (with any of the card's fields, a checklist and acceptance criteria), `comment_on_card` (with an optional structured `handoff`, whose pull request
 URLs are also pinned to the card), `link_card` and `unlink_card` (a full GitHub pull request URL; only pull requests for now, and not
 the short `owner/repo#12`), `move_card` (into the done column only once every acceptance criterion is met, unless `force: true`, which the card records), `update_card` (a card's title, description, priority, due date, assignee, block, labels, milestone, and its acceptance criteria as a whole list, matched by text), `add_checklist_item`, `update_checklist_item` and `remove_checklist_item` (for checklist items and acceptance criteria alike; a met criterion takes evidence: a note, an https link, or both), `add_dependency` and `remove_dependency` (a card waits on another of its workspace, never in a loop, at most 20 blockers; a blocker stays open while it is outside the done column and not archived; both also need `read`) and `archive_card` (under the `manage_cards` grant; no tool deletes a card), `create_column`, `update_column` (rename, or mark the done or ready column), `move_column`, `delete_column` (an empty column only), `create_label`, `update_label`, `delete_label`, `create_milestone` and `update_milestone` (rename, due date, order, close or reopen; under the `manage_board` grant; a milestone is deleted only on the web), and `next_card`, `claim_card`, `renew_claim` and `release_card` under the `claim` grant (`next_card` also needs `read`): `next_card` claims the top card of the ready column (the one named in the call, else the marked one, else one named Ready) by priority, due date and board order, skipping blocked, claimed, waiting and others' cards; a claim lasts 4 hours unless the call says 15 minutes to 12 hours, the holder's own writes on the card renew it, and moving the card to the done column or archiving it releases it. Every tool that takes a card takes its id or its board link.
-Linking needs the `comment` grant and no GitHub permission: Punaise stores the URL's parts and
-calls no GitHub API.
+Linking needs the `comment` grant and no GitHub permission: Punaise stores the URL's parts. Where
+a workspace owner has linked the Punaise GitHub App to the repository, each pull request link
+shows its state and checks, on the card, the tile and in `read_card` (`docs/plans/github-app.md`,
+`docs/auth.md` §3); `link_card` returns the new link with its status when the App reads it within
+2 s.
 
 ## Check
 
@@ -103,8 +106,8 @@ shows both clients' changes, and neither client can reach a workspace it was not
 | `src/db/` | the board queries shared by the web and MCP, generated database types |
 | `src/domain/` | pure rules: GitHub links and repositories, handoff format, card filters, palette commands, shortcuts, activity runs |
 | `src/components/ui/` | shadcn/ui parts |
-| `server/` | the MCP server (`mcp.ts`) and its local entry (`dev.ts`) |
-| `api/` | Vercel's entry for the MCP server |
+| `server/` | the MCP server (`mcp.ts`), the GitHub App's routes (`github*.ts`) and their local entry (`dev.ts`) |
+| `api/` | Vercel's entries for the MCP server and the GitHub App |
 | `build/` | build-time code: the Content-Security-Policy written into `index.html` |
 | `supabase/` | local config and migrations (schema, RLS, triggers) |
 | `scripts/` | `mcp-client.ts`, the debugging MCP client |

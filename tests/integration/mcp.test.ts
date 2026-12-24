@@ -14,11 +14,16 @@ import {
   DB_URL,
   PUBLISHABLE_KEY,
   SUPABASE_URL,
+  GITHUB_INGEST_SECRET,
   authorize,
   cleanUp,
+  coverRepos,
+  githubId,
+  githubInstallation,
   join,
   registerClient,
   testUser,
+  useIngestSecret,
   userClient,
 } from './oauth-fixture.ts';
 
@@ -53,6 +58,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
   let server: ReturnType<typeof Bun.serve>;
   let base: string;
   const logs: string[] = [];
+  /** What the GitHub App's refresh was asked, and what it does in the cache when asked. */
+  const refreshes: { url: string; auth: string | null; body: unknown }[] = [];
+  let onRefresh: (() => Promise<void>) | null = null;
 
   beforeAll(() => {
     const handle = createMcpHandler({
@@ -60,6 +68,15 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       supabaseKey: PUBLISHABLE_KEY,
       appUrl: APP,
       log: (l) => logs.push(l),
+      fetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
+        refreshes.push({
+          url: String(input),
+          auth: new Headers(init?.headers).get('authorization'),
+          body: JSON.parse(String(init?.body)),
+        });
+        await onRefresh?.();
+        return Response.json({ refreshed: 1 });
+      }) as typeof fetch,
     });
     server = Bun.serve({ hostname: '127.0.0.1', port: 0, fetch: handle });
     base = `http://127.0.0.1:${server.port}`;
@@ -1049,6 +1066,54 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       ['link.removed', claude.clientId, 'Claude Code'],
     ]);
     expect(linkActivity[0]?.data).toMatchObject({ kind: 'pr', owner: 'salty-max', repo: 'marrow', ref: '12' });
+  });
+
+  test('a covered link comes back with its live status, read through the App with the client’s own token', async () => {
+    await useIngestSecret();
+    const max = await testUser('max');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Linked' });
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    await coverRepos(marrow.id, installation, max.id, [repo.id]);
+    const claude = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment']);
+    const mcp = await connect(claude.token);
+    refreshes.length = 0;
+    onRefresh = async () => {
+      const { error } = await userClient().rpc('github_pr_status', {
+        secret: GITHUB_INGEST_SECRET,
+        installation,
+        repo_id: repo.id,
+        owner: repo.owner,
+        repo: repo.name,
+        number: 12,
+        state: 'open',
+        head_sha: 'a'.repeat(40),
+        pr_updated_at: '2026-12-24T10:00:00Z',
+      });
+      if (error) throw error;
+    };
+    try {
+      const linked = json(
+        await call(mcp, 'link_card', { card: card.id, url: 'https://github.com/salty-max/marrow/pull/12' }),
+      );
+      expect(refreshes).toEqual([
+        { url: `${APP}/github/refresh`, auth: `Bearer ${claude.token}`, body: { card: card.id } },
+      ]);
+      expect(linked).toMatchObject({
+        label: 'salty-max/marrow#12',
+        status: { state: 'open', checks: { state: 'none', passed: 0, failed: 0, running: 0 } },
+      });
+      // Not covered: no refresh asked, and no status.
+      refreshes.length = 0;
+      const other = json(await call(mcp, 'link_card', { card: card.id, url: 'https://github.com/o/r/pull/3' }));
+      expect(other).toMatchObject({ label: 'o/r#3', status: null });
+      expect(refreshes).toEqual([]);
+      const read = json(await call(mcp, 'read_card', { card: card.id })) as { links: { status: unknown }[] };
+      expect(read.links.map((l) => l.status === null)).toEqual([false, true]);
+    } finally {
+      onRefresh = null;
+    }
   });
 
   test("a handoff's pull request links become card links, and its text stays as it was", async () => {

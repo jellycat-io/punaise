@@ -1799,3 +1799,8 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   one merged; a merge with unmet criteria notifies and shows a marker derived at read time, and
   the card stays.
 - **Two ships:** status first (no card ever moves), card moves after it has run a while.
+- **Linking never exchanges a code it cannot tie to the browser** (the owner's call: "Confirm the
+  bounce"). GitHub's install page comes back without `state`, so the callback sends the person
+  once through the authorize page with the linking cookie's nonce as `state`, and exchanges only
+  the code that comes back with it. Why: a code that arrives with the cookie alone could be an
+  attacker's, filling the owner's linking with the attacker's installations.

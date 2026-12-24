@@ -19,18 +19,11 @@ import {
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { sentence } from '@/lib/utils.ts';
+import { askGithubRefresh, GITHUB_APP_SLUG, sessionToken } from '@/lib/github-app.ts';
 
-const APP_SLUG = import.meta.env.VITE_GITHUB_APP_SLUG;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const repositories = (n: number) => (n === 1 ? '1 repository' : `${n} repositories`);
-
-async function sessionToken(): Promise<string> {
-  const { data } = await supabase.auth.getSession();
-  const token = data.session?.access_token;
-  if (!token) throw new Error('You are signed out. Sign in again.');
-  return token;
-}
 
 /** Asks the server for a linking and goes to GitHub. */
 async function connect(workspaceId: string, existing: boolean): Promise<void> {
@@ -44,15 +37,6 @@ async function connect(workspaceId: string, existing: boolean): Promise<void> {
   if (!res.ok || !body.url)
     throw new Error(body.error ? sentence(body.error) : 'GitHub could not be reached. Try again.');
   location.assign(body.url);
-}
-
-/** Reads the workspace's links again on GitHub, once its installations changed; best effort. */
-async function refreshWorkspace(workspaceId: string): Promise<void> {
-  await fetch('/github/refresh', {
-    method: 'POST',
-    headers: { authorization: `Bearer ${await sessionToken()}`, 'content-type': 'application/json' },
-    body: JSON.stringify({ workspace: workspaceId }),
-  }).catch(() => undefined);
 }
 
 export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
@@ -76,7 +60,7 @@ export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
     [workspaceId],
   );
   useEffect(() => {
-    if (!APP_SLUG) return;
+    if (!GITHUB_APP_SLUG) return;
     let live = true;
     listGithubInstallations(supabase, workspaceId).then(
       (found) => live && setLinks(found),
@@ -105,7 +89,7 @@ export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
       <h2 id={ids.heading} ref={heading} tabIndex={-1} className="text-sm font-semibold outline-none">
         GitHub App
       </h2>
-      {!APP_SLUG ? (
+      {!GITHUB_APP_SLUG ? (
         <p className="text-sm text-muted-foreground">The GitHub App is not set up on this server.</p>
       ) : (
         <>
@@ -119,7 +103,7 @@ export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
               onLinked={async (linked) => {
                 notifySuccess(linked === 1 ? 'Linked 1 installation.' : `Linked ${linked} installations.`);
                 await load();
-                void refreshWorkspace(workspaceId);
+                void askGithubRefresh({ workspace: workspaceId });
               }}
               onClose={() => {
                 navigate(`/w/${workspaceId}/settings`, { replace: true });

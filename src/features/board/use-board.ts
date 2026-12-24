@@ -169,6 +169,12 @@ export function useBoard(workspaceId: string, cardId: string | null) {
         { event: 'INSERT', schema: 'public', table: 'activity', filter: `workspace_id=eq.${workspaceId}` },
         refresh.request,
       )
+      // The GitHub App changed a linked pull request's status; it writes no activity row for that.
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'github_card_signals', filter: `workspace_id=eq.${workspaceId}` },
+        refresh.request,
+      )
       .subscribe();
     return () => {
       live = false;

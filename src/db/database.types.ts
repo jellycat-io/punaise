@@ -748,7 +748,7 @@ isOneToOne: false
                   ]
                 },"card_link_status": {
                   Row: {
-                    "card_id": string,"checks": Database["public"]['Enums']["checks_state"] | null,"checks_failed": number,"checks_passed": number,"checks_running": number,"fetched_at": string,"link_id": string,"state": Database["public"]['Enums']["pr_state"],"workspace_id": string
+                    "card_archived": boolean | null,"card_id": string,"checks": Database["public"]['Enums']["checks_state"] | null,"checks_failed": number | null,"checks_passed": number | null,"checks_running": number | null,"covered": boolean | null,"fetched_at": string | null,"link_id": string,"state": Database["public"]['Enums']["pr_state"] | null,"workspace_id": string
                   }
                   ComputedFields: never
                   Relationships: [

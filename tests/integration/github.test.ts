@@ -251,7 +251,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('github status cache', () => {
     expect(await rows(ana.db)).toEqual([{ repo_id: repo.id, number: 12 }]);
     expect(await rows(eve.db)).toEqual([]);
     expect((await board.readCard(eve.db, eves.card.id)).links.map((l) => l.status)).toEqual([null, null]);
-    expect((await eve.db.from('card_link_status').select('*')).data).toEqual([]);
+    expect((await eve.db.from('card_link_status').select('*').not('state', 'is', null)).data).toEqual([]);
 
     const reader = await grantedClient(max, covered.ws.id, ['read']);
     expect(await rows(reader)).toEqual([{ repo_id: repo.id, number: 12 }]);
@@ -457,6 +457,30 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('github status cache', () => {
     expect((await max.db.rpc('github_links_to_refresh', { ws: ws.id })).data).toHaveLength(1);
     expect((await max.db.rpc('github_links_to_refresh', {})).data).toEqual([]);
     expect((await eve.db.rpc('github_links_to_refresh', { card: card.id })).data).toEqual([]);
+  });
+
+  test('the card and the board read each link’s status and whether its repository is covered', async () => {
+    const max = await testUser('max');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const { ws, card } = await linked(max, 'salty-max', 'marrow');
+    await board.addLink(max.db, card.id, { kind: 'pr', owner: 'o', repo: 'r', ref: '3' });
+    const before = await board.readCard(max.db, card.id);
+    expect(before.links.map((l) => [l.covered, l.status])).toEqual([
+      [false, null],
+      [false, null],
+    ]);
+    await coverRepos(ws.id, installation, max.id, [repo.id]);
+    expect((await board.readCard(max.db, card.id)).links.map((l) => l.covered)).toEqual([true, false]);
+    await status(installation, repo, 12, 'draft', '2026-12-24T10:00:00Z');
+    await checks(installation, repo.id, SHA_A, '2026-12-24T10:01:00Z', [1, 1, 0]);
+    const [first] = (await board.readCard(max.db, card.id)).links;
+    expect(first?.status).toMatchObject({ state: 'draft', checks: 'failing', checks_passed: 1, checks_failed: 1 });
+    const [tile] = await board.listCards(max.db, ws.id);
+    expect(tile?.links).toEqual([
+      { ref: '12', status: { state: 'draft', checks: 'failing' } },
+      { ref: '3', status: null },
+    ]);
   });
 
   test('a pull request GitHub cannot find is not asked again for ten minutes, unless it shows up', async () => {

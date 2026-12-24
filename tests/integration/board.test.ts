@@ -96,7 +96,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('board rules', () => {
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Linked' });
     const added = await board.addLink(max.db, card.id, { owner: 'o', repo: 'r', kind: 'pr', ref: '3' });
-    expect((await board.listCards(max.db, marrow.id))[0]?.links).toEqual([{ ref: '3' }]);
+    expect((await board.listCards(max.db, marrow.id))[0]?.links).toEqual([{ ref: '3', status: null }]);
     await board.removeLink(max.db, added.id);
 
     const seen = await board.readCard(max.db, card.id);

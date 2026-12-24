@@ -8,7 +8,6 @@ import { EMPTY_VIEW, filterCards, sortCards, type CardView } from '../domain/car
 
 export type Db = SupabaseClient<Database>;
 type Tables = Database['public']['Tables'];
-type Views = Database['public']['Views'];
 export type Workspace = Tables['workspaces']['Row'];
 export type Column = Tables['columns']['Row'];
 export type Card = Tables['cards']['Row'];
@@ -16,15 +15,24 @@ export type Profile = Pick<Tables['profiles']['Row'], 'id' | 'display_name' | 'a
 export type Priority = Database['public']['Enums']['card_priority'];
 export type Comment = Tables['comments']['Row'] & { author: Profile | null };
 export type Activity = Tables['activity']['Row'] & { actor: Profile | null };
+/** A pull request's state and checks as the App last read them. */
+export type LinkStatus = {
+  state: Database['public']['Enums']['pr_state'];
+  checks: Database['public']['Enums']['checks_state'] | null;
+  checks_passed: number;
+  checks_failed: number;
+  checks_running: number;
+  fetched_at: string;
+};
 /**
- * A pull request's live state and checks, from the GitHub App's cache: null until the App has
- * read it, or when the link's workspace does not cover its repository.
+ * A link with its live status: null until the App has read it, and `covered` false where the
+ * workspace has not linked the App to the link's repository, so no status will come.
  */
-export type LinkStatus = Pick<
-  Views['card_link_status']['Row'],
-  'state' | 'checks' | 'checks_passed' | 'checks_failed' | 'checks_running' | 'fetched_at'
->;
-export type CardLink = Tables['card_links']['Row'] & { author: Profile | null; status: LinkStatus | null };
+export type CardLink = Tables['card_links']['Row'] & {
+  author: Profile | null;
+  status: LinkStatus | null;
+  covered: boolean;
+};
 /** A card as the board draws it: with its links' refs, for the tile's badge. */
 export type Label = Tables['labels']['Row'];
 export type LabelColor = Database['public']['Enums']['label_color'];
@@ -49,7 +57,8 @@ export type Dependencies = { blocked_by: DependencyRef[]; blocks: DependencyRef[
 export type DependencyRow = Database['public']['Views']['card_dependency_state']['Row'];
 export type BoardCard = Card &
   Dependencies & {
-    links: Pick<CardLink, 'ref'>[];
+    /** Each link's number, and its state and checks where the GitHub App keeps them. */
+    links: (Pick<CardLink, 'ref'> & { status: Pick<LinkStatus, 'state' | 'checks'> | null })[];
     labels: CardLabelRef[];
     checklist: ChecklistProgress[];
   };
@@ -288,11 +297,11 @@ export async function listCards(
   workspaceId: string,
   filter?: { view: CardView } & ViewContext,
 ): Promise<BoardCard[]> {
-  const [rows, dependencies] = await Promise.all([
+  const [rows, dependencies, statuses] = await Promise.all([
     db
       .from('cards')
       .select(
-        '*, links:card_links(ref), labels:card_labels(label_id), checklist:checklist_progress(done, total, criteria_met, criteria_total)',
+        '*, links:card_links(id, ref), labels:card_labels(label_id), checklist:checklist_progress(done, total, criteria_met, criteria_total)',
       )
       .eq('workspace_id', workspaceId)
       .is('archived_at', null)
@@ -304,8 +313,22 @@ export async function listCards(
       .order('created_at', { referencedTable: 'card_labels' })
       .order('label_id', { referencedTable: 'card_labels' }),
     listDependencies(db, workspaceId),
+    db
+      .from('card_link_status')
+      .select('link_id, state, checks')
+      .eq('workspace_id', workspaceId)
+      .eq('card_archived', false)
+      .not('state', 'is', null),
   ]);
-  const cards = must(rows, 'list cards').map((c) => ({ ...c, ...dependenciesOf(c.id, dependencies) }));
+  const byLink = new Map(must(statuses, 'list cards').map((r) => [r.link_id, r]));
+  const cards = must(rows, 'list cards').map(({ links, ...c }) => ({
+    ...c,
+    links: links.map(({ id, ref }) => {
+      const r = byLink.get(id);
+      return { ref, status: r?.state ? { state: r.state, checks: r.checks } : null };
+    }),
+    ...dependenciesOf(c.id, dependencies),
+  }));
   if (!filter) return cards;
   // A list, not a single row: a workspace may have no done column.
   const [done] = must(
@@ -413,18 +436,32 @@ const dependencyRef = (
 async function withStatus(
   db: SupabaseClient<Database>,
   cardId: string,
-  links: Omit<CardLink, 'status'>[],
+  links: Omit<CardLink, 'status' | 'covered'>[],
 ): Promise<CardLink[]> {
   if (links.length === 0) return [];
-  const statuses = must(
+  const rows = must(
     await db
       .from('card_link_status')
-      .select('link_id, state, checks, checks_passed, checks_failed, checks_running, fetched_at')
+      .select('link_id, state, checks, checks_passed, checks_failed, checks_running, fetched_at, covered')
       .eq('card_id', cardId),
     'read link status',
   );
-  const byLink = new Map(statuses.map(({ link_id, ...status }) => [link_id, status]));
-  return links.map((l) => ({ ...l, status: byLink.get(l.id) ?? null }));
+  const byLink = new Map(rows.map((r) => [r.link_id, r]));
+  return links.map((l) => {
+    const r = byLink.get(l.id);
+    const status: LinkStatus | null =
+      r?.state && r.fetched_at
+        ? {
+            state: r.state,
+            checks: r.checks,
+            checks_passed: r.checks_passed ?? 0,
+            checks_failed: r.checks_failed ?? 0,
+            checks_running: r.checks_running ?? 0,
+            fetched_at: r.fetched_at,
+          }
+        : null;
+    return { ...l, status, covered: r?.covered === true };
+  });
 }
 
 /** One card's links both ways, from a workspace's rows, in the order they were added. */
@@ -711,19 +748,21 @@ export async function addHandoff(db: Db, cardId: string, summary: string, handof
 
 /**
  * Pins a pull request to a card; the workspace, author and client come from the card and the token.
- * A new link has no status until the GitHub App reads it.
+ * A new link has no status until the GitHub App reads it; whether one will come is known at once.
  */
 export async function addLink(db: Db, cardId: string, link: GithubLink): Promise<CardLink> {
-  return { ...must(await linkRpc(db, cardId, link), 'add link'), status: null };
+  const [added] = await withStatus(db, cardId, [must(await linkRpc(db, cardId, link), 'add link')]);
+  if (!added) throw new BoardError('add link: nothing came back');
+  return added;
 }
 
 /** Removes a link; an MCP client may remove only the links it added. */
 export async function removeLink(db: Db, linkId: string): Promise<CardLink> {
-  const removed = must<Omit<CardLink, 'status'>>(
+  const removed = must<Omit<CardLink, 'status' | 'covered'>>(
     await db.from('card_links').delete().eq('id', linkId).select(`*, ${LINK_AUTHOR}`).maybeSingle(),
     'remove link',
   );
-  return { ...removed, status: null };
+  return { ...removed, status: null, covered: false };
 }
 
 /** An installation of the GitHub App linked to a workspace, with how many repositories it covers. */

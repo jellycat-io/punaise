@@ -92,6 +92,17 @@ secret and service-role keys are never set anywhere at runtime.
     certificate issued.
 12. **Production**, on the owner's go: `vercel deploy --prod`, read the build log for the publisher
     check, then the DNS record, then the smoke test on `https://punaise.jellycat.fr`.
+13. **The GitHub App** (`punaise-app`, owned by `jellycat-io`), for live pull request status: its
+    settings, keys and rotation are in `docs/plans/github-app.md`, "The owner's setup". In order:
+    the migrations through `github_card_status` (step 2, from a clean clone); in the SQL editor,
+    `select private.set_github_ingest_secret('<GITHUB_INGEST_SECRET>');` and
+    `show log_parameter_max_length_on_error;` (0 keeps a failed call's secret out of the logs);
+    Vercel's production environment gets `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`,
+    `GITHUB_APP_PRIVATE_KEY` (PKCS#8), `GITHUB_WEBHOOK_SECRET`, `GITHUB_INGEST_SECRET` and
+    `VITE_GITHUB_APP_SLUG`; a firewall rule limits `/github/refresh` and `/github/start` per IP;
+    then the deploy, and only then installations linked from a workspace's settings. Verify:
+    `POST /github/refresh` with no token answers 401 (a 404 means the `/github` rewrite is wrong),
+    and a delivery in the App's Recent Deliveries answers 2xx.
 
 ## State
 
@@ -149,6 +160,10 @@ Run it on every new deployment URL (`$URL`).
 - **Logs:** `vercel logs $URL` shows one `[mcp]` line per request, with no token in it.
 
 ## Not verified here
+
+The GitHub App on Vercel: the `/github/:path*` rewrite to `api/github.ts`, the webhook's 2xx, and
+`check_suite` events from GitHub Actions (probe 2). The per-repository narrowing of an
+organization's installation (probe 3, `docs/plans/github-app.md`).
 
 The DPAs (the owner signs Supabase's; Vercel's is part of its terms). Log retention is 1 day at
 both on these plans and the free plan makes no backups (`docs/privacy.md`). The hosted database's locale is en_US.UTF-8, as local, so the not-blank checks behave alike. The Vercel build log prints `TS2688` for the `bun` and `vite/client` type definitions while compiling
