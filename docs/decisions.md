@@ -185,7 +185,7 @@ palette and supersedes the values in "Colours measured, tokens changed to pass".
   filled with `--input` at 30%, so the placeholder there is measured on the blend.
 - Chart colours reach 3:1 on a card in both themes; nothing draws a chart yet.
 
-`tests/contrast.test.ts` pins 106 pairs in light and 111 in dark (dark adds the field blends),
+`tests/contrast.test.ts` pins 111 pairs in light and 116 in dark (dark adds the field blends),
 and the agent hue rule for both.
 
 ## 2026-12-20 · shadcn parts on Base UI, from the CLI, with local adaptations
@@ -1901,3 +1901,22 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   (rename, add a column, pin a card) sit on a card-coloured strip inside the column: 4.77:1 in
   light, 6.21:1 in dark, where the stock red on its tint or on a column measured 4.01:1 and
   4.38:1.
+
+## 2026-12-24 · Chips, sheet headings, the Blocked chip and the mini board
+
+- **A multi-select's chips have an edge** (the owner: "pills are blended in the input bg"). A
+  chip keeps the stock secondary fill, which is within 1.2:1 of the field, and gets a 1 px
+  `muted-foreground` edge, at least 5.27:1 on the field over every surface the part sits on
+  (`tests/contrast.test.ts`). The search input after the chips needs 48 px, so it follows the
+  last chip on its line instead of opening an empty one. Why: a fill alone dark or light enough
+  for 3:1 would outweigh the chip's text.
+- **Every section of the card sheet has the same heading and gap** (the owner: "textarea label is
+  too close from the input. Isn't this serialized ?"). `SheetSection` draws the description,
+  acceptance criteria, checklist, links and dependencies headings as one block, 12 px above the
+  content. Why: the description's label was inline, so its gap never applied.
+- **A tile's Blocked chip shows a plain X** (the owner: "should just be a X or times icon"),
+  keeping the red word in a red outline.
+- **The mini board stacks its cards from the top of each column** (the owner: "a huge gap
+  between two cards in the same column, cards do not move in their columns"). The demo card is
+  the top of Ready and goes last in each column it moves to; the others slide into place by a
+  transform (FLIP), so a step is still not a layout shift.
