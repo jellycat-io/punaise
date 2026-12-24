@@ -1804,3 +1804,26 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   once through the authorize page with the linking cookie's nonce as `state`, and exchanges only
   the code that comes back with it. Why: a code that arrives with the cookie alone could be an
   attacker's, filling the owner's linking with the attacker's installations.
+
+## 2026-12-24 · GitHub links by repository
+
+- **A link matches its repository by GitHub's id first, then by name** (the owner's call: "do it
+  in the same session"). A link keeps the id of the covered repository its name first matched, so
+  a rename or a transfer keeps its status; a link made under a name that no longer exists is
+  resolved once through GitHub's redirect, with a token reaching only the repositories the
+  workspace covers, metadata alone. Why: Marrow moved from `salty-max` to `jellycat-io`, and links
+  by name alone lost their status at every move; the scoped token keeps the resolve from reaching
+  any repository the workspace has not proved (the architect's review).
+- **A workspace links chosen repositories, not whole installations** (the owner's call: "marrow's
+  workspace should not have access to punaise"). The choice lists the repositories GitHub showed
+  the owner, grouped by installation; only the workspace's own repository and those it covers
+  start picked. It covers exactly what is linked, an installation stays linked while it covers
+  one repository, and a repository that leaves the installation on GitHub leaves the workspace.
+  A save makes coverage in that installation exactly the saving owner's picks, as their proof, so
+  leaving takes it with them; a repository another owner linked that this one cannot see is
+  dropped, and the choice says so before the save. Why: one installation often holds several projects, and linking it whole showed every one's
+  pull requests to every member of each workspace; the per-repository proof stays as it was.
+- **Several of a set are picked in a multi-select with chips, not a checkbox list** (the owner's
+  call, on the repository choice: "We are not in 2005 anymore"). Base UI's Combobox with
+  `multiple`, in `src/components/ui/combobox.tsx`, with named remove buttons and the count
+  announced.

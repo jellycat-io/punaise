@@ -116,7 +116,7 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
         <>
           <RenameForm workspace={workspace} onRenamed={renamed} onVanished={vanished} />
           <RepositoryForm workspace={workspace} onSaved={renamed} onVanished={vanished} />
-          <GithubAppSettings workspaceId={workspace.id} />
+          <GithubAppSettings workspaceId={workspace.id} repository={workspace.repository} />
           <LabelSettings workspaceId={workspace.id} />
           <DangerZone workspace={workspace} onVanished={vanished} />
         </>

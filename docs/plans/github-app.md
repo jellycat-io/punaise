@@ -176,17 +176,19 @@ repositories an owner linked, and "Update repositories" reads them again.
 | `created_at` | `timestamptz` | |
 
 Primary key `(workspace_id, installation_id)`. Read by members (`private.can(ws, 'read')`); insert
-only through `link_github_installation` (below); delete by a workspace owner on the web. A trigger
-on `memberships` delete removes the links whose `linked_by` left; account deletion cascades. Each
-insert and delete logs `github.installation_linked` or `_unlinked` on the workspace (no card).
+only through `link_github_repositories` (below); delete by a workspace owner on the web. A trigger
+on `memberships` delete removes the links whose `linked_by` left; account deletion cascades. A
+save that changes coverage logs `github.installation_linked` (with the count), one that leaves
+nothing logs `_unlinked`, on the workspace (no card); a save that changes nothing logs nothing.
 
 ### `workspace_github_repos`
 
 `(workspace_id, installation_id, repo_id)`, primary key all three, foreign key `(workspace_id,
-installation_id)` to the link on delete cascade. The repositories the linker proved they can reach
-on GitHub, written with the link. **Coverage is this table:** a link's status shows, and a pull
-request moves cards, only where the workspace holds its repository id. A repository added to the
-installation later is covered once an owner links again (Settings offers "Update repositories").
+installation_id)` to the link on delete cascade. The repositories the linker picked among those
+they proved they can reach on GitHub, written with the link. **Coverage is this table:** a link's
+status shows, and a pull request moves cards, only where the workspace holds its repository id. A
+repository added to the installation later is covered once an owner picks it ("Update
+repositories"). A statement trigger unlinks an installation left with no row here.
 
 ### `github_link_requests`
 
@@ -195,7 +197,7 @@ holding each installation id with the repository ids the person can reach. Creat
 `start_github_link(ws)` (web, workspace owner), which first deletes the person's
 earlier requests still waiting on GitHub (the cookie holds only the newest nonce, so none of them
 can come back, and an abandoned attempt never blocks the next; the firewall limits starts), filled by `github_verified`, deleted by
-`link_github_installation` when used. Rows past `expires_at` are deleted by the next call to any of the three.
+`link_github_repositories` once its last installation is saved, or by `cancel_github_link`. Rows past `expires_at` are deleted by the next call to any of the three.
 Nobody reads the table directly: no select policy.
 
 ### `github_pr_status`
@@ -217,10 +219,29 @@ Primary key `(repo_id, number)`, a real one, so the table has a replica identity
 `(repo_id, head_sha)` for checks. The names live in `github_installation_repos` only, so a
 rename touches one row.
 
-- **Matching links:** `card_links` gains the index `card_links_target (lower(owner), lower(repo),
-  ref) where kind = 'pr'`, which the coverage lookup, the purge and the moves all use. A link maps
-  to a repository id through the workspace's covered repositories' current names; a link to a
-  repository's old name shows no live status until relinked (GitHub redirects the URL itself).
+- **Matching links:** a pull request link matches a repository its workspace covers by
+  `card_links.repo_id` first, then by the covered repositories' current names
+  (`private.covered_repo`), through the indexes `card_links_repo (repo_id, ref)` and
+  `card_links_target (lower(owner), lower(repo), ref) where kind = 'pr'`. `repo_id` is filled from
+  a name match only: when the link is added (any id sent is replaced), when its workspace comes to
+  cover the repository, and just before the App records a rename, for the links still using the
+  old name. Nobody writes it otherwise, since links have no update policy. A renamed or
+  transferred repository keeps its links' status that way; a name reused by someone else later
+  never matches a link that already has an id.
+- **Moved before it was covered:** a link whose name matches nothing covered is resolved once by
+  a refresh. `github_names_to_resolve` (the caller's token) lists such names, three per refresh,
+  not asked in the last hour, none once the workspace missed twenty times in the hour (an
+  installation's rate limit is shared by every workspace linking it), each with every installation
+  the workspace links and the repository ids it covers there. The refresh asks
+  `GET /repos/{owner}/{name}` with `redirect: 'manual'` through each installation and takes the id
+  from GitHub's 301 `Location`, read strictly as `{api}/repositories/{id}` and never followed, or
+  from a 200's body, only when that id is one the token reaches. `github_name_resolved` (the ingest
+  secret) pins the links when the workspace covers that id; any other answer, a 404 included, is
+  the same miss, kept an hour (`private.github_name_misses`) and cleared when the workspace's
+  coverage changes. Not verified: that GitHub answers the old name with a 301 for a token scoped
+  to the new repository (probe: rename a repository, mint a token for its id with
+  `{metadata: 'read'}`, `GET /repos/{old}/{name}`; then the same with a token for another
+  repository, which should answer 404).
 - **Read policy:** a row is visible when the caller can read a card in a workspace that covers its
   repository id and links to it, through a `security definer` helper `private.can_see_pr(repo_id,
   number)` (`stable`), so the joins stay out of the caller's RLS on each table. No write policy at
@@ -305,6 +326,10 @@ but those change; not proposed.
   `iat` 60 s in the past, `exp` 9 minutes ahead; signed with Web Crypto, no new dependency.
 - An installation token: `POST /app/installations/{id}/access_tokens` with `repository_ids: [one]`
   and `permissions: {pull_requests: 'read', checks: 'read'}` (or `checks` alone for checks reads).
+  The resolve of a moved repository's old name alone takes `repository_ids` = the repositories
+  the workspace covers in that installation (500 at most) and `permissions: {metadata: 'read'}`:
+  it reaches nothing the workspace has not proved, so GitHub itself can only resolve a name to a
+  covered repository; never an installation-wide token.
   It lasts an hour; Punaise keeps it for the request only, in memory, never in the database or a
   log. Code never assumes a token's length (GitHub's stateless format).
 - Every GitHub call shares the request's deadline, sends `X-GitHub-Api-Version`, and treats a 404 as "gone"
@@ -334,11 +359,12 @@ one, never the rest.
    `setup_action`, but no `state` (probe 1). Nothing ties that code to this browser, so it is never
    exchanged: the callback, finding the linking cookie and `setup_action` with no `state`, answers
    303 to GitHub's authorize page with `state=<nonce>`, and marks the cookie
-   (`<nonce>.<installation_id>`) so it bounces once. The person has just authorized the App, so
+   (`<nonce>.b`) so it bounces once. The person has just authorized the App, so
    GitHub sends them straight back with a code and `state`. Repositories are added to or removed
    from an installation on GitHub ("Change on GitHub" beside each linked installation opens the
-   App's page there, which takes an organization's admin to the installation's settings), then
-   read again with "Update repositories", which goes through the authorize page. Not verified: what
+   App's page there, which takes an organization's admin to the installation's settings).
+   "Update repositories" goes through the authorize page and reopens the choice of step 4, so the
+   owner adds or drops repositories the workspace reads. Not verified: what
    that page shows an organization member who is not an admin (probe: open it as one).
 3. **Callback.** The function checks the cookie's nonce equals `state` and clears it; exchanges `code` for a
    user access token (`GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`); reads
@@ -346,20 +372,31 @@ one, never the rest.
    `GET /user/installations/{id}/repositories` (the repositories the person can reach in it, up to
    1,000); revokes the token at once (`DELETE /applications/{client_id}/token`); calls
    `github_verified` with each installation's id, account and those repositories, which answers the
-   linking's workspace; then redirects to that workspace's settings with `?github=<nonce>`, plus
-   `&installation=<id>` when the install page named one, carried over the bounce in the cookie. A refused
+   linking's workspace; then redirects to that workspace's settings with `?github=<nonce>`. A refused
    state, a missing code or a used linking answers a plain page that says to start again (400), as
    does GitHub or the database failing (502); each clears the cookie.
-4. **Confirm.** Settings lists the verified installations (account and repository count) and the
-   owner picks which to link; only the installation GitHub named starts ticked, since linking shows
-   its repositories' status to every member. Cancel drops the linking (`cancel_github_link`).
-   `link_github_installation(nonce, installation)` runs under the
-   owner's own token: the nonce is theirs, unexpired, for this workspace, and lists that
-   installation; the link row and its `workspace_github_repos` rows are written with them as
-   `linked_by`, logged, and that installation leaves the request, which goes with its last one, so
-   one linking links each installation ticked. Linking an installation already linked replaces
-   its repositories with the newly verified set ("Update repositories"). Then the web asks
-   `/github/refresh` to backfill the workspace's links.
+4. **Choose.** A workspace links repositories, not whole installations. Settings shows "Choose
+   what to link" in place of the section's other controls, with focus on its heading: one
+   multi-select of the repositories GitHub showed, grouped by installation, picked as chips. What
+   the workspace covers starts picked, and the workspace's own GitHub repository too in an
+   installation not linked yet; nothing else, since linking shows a repository's status to every
+   member. Cancel drops the linking
+   (`cancel_github_link`). "Link selected" calls, for each installation with something picked or
+   already linked, `link_github_repositories(nonce, installation, repos)` under the owner's own
+   token: the nonce is theirs, unexpired, for this workspace, and lists that installation. Of the
+   repositories GitHub showed this owner there and the installation still holds, the workspace
+   covers exactly the picked ones, as this owner's proof: the link row is written with them as
+   `linked_by`, so leaving takes it with them. A repository another owner linked that GitHub does
+   not show this one is dropped by a save of that installation, and the choice says so first; the
+   web sends only installations whose picks changed, so one left as it was keeps it. That
+   installation leaves the request; the panel then closes and the linking goes, so an
+   installation nothing was picked in stays unlinked. Then the web asks `/github/refresh` to
+   backfill the workspace's links.
+5. **Coverage.** A workspace covers exactly the repositories linked: webhooks, the refresh and
+   `link_repo` match only those. An installation stays linked while it covers at least one: when
+   its last repository goes (dropped in the choice, or removed from the installation on GitHub,
+   which takes it out of every workspace), the installation is unlinked, logged
+   `github.installation_removed` with the reason `no repository` when GitHub removed it.
 
 Unlinking: Settings, "Disconnect" per installation (owner, web), which removes the link, not the
 installation. Uninstalling on GitHub removes everything (below).
@@ -454,7 +491,7 @@ not), a draft opening, a pull request closed without merging and with no merged 
 | --- | --- | --- | --- |
 | `card.moved` with `source = 'github'` | card | `pr`, `event`, as every move | as every `card.moved` |
 | `github.merge_held` (new) | card | `pr`, `unmet`, `total` | the author and the assignee |
-| `github.installation_linked`, `_unlinked`, `_removed` | workspace | `account`, `installation_id`; `_removed` when GitHub uninstalls, suspends, or the linker leaves | no one |
+| `github.installation_linked`, `_unlinked`, `_removed` | workspace | `account`, `installation_id`; `_linked` with `updated` and `repositories`; `_removed` when GitHub uninstalls, suspends, removes the last covered repository (`no repository`), or the linker leaves | no one |
 | `github.rules_changed` | workspace | `from`, `to` | no one |
 
 - Status changes write no activity: they are GitHub's history, and a pushed commit would flood the
@@ -477,7 +514,9 @@ Under "GitHub repository", owners only:
 - the linked installations, each with its account, its linked repository count, "Update
   repositories", "Change on GitHub" (a link to the App's page on GitHub, in a new tab) and
   "Disconnect"; "Connect GitHub" and "Install on GitHub" as buttons;
-- after the callback, a list of verified installations with a checkbox each and "Link";
+- after the callback, "Choose what to link" in place of the list and the buttons: the
+  repositories GitHub showed in one multi-select (chips, each removed by a named button, the
+  count announced), grouped by installation, then "Link selected" and "Cancel";
 - **Card moves:** "When a pull request opens, move its cards to" with a `Select` of the columns and
   "Don't move"; a `Switch` "When a pull request merges, move its cards to Done", disabled with "Mark
   a done column first" when there is none; the hint "A card with unmet acceptance criteria stays
@@ -584,7 +623,9 @@ No real GitHub call in CI: GitHub is a `fetch` the tests replace.
   checks snapshot not replaced by an earlier one; a new head clearing the counts; the read policy
   (a member of a covering workspace sees it, a member of a workspace that links the installation
   but not that repository does not, nor a non-member, nor an MCP client without `read`); a
-  repository renamed, and its old name registered elsewhere, matching nothing; linking (owner only,
+  repository renamed keeping its links' status, and its old name registered elsewhere matching
+  nothing; a link's id never taken from the caller; an old name resolved once, any other answer
+  an hour's miss; linking (owner only,
   web only, nonce deleted once used, expired, another person's nonce, an unverified installation or
   repository refused, the callback before the `installation` webhook); a linker leaving removes the
   link and its repositories; `punaise.source` ignored on a signed-in request; the `activity` check;
@@ -629,7 +670,7 @@ Nothing below is done by a session; each step is the owner's.
 2. **Keys:** generate a private key (a `.pem` download) and a client secret. Keep the `.pem` out of
    the repository folder; delete the download once it is in Vercel.
 3. **Vercel**, production only (preview gets none, so previews show "not set up"):
-   `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`
+   `GITHUB_APP_CLIENT_ID` (the Client ID, which starts with `Iv`, not the numeric App ID), `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_PRIVATE_KEY`
    (the PEM, converted to PKCS#8: `openssl pkcs8 -topk8 -nocrypt -in key.pem`),
    `GITHUB_WEBHOOK_SECRET`, `GITHUB_INGEST_SECRET` (`openssl rand -hex 32`), and
    `VITE_GITHUB_APP_SLUG=punaise-app` (not secret: the App's URL name). Until these are deployed,
@@ -677,7 +718,7 @@ Each slice: its tests, its migration where it has one, the README, `docs/auth.md
 2. **The server.** `server/github.ts` and `api/github.ts`: signature, JWT, installation tokens,
    the webhook, refresh; the rewrite; `.env.example`. Unit tests with fixtures and a fake `fetch`.
 3. **Linking** (`20261224010000_github_linking.sql`). `start_github_link`, `github_verified`,
-   `link_github_installation`, `workspace_github_repos`, the membership trigger, the callback and
+   `link_github_repositories`, `workspace_github_repos`, the membership trigger, the callback and
    the cookie, the settings section. Integration tests and a browser check on a throwaway
    workspace with a seeded verified request.
 4. **The card and MCP.** Badges, the tile, the live reload on signals, `read_card`, `link_card`'s

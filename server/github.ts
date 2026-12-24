@@ -85,6 +85,13 @@ async function readCapped(req: Request, max: number): Promise<Uint8Array<ArrayBu
   return body;
 }
 
+/** The repository id in GitHub's redirect to its own address for it, the only redirect taken. */
+function idOf(apiUrl: string, location: string | null): number | null {
+  const prefix = `${apiUrl}/repositories/`;
+  const rest = location?.startsWith(prefix) ? location.slice(prefix.length) : '';
+  return /^\d{1,20}$/.test(rest) ? Number(rest) : null;
+}
+
 /** The database calls the App makes, each with the ingest secret. */
 function ingestOf(db: Db, secret: string) {
   const call = async <T>(fn: string, args: Record<string, unknown>): Promise<T> => {
@@ -118,6 +125,8 @@ function ingestOf(db: Db, secret: string) {
         head_sha: pr.headSha,
         pr_updated_at: pr.updatedAt,
       }),
+    nameResolved: (ws: string, owner: string, repo: string, repoId: number | null) =>
+      call<number>('github_name_resolved', { ws, owner, repo, repo_id: repoId }),
     wantsChecks: (installation: number, repoId: number, headSha: string) =>
       call<boolean>('github_wants_checks', { installation, repo_id: repoId, head_sha: headSha }),
     checks: (installation: number, repoId: number, headSha: string, observedAt: string, c: ChecksSummary) =>
@@ -159,6 +168,68 @@ export function createGithubHandler(config: GithubConfig): (req: Request) => Pro
       auth: { persistSession: false, autoRefreshToken: false },
       global: { fetch: f, ...(token ? { headers: { Authorization: `Bearer ${token}` } } : {}) },
     });
+
+  /**
+   * Asks GitHub, once, where the names links use that match no covered repository lead: each name
+   * through every installation the workspace links, with a token reaching only the repositories it
+   * covers there, metadata alone. GitHub answers a moved repository with a 301 to its id; that id
+   * is written when the workspace covers it. Anything else, a failure included, is the same miss,
+   * asked again after an hour, so the answer tells nothing about repositories outside the
+   * workspace and a name that keeps failing does not hold the others back. Returns how many links
+   * took an id.
+   */
+  async function resolveNames(
+    api: GithubApi,
+    ingest: ReturnType<typeof ingestOf>,
+    rows: { workspace_id: string; owner: string; repo: string; installation_id: number; repo_ids: number[] }[],
+    deadline: number,
+    note: (s: string) => void,
+  ): Promise<number> {
+    const byName = new Map<string, typeof rows>();
+    for (const r of rows)
+      byName.set(`${r.workspace_id} ${r.owner}/${r.repo}`, [
+        ...(byName.get(`${r.workspace_id} ${r.owner}/${r.repo}`) ?? []),
+        r,
+      ]);
+    // A token per installation, or null once minting it failed in this refresh.
+    const tokens = new Map<number, string | null>();
+    let moved = 0;
+    for (const tries of byName.values()) {
+      if (deadline - Date.now() < 2 * REFRESH_RESERVE_MS) break;
+      const [{ workspace_id: ws, owner, repo }] = tries as [(typeof rows)[number]];
+      let found: number | null = null;
+      for (const t of tries) {
+        if (t.repo_ids.length === 0 || tokens.get(t.installation_id) === null) continue;
+        try {
+          let token = tokens.get(t.installation_id);
+          if (!token) {
+            tokens.set(t.installation_id, null);
+            token = await installationToken(api, t.installation_id, t.repo_ids, 'metadata');
+            tokens.set(t.installation_id, token);
+          }
+          const res = await api.fetch(`${apiUrl}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, {
+            headers: githubHeaders(token),
+            redirect: 'manual',
+          });
+          if (res.status === 301 || res.status === 307) {
+            const id = idOf(apiUrl, res.headers.get('location'));
+            if (id !== null && t.repo_ids.includes(id)) found = id;
+          } else if (res.ok) {
+            const id = ((await res.json().catch(() => null)) as { id?: unknown } | null)?.id;
+            if (typeof id === 'number' && t.repo_ids.includes(id)) found = id;
+          } else if (res.status !== 404) {
+            throw GithubError.of(res, 'repository');
+          }
+        } catch (failure) {
+          if (failure instanceof GithubError && failure.status === 429) throw failure;
+          note(`resolve ${quote(String(failure))}`);
+        }
+        if (found) break;
+      }
+      moved += await ingest.nameResolved(ws, owner, repo, found);
+    }
+    return moved;
+  }
 
   /**
    * Reads a commit's check runs and stores the counts, with the token given (a refresh's, which
@@ -257,15 +328,28 @@ export function createGithubHandler(config: GithubConfig): (req: Request) => Pro
     const ws = typeof asked.workspace === 'string' && UUID.test(asked.workspace) ? asked.workspace : null;
     if (!card === !ws) return Response.json({ error: 'name one card or one workspace' }, { status: 400 });
 
-    const { data, error } = await client(f, token).rpc('github_links_to_refresh', card ? { card } : { ws: ws! });
+    const api: GithubApi = { apiUrl, clientId: config.clientId, privateKey: config.privateKey, fetch: f, now };
+    const ingest = ingestOf(client(f), config.ingestSecret);
+    const target = card ? { card } : { ws: ws! };
+    const names = await client(f, token).rpc('github_names_to_resolve', target);
+    if (names.error) {
+      // 42501: a token that is no signed-in person's, which may not list links.
+      const status =
+        names.error.code === 'PGRST301' || /JWT/i.test(names.error.message)
+          ? 401
+          : names.error.code === '42501'
+            ? 403
+            : 502;
+      return new Response(null, { status });
+    }
+    const moved = await resolveNames(api, ingest, names.data ?? [], deadline, note);
+    const { data, error } = await client(f, token).rpc('github_links_to_refresh', target);
     if (error) {
       // 42501: a token that is no signed-in person's, which may not list links.
       const status = error.code === 'PGRST301' || /JWT/i.test(error.message) ? 401 : error.code === '42501' ? 403 : 502;
       return new Response(null, { status });
     }
     const stale = (data ?? []).filter((l) => !l.fetched_at || now() - Date.parse(l.fetched_at) >= FRESH_MS);
-    const ingest = ingestOf(client(f), config.ingestSecret);
-    const api: GithubApi = { apiUrl, clientId: config.clientId, privateKey: config.privateKey, fetch: f, now };
     let refreshed = 0;
     let missing = 0;
     let failed = 0;
@@ -306,7 +390,7 @@ export function createGithubHandler(config: GithubConfig): (req: Request) => Pro
       }
     }
     note(
-      `${card ? `card=${card}` : `workspace=${ws}`} links=${data?.length ?? 0} refreshed=${refreshed} missing=${missing} failed=${failed} unread=${unread}`,
+      `${card ? `card=${card}` : `workspace=${ws}`} links=${data?.length ?? 0} moved=${moved} refreshed=${refreshed} missing=${missing} failed=${failed} unread=${unread}`,
     );
     return Response.json({ refreshed, missing, failed, unread });
   }

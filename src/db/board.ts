@@ -781,8 +781,11 @@ export type GithubLinkChoice = {
   installationId: number;
   account: string;
   accountType: string;
-  repos: { id: number; owner: string; name: string }[];
+  /** What GitHub showed the person in it, and whether the workspace covers each now. */
+  repos: { id: number; owner: string; name: string; covered: boolean }[];
   linked: boolean;
+  /** Repositories the workspace covers there that GitHub did not show the person; a save drops them. */
+  others: number;
 };
 
 /** The installations linked to a workspace, for its settings. */
@@ -821,6 +824,7 @@ export async function githubLinkChoices(db: Db, nonce: string): Promise<GithubLi
     accountType: r.account_type,
     repos: r.repos as GithubLinkChoice['repos'],
     linked: r.linked,
+    others: r.others,
   }));
 }
 
@@ -830,10 +834,24 @@ export async function cancelGithubLink(db: Db, nonce: string): Promise<void> {
   if (error) throw new BoardError(`cancel the GitHub linking: ${words(error.message)}`);
 }
 
-/** Links one verified installation to the linking's workspace, covering the repositories GitHub showed. */
-export async function linkGithubInstallation(db: Db, nonce: string, installationId: number): Promise<void> {
-  const { error } = await db.rpc('link_github_installation', { nonce, installation: installationId });
-  if (error) throw new BoardError(`link the GitHub installation: ${words(error.message)}`);
+/**
+ * Links the chosen repositories of one verified installation to the linking's workspace: it covers
+ * there exactly those of them GitHub showed, as the caller's proof; none chosen unlinks the
+ * installation. Returns how many repositories it covers there now.
+ */
+export async function linkGithubRepositories(
+  db: Db,
+  nonce: string,
+  installationId: number,
+  repoIds: number[],
+): Promise<number> {
+  const { data, error } = await db.rpc('link_github_repositories', {
+    nonce,
+    installation: installationId,
+    repos: repoIds,
+  });
+  if (error) throw new BoardError(`link the GitHub repositories: ${words(error.message)}`);
+  return data;
 }
 
 /** Unlinks an installation from a workspace the caller owns; the installation stays on GitHub. */

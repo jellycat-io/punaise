@@ -99,6 +99,10 @@ const statusRow = (repoId: number, number: number) =>
     return row as Record<string, unknown> | undefined;
   });
 
+/** A link's repository id as stored. */
+const repoIdOf = async (id: string) =>
+  (await sql((db) => db`select repo_id from public.card_links where id = ${id}`))[0].repo_id as string | null;
+
 describe.skipIf(process.env.PUNAISE_DB !== '1')('github status cache', () => {
   beforeEach(useIngestSecret);
   afterEach(cleanUp);
@@ -267,7 +271,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('github status cache', () => {
     expect((await statusRow(repo.id, 12))?.state).toBe('merged');
   });
 
-  test('coverage follows the repository id, not a name someone else takes after a rename', async () => {
+  test('a link keeps its repository through a rename, and a name someone else takes later never matches', async () => {
     const max = await testUser('max');
     const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
     const installation = await githubInstallation([repo]);
@@ -275,21 +279,120 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('github status cache', () => {
     await coverRepos(ws.id, installation, max.id, [repo.id]);
     await status(installation, repo, 12, 'open', '2026-12-24T10:00:00Z');
 
-    // GitHub reports the repository under its new name; the old link no longer matches it.
+    // GitHub reports the repository under its new name; the link made under the old one keeps it.
     await status(installation, { ...repo, name: 'marrow-app' }, 12, 'draft', '2026-12-24T10:01:00Z');
-    expect((await board.readCard(max.db, card.id)).links[0]?.status).toBeNull();
-    // Someone else's installation now holds a repository called marrow: still not covered here.
+    expect((await board.readCard(max.db, card.id)).links[0]?.status?.state).toBe('draft');
+    // Someone else's installation now holds a repository called marrow: not this link's.
     const squatter = { id: githubId(), owner: 'salty-max', name: 'marrow' };
     const theirs = await githubInstallation([squatter], 'someone-else');
     await status(theirs, squatter, 12, 'merged', '2026-12-24T10:02:00Z');
-    expect((await board.readCard(max.db, card.id)).links[0]?.status).toBeNull();
-    // Nothing covered links it any more, so the stale row went; a link under the new name shows
-    // the next state read.
-    expect(await statusRow(repo.id, 12)).toBeUndefined();
+    expect((await board.readCard(max.db, card.id)).links[0]?.status?.state).toBe('draft');
+    expect(await statusRow(squatter.id, 12)).toBeUndefined();
+    // A link under the new name is the same pull request.
     await board.addLink(max.db, card.id, { kind: 'pr', owner: 'salty-max', repo: 'marrow-app', ref: '12' });
-    await status(installation, { ...repo, name: 'marrow-app' }, 12, 'draft', '2026-12-24T10:03:00Z');
     const links = (await board.readCard(max.db, card.id)).links;
-    expect(links.map((l) => l.status?.state ?? null)).toEqual([null, 'draft']);
+    expect(links.map((l) => l.status?.state ?? null)).toEqual(['draft', 'draft']);
+  });
+
+  test('a rename pins a covered link that has no id yet under the name it used', async () => {
+    const max = await testUser('max');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const { ws, card } = await linked(max, 'salty-max', 'marrow');
+    await coverRepos(ws.id, installation, max.id, [repo.id]);
+    // Made while the installation was suspended: no id.
+    await sql((db) => db`update public.github_installations set suspended_at = now() where id = ${installation}`);
+    const later = await board.addLink(max.db, card.id, { kind: 'pr', owner: 'salty-max', repo: 'marrow', ref: '7' });
+    await sql((db) => db`update public.github_installations set suspended_at = null where id = ${installation}`);
+    expect(await repoIdOf(later.id)).toBeNull();
+    await status(installation, { ...repo, name: 'marrow-app' }, 7, 'open', '2026-12-24T10:00:00Z');
+    expect(Number(await repoIdOf(later.id))).toBe(repo.id);
+  });
+
+  test('names never asked about go to GitHub before ones that missed', async () => {
+    const max = await testUser('max');
+    const repo = { id: githubId(), owner: 'jellycat-io', name: 'marrow' };
+    const installation = await githubInstallation([repo], 'jellycat-io');
+    const { ws, card } = await linked(max, 'jellycat-io', 'marrow');
+    await coverRepos(ws.id, installation, max.id, [repo.id]);
+    for (const name of ['a', 'b', 'c', 'z'])
+      await board.addLink(max.db, card.id, { kind: 'pr', owner: 'elsewhere', repo: name, ref: '1' });
+    // a, b and c missed more than an hour ago; z was never asked.
+    await sql(
+      (db) => db`insert into private.github_name_misses (workspace_id, owner, repo, tried_at)
+        select ${ws.id}, 'elsewhere', n, now() - interval '2 hours' from unnest(array['a', 'b', 'c']) n`,
+    );
+    const { data } = await max.db.rpc('github_names_to_resolve', { ws: ws.id });
+    expect(data?.map((n: { repo: string }) => n.repo)).toEqual(['z', 'a', 'b']);
+  });
+
+  test('a link takes its repository’s id from a covered name only, never from the caller', async () => {
+    const max = await testUser('max');
+    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
+    const installation = await githubInstallation([repo]);
+    const { ws, card, link } = await linked(max, 'salty-max', 'marrow');
+    // Not covered yet: no id. Covering the repository pins the link already there.
+    expect(await repoIdOf(link.id)).toBeNull();
+    await coverRepos(ws.id, installation, max.id, [repo.id]);
+    expect(Number(await repoIdOf(link.id))).toBe(repo.id);
+    // An id sent with a new link is replaced by what its name matches: here, nothing.
+    const { data, error } = await max.db
+      .from('card_links')
+      .insert({ card_id: card.id, workspace_id: ws.id, kind: 'pr', owner: 'o', repo: 'r', ref: '3', repo_id: repo.id })
+      .select('id')
+      .single();
+    expect(error).toBeNull();
+    expect(await repoIdOf(data!.id)).toBeNull();
+  });
+
+  test('a name GitHub redirects to a covered repository takes its id once; any other answer is an hour’s miss', async () => {
+    const max = await testUser('max');
+    const moved = { id: githubId(), owner: 'jellycat-io', name: 'marrow' };
+    const other = { id: githubId(), owner: 'jellycat-io', name: 'punaise' };
+    const installation = await githubInstallation([moved, other], 'jellycat-io');
+    const { ws, card } = await linked(max, 'salty-max', 'marrow');
+    await board.addLink(max.db, card.id, { kind: 'pr', owner: 'salty-max', repo: 'gone', ref: '1' });
+    await coverRepos(ws.id, installation, max.id, [moved.id]);
+    const names = async () =>
+      (await max.db.rpc('github_names_to_resolve', { ws: ws.id })).data?.map(
+        (n: { owner: string; repo: string; installation_id: number; repo_ids: number[] }) => [
+          `${n.owner}/${n.repo}`,
+          n.installation_id,
+          n.repo_ids,
+        ],
+      );
+    expect(await names()).toEqual([
+      ['salty-max/gone', installation, [moved.id]],
+      ['salty-max/marrow', installation, [moved.id]],
+    ]);
+    const resolve = (repo: string, repoId: number | null) =>
+      anon().rpc('github_name_resolved', {
+        secret: GITHUB_INGEST_SECRET,
+        ws: ws.id,
+        owner: 'salty-max',
+        repo,
+        repo_id: repoId,
+      });
+    // An id the workspace does not cover is a miss, like no id at all.
+    expect((await resolve('marrow', other.id)).data).toBe(0);
+    expect((await resolve('gone', null)).data).toBe(0);
+    expect(await names()).toEqual([]);
+    // Coverage changing clears the misses; then the redirect's id pins the link and signals its card.
+    await coverRepos(ws.id, installation, max.id, [other.id]);
+    expect((await resolve('marrow', moved.id)).data).toBe(1);
+    const signals = await sql((db) => db`select card_id from public.github_card_signals where card_id = ${card.id}`);
+    expect(signals.length).toBeGreaterThan(0);
+    await status(installation, moved, 12, 'open', '2026-12-24T10:00:00Z');
+    const links = (await board.readCard(max.db, card.id)).links;
+    expect(links.map((l) => [l.owner + '/' + l.repo, l.covered, l.status?.state ?? null])).toEqual([
+      ['salty-max/marrow', true, 'open'],
+      ['salty-max/gone', false, null],
+    ]);
+    // A forged call needs the ingest secret.
+    expect(
+      (await anon().rpc('github_name_resolved', { secret: 'nope', ws: ws.id, owner: 'a', repo: 'b', repo_id: 1 }))
+        .error,
+    ).not.toBeNull();
   });
 
   test('statuses go with the last link, a removed repository, a suspension and an uninstall', async () => {
@@ -619,6 +722,12 @@ async function startLink(db: User['db'], ws: string): Promise<string> {
   return data;
 }
 
+/** Links every repository GitHub showed in an installation, as ticking them all would. */
+async function linkAll(db: User['db'], nonce: string, installation: number) {
+  const choice = (await board.githubLinkChoices(db, nonce)).find((c) => c.installationId === installation);
+  return board.linkGithubRepositories(db, nonce, installation, choice?.repos.map((r) => r.id) ?? []);
+}
+
 /** The App's callback recording what GitHub showed the person, for a linking they started. */
 async function verify(nonce: string, installations: { id: number; account: string; repos: unknown[] }[]) {
   return anon().rpc('github_verified', {
@@ -654,11 +763,12 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
         installationId: installation,
         account: 'jellycat-io',
         accountType: 'Organization',
-        repos: [repo],
+        repos: [{ ...repo, covered: false }],
         linked: false,
+        others: 0,
       },
     ]);
-    await board.linkGithubInstallation(max.db, nonce, installation);
+    await linkAll(max.db, nonce, installation);
     expect((await max.db.from('workspace_github_repos').select('repo_id')).data).toEqual([{ repo_id: repo.id }]);
     const [link] = await board.listGithubInstallations(max.db, ws.id);
     expect(link).toMatchObject({
@@ -669,7 +779,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
     });
 
     // Used up: a second link from the same linking is refused.
-    await expect(board.linkGithubInstallation(max.db, nonce, installation)).rejects.toThrow(/expired/);
+    await expect(linkAll(max.db, nonce, installation)).rejects.toThrow(/expired/);
     // Only the repository GitHub showed is covered: the other link shows no status.
     await status(installation, repo, 12, 'open', '2026-12-24T10:00:00Z');
     expect(await status(installation, hidden, 3, 'open', '2026-12-24T10:00:00Z')).toBe(false);
@@ -694,12 +804,12 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
     const { ws } = await linked(max, 'salty-max', 'marrow');
     const first = await startLink(max.db, ws.id);
     await verify(first, [{ id: installation, account: 'salty-max', repos: [a] }]);
-    await board.linkGithubInstallation(max.db, first, installation);
+    await linkAll(max.db, first, installation);
     // The callback adds a repository the webhook has not reported yet.
     const second = await startLink(max.db, ws.id);
     await verify(second, [{ id: installation, account: 'salty-max', repos: [b] }]);
     expect((await board.githubLinkChoices(max.db, second))[0]?.linked).toBe(true);
-    await board.linkGithubInstallation(max.db, second, installation);
+    await linkAll(max.db, second, installation);
     expect((await max.db.from('workspace_github_repos').select('repo_id')).data).toEqual([{ repo_id: b.id }]);
   });
 
@@ -715,10 +825,10 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
       { id: first, account: 'salty-max', repos: [a] },
       { id: second, account: 'jellycat-io', repos: [b] },
     ]);
-    await board.linkGithubInstallation(max.db, nonce, first);
+    await linkAll(max.db, nonce, first);
     expect((await board.githubLinkChoices(max.db, nonce)).map((c) => c.installationId)).toEqual([second]);
-    await expect(board.linkGithubInstallation(max.db, nonce, first)).rejects.toThrow(/did not show/);
-    await board.linkGithubInstallation(max.db, nonce, second);
+    await expect(linkAll(max.db, nonce, first)).rejects.toThrow(/did not show/);
+    await linkAll(max.db, nonce, second);
     expect(await board.listGithubInstallations(max.db, ws.id)).toHaveLength(2);
     await expect(board.githubLinkChoices(max.db, nonce)).rejects.toThrow(/expired/);
   });
@@ -730,7 +840,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
     const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
     const nonce = await startLink(max.db, ws.id);
     expect((await verify(nonce, [{ id: installation, account: 'salty-max', repos: [repo] }])).error).toBeNull();
-    await board.linkGithubInstallation(max.db, nonce, installation);
+    await linkAll(max.db, nonce, installation);
     expect(await board.listGithubInstallations(max.db, ws.id)).toHaveLength(1);
     await sql((db) => db`delete from public.github_installations where id = ${installation}`);
   });
@@ -750,20 +860,20 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
       'link the GitHub App from the web app',
     );
     const nonce = await startLink(max.db, ws.id);
-    await expect(board.linkGithubInstallation(max.db, nonce, installation)).rejects.toThrow(/expired/);
+    await expect(linkAll(max.db, nonce, installation)).rejects.toThrow(/expired/);
     await verify(nonce, [{ id: installation, account: 'salty-max', repos: [repo] }]);
     await expect(board.githubLinkChoices(ana.db, nonce)).rejects.toThrow(/expired/);
-    await expect(board.linkGithubInstallation(ana.db, nonce, installation)).rejects.toThrow(/expired/);
-    expect((await client.rpc('link_github_installation', { nonce, installation })).error?.message).toBe(
+    await expect(linkAll(ana.db, nonce, installation)).rejects.toThrow(/expired/);
+    expect((await client.rpc('link_github_repositories', { nonce, installation, repos: [] })).error?.message).toBe(
       'link the GitHub App from the web app',
     );
-    await expect(board.linkGithubInstallation(max.db, nonce, other)).rejects.toThrow(/did not show that installation/);
+    await expect(linkAll(max.db, nonce, other)).rejects.toThrow(/did not show that installation/);
     // Expired: refused, and pruned by the next start.
     await sql(
       (db) =>
         db`update private.github_link_requests set expires_at = now() - interval '1 second' where nonce = ${nonce}`,
     );
-    await expect(board.linkGithubInstallation(max.db, nonce, installation)).rejects.toThrow(/expired/);
+    await expect(linkAll(max.db, nonce, installation)).rejects.toThrow(/expired/);
     await startLink(max.db, ws.id);
     const [left] = await sql(
       (db) => db`select count(*)::int as n from private.github_link_requests where nonce = ${nonce}`,
@@ -793,7 +903,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
 
     const nonce = await startLink(ana.db, ws.id);
     await verify(nonce, [{ id: installation, account: 'salty-max', repos: [repo] }]);
-    await board.linkGithubInstallation(ana.db, nonce, installation);
+    await linkAll(ana.db, nonce, installation);
     const exported = (await exportMyData(ana.db)) as { github_installations_linked: unknown[] };
     expect(exported.github_installations_linked).toEqual([
       expect.objectContaining({
@@ -811,7 +921,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
 
     const again = await startLink(max.db, ws.id);
     await verify(again, [{ id: installation, account: 'salty-max', repos: [repo] }]);
-    await board.linkGithubInstallation(max.db, again, installation);
+    await linkAll(max.db, again, installation);
     await expect(board.unlinkGithubInstallation(ana.db, ws.id, installation)).rejects.toThrow(/only a workspace owner/);
     await board.unlinkGithubInstallation(max.db, ws.id, installation);
     expect(await board.listGithubInstallations(max.db, ws.id)).toEqual([]);
@@ -862,24 +972,93 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
     expect(open.map((r: { nonce: string }) => r.nonce).toSorted()).toEqual([anas, answered, nonces.at(-1)].toSorted());
     const stale = await verify(nonces[0]!, [{ id: installation, account: 'salty-max', repos: [repo] }]);
     expect(stale.error?.message).toBe('that linking has expired or was already verified');
-    await board.linkGithubInstallation(max.db, answered, installation);
+    await linkAll(max.db, answered, installation);
     expect((await board.listGithubInstallations(max.db, ws.id)).map((l) => l.installationId)).toEqual([installation]);
   });
 
-  test('an update where GitHub shows no repository leaves the installation linked with none covered', async () => {
+  test('a workspace covers only the repositories its owner ticks, and an installation with none left goes', async () => {
     const max = await testUser('max');
-    const repo = { id: githubId(), owner: 'salty-max', name: 'marrow' };
-    const installation = await githubInstallation([repo]);
-    const { ws } = await linked(max, 'salty-max', 'marrow');
+    const marrow = { id: githubId(), owner: 'jellycat-io', name: 'marrow' };
+    const punaise = { id: githubId(), owner: 'jellycat-io', name: 'punaise' };
+    const installation = await githubInstallation([marrow, punaise], 'jellycat-io');
+    const { ws, card } = await linked(max, 'jellycat-io', 'marrow');
+    await board.addLink(max.db, card.id, { kind: 'pr', owner: 'jellycat-io', repo: 'punaise', ref: '4' });
     const first = await startLink(max.db, ws.id);
-    await verify(first, [{ id: installation, account: 'salty-max', repos: [repo] }]);
-    await board.linkGithubInstallation(max.db, first, installation);
+    await verify(first, [{ id: installation, account: 'jellycat-io', repos: [marrow, punaise] }]);
+    // Ticked, and only what GitHub showed: an id it did not show is dropped.
+    expect(await board.linkGithubRepositories(max.db, first, installation, [marrow.id, githubId()])).toBe(1);
+    const covered = async () =>
+      (await max.db.from('workspace_github_repos').select('repo_id').eq('workspace_id', ws.id)).data?.map(
+        (r) => r.repo_id,
+      );
+    expect(await covered()).toEqual([marrow.id]);
+    expect(await status(installation, punaise, 4, 'open', '2026-12-24T10:00:00Z')).toBe(false);
+    // An update starts from what is covered, and none ticked unlinks the installation.
     const second = await startLink(max.db, ws.id);
-    await verify(second, [{ id: installation, account: 'salty-max', repos: [] }]);
-    await board.linkGithubInstallation(max.db, second, installation);
-    expect(await board.listGithubInstallations(max.db, ws.id)).toEqual([
-      expect.objectContaining({ installationId: installation, repositories: 0 }),
+    await verify(second, [{ id: installation, account: 'jellycat-io', repos: [marrow, punaise] }]);
+    expect((await board.githubLinkChoices(max.db, second))[0]?.repos.map((r) => [r.name, r.covered])).toEqual([
+      ['marrow', true],
+      ['punaise', false],
     ]);
+    expect(await board.linkGithubRepositories(max.db, second, installation, [])).toBe(0);
+    expect(await board.listGithubInstallations(max.db, ws.id)).toEqual([]);
+    // Logged once, as this owner's unlink.
+    const kinds = async () =>
+      (
+        await max.db.from('activity').select('kind').like('kind', 'github.installation_%').order('created_at')
+      ).data?.map((r) => r.kind);
+    expect(await kinds()).toEqual(['github.installation_linked', 'github.installation_unlinked']);
+    // A repository that leaves the installation on GitHub leaves the workspace, and the
+    // installation with it once none is left.
+    const third = await startLink(max.db, ws.id);
+    await verify(third, [{ id: installation, account: 'jellycat-io', repos: [marrow] }]);
+    await board.linkGithubRepositories(max.db, third, installation, [marrow.id]);
+    const { error } = await anon().rpc('github_installation', {
+      secret: GITHUB_INGEST_SECRET,
+      installation,
+      action: 'removed',
+      account: 'jellycat-io',
+      account_type: 'Organization',
+      repos: [marrow],
+    });
+    expect(error).toBeNull();
+    expect(await board.listGithubInstallations(max.db, ws.id)).toEqual([]);
+    const { data: removed } = await max.db.from('activity').select('data').eq('kind', 'github.installation_removed');
+    expect(removed).toEqual([
+      { data: { installation_id: installation, account: 'jellycat-io', reason: 'no repository' } },
+    ]);
+  });
+
+  test('a save that changes nothing writes nothing, and one that does drops what another owner linked', async () => {
+    const max = await testUser('max');
+    const ana = await testUser('ana');
+    const mine = { id: githubId(), owner: 'jellycat-io', name: 'marrow' };
+    const hers = { id: githubId(), owner: 'jellycat-io', name: 'secret' };
+    const installation = await githubInstallation([mine, hers], 'jellycat-io');
+    const { ws } = await linked(max, 'jellycat-io', 'marrow');
+    await join(ws.id, ana.id);
+    await sql(
+      (db) => db`update public.memberships set role = 'owner' where workspace_id = ${ws.id} and user_id = ${ana.id}`,
+    );
+    const hersFirst = await startLink(ana.db, ws.id);
+    await verify(hersFirst, [{ id: installation, account: 'jellycat-io', repos: [mine, hers] }]);
+    await board.linkGithubRepositories(ana.db, hersFirst, installation, [hers.id]);
+    // The same picks again: no write, no log, still Ana's proof.
+    const again = await startLink(ana.db, ws.id);
+    await verify(again, [{ id: installation, account: 'jellycat-io', repos: [mine, hers] }]);
+    expect(await board.linkGithubRepositories(ana.db, again, installation, [hers.id])).toBe(1);
+    const { data: logs } = await ana.db.from('activity').select('kind').eq('kind', 'github.installation_linked');
+    expect(logs).toHaveLength(1);
+    // Max sees only his repository, told that saving drops hers.
+    const nonce = await startLink(max.db, ws.id);
+    await verify(nonce, [{ id: installation, account: 'jellycat-io', repos: [mine] }]);
+    expect((await board.githubLinkChoices(max.db, nonce))[0]).toMatchObject({ linked: true, others: 1 });
+    expect(await board.linkGithubRepositories(max.db, nonce, installation, [mine.id])).toBe(1);
+    const covered = await sql(
+      (db) => db`select repo_id from public.workspace_github_repos where workspace_id = ${ws.id}`,
+    );
+    expect(covered.map((r: { repo_id: string }) => Number(r.repo_id))).toEqual([mine.id]);
+    expect((await board.listGithubInstallations(max.db, ws.id))[0]?.linkedBy).toBe(max.id);
   });
 
   test('deleting the workspace or the linker’s account with an installation linked goes through', async () => {
@@ -890,7 +1069,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('linking github installations', 
     const linkTo = async (who: User, ws: string) => {
       const nonce = await startLink(who.db, ws);
       await verify(nonce, [{ id: installation, account: 'salty-max', repos: [repo] }]);
-      await board.linkGithubInstallation(who.db, nonce, installation);
+      await linkAll(who.db, nonce, installation);
     };
     const gone = await linked(max, 'salty-max', 'marrow');
     await linkTo(max, gone.ws.id);

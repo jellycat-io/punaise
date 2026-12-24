@@ -57,8 +57,8 @@ export async function appJwt(privateKeyPem: string, clientId: string, nowSeconds
   return `${header}.${payload}.${base64url(new Uint8Array(signature))}`;
 }
 
-/** What an installation token may read: pull requests and checks, or checks alone. */
-export type TokenScope = 'pulls' | 'checks';
+/** What a token reads: pull requests and checks, checks alone, or repositories' names alone. */
+export type TokenScope = 'pulls' | 'checks' | 'metadata';
 
 export type GithubApi = {
   /** GitHub's REST API root. */
@@ -77,13 +77,14 @@ export const githubHeaders = (token: string): Record<string, string> => ({
 });
 
 /**
- * An installation token for one repository, read only, for this request. Its format and length
- * are GitHub's to change, so nothing here reads it.
+ * An installation token for some of an installation's repositories (one, for pull requests and
+ * checks), read only, for this request. Its format and length are GitHub's to change, so nothing
+ * here reads it.
  */
 export async function installationToken(
   api: GithubApi,
   installation: number,
-  repoId: number,
+  repoIds: number | number[],
   scope: TokenScope,
 ): Promise<string> {
   const jwt = await appJwt(api.privateKey, api.clientId, Math.floor(api.now() / 1000));
@@ -91,8 +92,13 @@ export async function installationToken(
     method: 'POST',
     headers: { ...githubHeaders(jwt), 'content-type': 'application/json' },
     body: JSON.stringify({
-      repository_ids: [repoId],
-      permissions: scope === 'pulls' ? { pull_requests: 'read', checks: 'read' } : { checks: 'read' },
+      repository_ids: Array.isArray(repoIds) ? repoIds : [repoIds],
+      permissions:
+        scope === 'pulls'
+          ? { pull_requests: 'read', checks: 'read' }
+          : scope === 'checks'
+            ? { checks: 'read' }
+            : { metadata: 'read' },
     }),
   });
   if (!res.ok) throw GithubError.of(res, 'installation token');

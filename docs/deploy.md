@@ -97,7 +97,8 @@ secret and service-role keys are never set anywhere at runtime.
     the migrations through `github_card_status` (step 2, from a clean clone); in the SQL editor,
     `select private.set_github_ingest_secret('<GITHUB_INGEST_SECRET>');` and
     `show log_parameter_max_length_on_error;` (0 keeps a failed call's secret out of the logs);
-    Vercel's production environment gets `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`,
+    Vercel's production environment gets `GITHUB_APP_CLIENT_ID` (the Client ID, which starts with
+    `Iv`, not the numeric App ID), `GITHUB_APP_CLIENT_SECRET`,
     `GITHUB_APP_PRIVATE_KEY` (PKCS#8), `GITHUB_WEBHOOK_SECRET`, `GITHUB_INGEST_SECRET` and
     `VITE_GITHUB_APP_SLUG`; the firewall rules "GitHub webhook rate limit" (300 per 60 s per IP on `/github/webhook`) and
     "GitHub routes rate limit" (30 per 60 s per IP on `/github/refresh`, `/github/start`,

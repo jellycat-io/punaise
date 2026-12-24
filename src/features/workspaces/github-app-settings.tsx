@@ -4,14 +4,28 @@
 import { ExternalLink } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Combobox,
+  ComboboxChip,
+  ComboboxChips,
+  ComboboxChipsInput,
+  ComboboxCollection,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxGroup,
+  ComboboxItem,
+  ComboboxLabel,
+  ComboboxList,
+  ComboboxValue,
+  useComboboxAnchor,
+} from '@/components/ui/combobox';
 import { Label } from '@/components/ui/label';
 import { Bone, Loading } from '@/components/loading';
 import { navigate, useSearch } from '@/app/navigation.ts';
 import {
   cancelGithubLink,
   githubLinkChoices,
-  linkGithubInstallation,
+  linkGithubRepositories,
   listGithubInstallations,
   unlinkGithubInstallation,
   type GithubInstallationLink,
@@ -46,12 +60,12 @@ async function connect(workspaceId: string, install = false): Promise<void> {
   location.assign(body.url);
 }
 
-export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
+export function GithubAppSettings({ workspaceId, repository }: { workspaceId: string; repository: string | null }) {
   const ids = { heading: useId(), error: useId() };
   const search = useSearch();
   const query = new URLSearchParams(search);
   const nonce = query.get('github');
-  const named = Number(query.get('installation')) || null;
+  const choosing = nonce !== null && UUID.test(nonce);
   const [links, setLinks] = useState<GithubInstallationLink[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -103,12 +117,19 @@ export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
           <p className="text-sm text-muted-foreground">
             Shows the live state and checks of the pull requests cards link. Punaise only reads them.
           </p>
-          {nonce && UUID.test(nonce) && (
+          {choosing ? (
             <Choices
               nonce={nonce}
-              named={named}
-              onLinked={async (linked) => {
-                notifySuccess(linked === 1 ? 'Linked 1 installation.' : `Linked ${linked} installations.`);
+              repository={repository}
+              onLinked={async ({ covered, unlinked }) => {
+                notifySuccess(
+                  [
+                    covered > 0 ? `Linked ${repositories(covered)}.` : '',
+                    unlinked.length > 0 ? `Unlinked ${unlinked.join(', ')}.` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' '),
+                );
                 await load();
                 void askGithubRefresh({ workspace: workspaceId });
               }}
@@ -117,8 +138,7 @@ export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
                 heading.current?.focus();
               }}
             />
-          )}
-          {links === null ? (
+          ) : links === null ? (
             error ? null : (
               <Loading label="Loading the GitHub installations">
                 <Bone className="h-12 w-full" />
@@ -175,15 +195,18 @@ export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
               ))}
             </ul>
           )}
-          <div className="flex flex-wrap gap-2">
-            <Button onClick={() => void run(() => connect(workspaceId))}>Connect GitHub</Button>
-            <Button variant="outline" onClick={() => void run(() => connect(workspaceId, true))}>
-              Install on GitHub
-            </Button>
-          </div>
-          {links && links.length > 0 && (
+          {!choosing && (
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => void run(() => connect(workspaceId))}>Connect GitHub</Button>
+              <Button variant="outline" onClick={() => void run(() => connect(workspaceId, true))}>
+                Install on GitHub
+              </Button>
+            </div>
+          )}
+          {!choosing && links && links.length > 0 && (
             <p className="text-sm text-muted-foreground">
-              To add or remove repositories, change them on GitHub, then choose Update repositories.
+              To change which repositories this workspace reads, choose Update repositories. To give the App more, add
+              them on GitHub first.
             </p>
           )}
           {error && (
@@ -197,66 +220,105 @@ export function GithubAppSettings({ workspaceId }: { workspaceId: string }) {
   );
 }
 
+/** A repository's key in the choice: its installation and its id. */
+type RepoItem = { key: string; label: string };
+
+const keyOf = (installation: number, repo: number) => `${installation}:${repo}`;
+
 /**
- * The installations GitHub showed after a connection, each to tick, and "Link". Only the one GitHub
- * named on its way back starts ticked: linking shows its repositories' status to every member.
+ * What GitHub showed after a connection: the repositories of each installation to pick, then
+ * "Link selected". Linking shows a repository's pull request status to every member, so only the
+ * workspace's own repository and those it covers already start picked.
  */
 function Choices(props: {
   nonce: string;
-  named: number | null;
-  onLinked: (linked: number) => Promise<void>;
+  /** The workspace's own GitHub repository, `owner/name`, if set. */
+  repository: string | null;
+  onLinked: (saved: { covered: number; unlinked: string[] }) => Promise<void>;
   onClose: () => void;
 }) {
-  const { nonce, named, onLinked, onClose } = props;
-  const ids = { heading: useId(), error: useId() };
+  const { nonce, repository, onLinked, onClose } = props;
+  const ids = { heading: useId(), hint: useId(), error: useId(), why: useId(), drop: useId() };
+  const heading = useRef<HTMLHeadingElement>(null);
   const [choices, setChoices] = useState<GithubLinkChoice[] | null>(null);
-  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // The panel replaces the section's controls, so focus starts on it.
+  useEffect(() => {
+    heading.current?.focus();
+  }, []);
+
   useEffect(() => {
     let live = true;
+    const own = repository?.toLowerCase();
     githubLinkChoices(supabase, nonce).then(
       (found) => {
         if (!live) return;
         setChoices(found);
-        setPicked(new Set(found.filter((c) => c.installationId === named).map((c) => c.installationId)));
+        // The workspace's own repository starts picked only where picking it changes nothing else:
+        // an installation not linked yet. In a linked one, what it covers is the start.
+        setPicked(
+          new Set(
+            found.flatMap((c) =>
+              c.repos
+                .filter((r) => r.covered || (!c.linked && `${r.owner}/${r.name}`.toLowerCase() === own))
+                .map((r) => keyOf(c.installationId, r.id)),
+            ),
+          ),
+        );
       },
       (e: Error) => live && setLoadError(e.message),
     );
     return () => {
       live = false;
     };
-  }, [nonce, named]);
+  }, [nonce, repository]);
+
+  const picksIn = (c: GithubLinkChoice) => c.repos.filter((r) => picked.has(keyOf(c.installationId, r.id)));
+  // An installation is sent when its picks change what the workspace covers there: one not linked
+  // with something picked, one linked whose picks differ. One linked with nothing picked is
+  // unlinked. A save replaces the coverage, so one left as it was keeps another owner's.
+  const toSend = (choices ?? []).filter((c) => {
+    const picks = picksIn(c);
+    if (!c.linked) return picks.length > 0;
+    return picks.length !== c.repos.filter((r) => r.covered).length || picks.some((r) => !r.covered);
+  });
+  const unchanged = (choices ?? []).some((c) => c.linked);
 
   async function link() {
     if (busy || !choices) return;
-    if (picked.size === 0) {
+    if (toSend.length === 0) {
       // Cleared first, so pressing again announces it again.
       setError(null);
-      queueMicrotask(() => setError('Tick an installation to link.'));
+      queueMicrotask(() => setError(unchanged ? 'Nothing has changed.' : 'Pick a repository to link.'));
       return;
     }
     setBusy(true);
     setError(null);
     const done: number[] = [];
+    const saved = { covered: 0, unlinked: [] as string[] };
+    let failed = false;
     try {
-      for (const choice of choices) {
-        if (!picked.has(choice.installationId)) continue;
-        await linkGithubInstallation(supabase, nonce, choice.installationId);
+      for (const choice of toSend) {
+        const repos = picksIn(choice).map((r) => r.id);
+        const covered = await linkGithubRepositories(supabase, nonce, choice.installationId, repos);
+        saved.covered += covered;
+        if (covered === 0 && choice.linked) saved.unlinked.push(choice.account);
         done.push(choice.installationId);
       }
     } catch (e) {
+      failed = true;
       setError((e as Error).message);
     }
     // What went through stays linked even when a later one failed.
-    if (done.length > 0) await onLinked(done.length);
+    if (done.length > 0) await onLinked(saved);
     setBusy(false);
-    const left = choices.filter((c) => !done.includes(c.installationId));
-    if (done.length > 0 && left.length === 0) return onClose();
-    setChoices(left);
-    setPicked((s) => new Set([...s].filter((id) => !done.includes(id))));
+    // Done: an installation nothing was picked in stays unlinked, and the linking goes.
+    if (!failed) return close();
+    setChoices(choices.filter((c) => !done.includes(c.installationId)));
   }
 
   async function close() {
@@ -266,10 +328,18 @@ function Choices(props: {
   }
 
   return (
-    <div role="group" aria-labelledby={ids.heading} className="space-y-3 rounded-xl border p-4">
-      <h3 id={ids.heading} className="text-sm font-semibold">
-        Installations GitHub showed you
+    <div
+      role="group"
+      aria-labelledby={ids.heading}
+      aria-describedby={ids.hint}
+      className="space-y-3 rounded-xl border p-4"
+    >
+      <h3 id={ids.heading} ref={heading} tabIndex={-1} className="text-sm font-semibold outline-none">
+        Choose what to link
       </h3>
+      <p id={ids.hint} className="text-sm text-muted-foreground">
+        Punaise reads pull request status from the repositories you pick, for every member of this workspace.
+      </p>
       {loadError ? (
         <p role="alert" className="text-sm text-destructive">
           {loadError}
@@ -280,61 +350,139 @@ function Choices(props: {
         </Loading>
       ) : choices.length === 0 ? (
         <p className="text-sm">
-          GitHub showed no installation of the App you can reach. Install it with Install on GitHub.
+          GitHub showed no installation of the App you can reach. Close this, then install it with Install on GitHub.
         </p>
       ) : (
-        <ul className="space-y-2">
-          {choices.map((choice) => {
-            const id = `${ids.heading}-${choice.installationId}`;
-            return (
-              <li key={choice.installationId} className="flex items-start gap-3">
-                <Checkbox
-                  id={id}
-                  aria-labelledby={`${id}-label`}
-                  className="mt-0.5"
-                  checked={picked.has(choice.installationId)}
-                  onCheckedChange={(on) => {
-                    setError(null);
-                    setPicked((s) => {
-                      const next = new Set(s);
-                      if (on) next.add(choice.installationId);
-                      else next.delete(choice.installationId);
-                      return next;
-                    });
-                  }}
-                />
-                <Label id={`${id}-label`} htmlFor={id} className="block font-normal">
-                  <span className="font-medium">{choice.account}</span>
-                  <span className="block text-muted-foreground">
-                    {repositories(choice.repos.length)}
-                    {choice.linked ? ', linked: its repositories are replaced' : ''}
-                  </span>
-                </Label>
-              </li>
-            );
-          })}
-        </ul>
+        <RepositoryPicker
+          choices={choices}
+          picked={picked}
+          dropping={toSend.filter((c) => c.linked && c.others > 0)}
+          dropId={ids.drop}
+          describedBy={error ? `${ids.hint} ${ids.error}` : ids.hint}
+          onChange={(next) => {
+            setError(null);
+            setPicked(next);
+          }}
+        />
+      )}
+      {!error && choices && choices.length > 0 && toSend.length === 0 && (
+        <p id={ids.why} className="text-sm text-muted-foreground">
+          {unchanged ? 'Nothing has changed.' : 'Pick a repository to link.'}
+        </p>
       )}
       {error && (
         <p id={ids.error} role="alert" className="text-sm text-destructive">
           {error}
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         {choices && choices.length > 0 && (
           // Kept in place on a failure, so focus stays on it.
           <Button
             onClick={() => void link()}
-            aria-disabled={picked.size === 0 || undefined}
-            aria-describedby={error ? ids.error : undefined}
+            aria-disabled={toSend.length === 0 || undefined}
+            aria-describedby={
+              error
+                ? ids.error
+                : toSend.length === 0
+                  ? ids.why
+                  : toSend.some((c) => c.linked && c.others > 0)
+                    ? ids.drop
+                    : undefined
+            }
           >
-            Link
+            Link selected
           </Button>
         )}
         <Button variant="outline" onClick={() => void close()}>
           {loadError || choices?.length === 0 ? 'Close' : 'Cancel'}
         </Button>
       </div>
+    </div>
+  );
+}
+
+/** The repositories GitHub showed, grouped by installation, picked as chips in one search box. */
+function RepositoryPicker(props: {
+  choices: GithubLinkChoice[];
+  picked: Set<string>;
+  /** Linked installations this save replaces that cover repositories another owner linked. */
+  dropping: GithubLinkChoice[];
+  dropId: string;
+  describedBy: string;
+  onChange: (picked: Set<string>) => void;
+}) {
+  const { choices, picked, dropping, dropId, describedBy, onChange } = props;
+  const ids = { input: useId(), count: useId() };
+  const anchor = useComboboxAnchor();
+  const groups = choices
+    .filter((c) => c.repos.length > 0)
+    .map((c) => ({
+      value: c.account,
+      items: c.repos.map((r): RepoItem => ({ key: keyOf(c.installationId, r.id), label: `${r.owner}/${r.name}` })),
+    }));
+  const selected = groups.flatMap((g) => g.items).filter((i) => picked.has(i.key));
+  const empty = choices.filter((c) => c.repos.length === 0).map((c) => c.account);
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={ids.input}>Repositories</Label>
+      <Combobox
+        multiple
+        items={groups}
+        value={selected}
+        onValueChange={(value: RepoItem[]) => onChange(new Set(value.map((i) => i.key)))}
+        itemToStringLabel={(i: RepoItem) => i.label}
+        isItemEqualToValue={(a: RepoItem, b: RepoItem) => a.key === b.key}
+      >
+        <ComboboxChips ref={anchor}>
+          <ComboboxValue>
+            {(value: RepoItem[]) => (
+              <>
+                {value.map((i) => (
+                  <ComboboxChip key={i.key} removeLabel={`Remove ${i.label}`}>
+                    {i.label}
+                  </ComboboxChip>
+                ))}
+                <ComboboxChipsInput
+                  id={ids.input}
+                  placeholder={value.length === 0 ? 'Search repositories' : ''}
+                  aria-describedby={`${ids.count} ${describedBy}`}
+                />
+              </>
+            )}
+          </ComboboxValue>
+        </ComboboxChips>
+        <ComboboxContent anchor={anchor}>
+          <ComboboxEmpty>No repository matches.</ComboboxEmpty>
+          <ComboboxList>
+            {(group: (typeof groups)[number]) => (
+              <ComboboxGroup key={group.value} items={group.items}>
+                <ComboboxLabel>{group.value}</ComboboxLabel>
+                <ComboboxCollection>
+                  {(item: RepoItem) => (
+                    <ComboboxItem key={item.key} value={item}>
+                      <span className="wrap-anywhere">{item.label}</span>
+                    </ComboboxItem>
+                  )}
+                </ComboboxCollection>
+              </ComboboxGroup>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+      <p id={ids.count} aria-live="polite" className="text-sm text-muted-foreground">
+        {selected.length === 0 ? 'None picked' : repositories(selected.length) + ' picked'}
+      </p>
+      <div id={dropId} aria-live="polite">
+        {dropping.map((c) => (
+          <p key={c.installationId} className="text-sm text-muted-foreground">
+            Saving unlinks {repositories(c.others)} another owner linked in {c.account}, which GitHub does not show you.
+          </p>
+        ))}
+      </div>
+      {empty.length > 0 && (
+        <p className="text-sm text-muted-foreground">GitHub showed you no repository in {empty.join(', ')}.</p>
+      )}
     </div>
   );
 }

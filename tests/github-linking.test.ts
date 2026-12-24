@@ -203,16 +203,16 @@ test('an install that comes back without state goes through the authorize page, 
     `http://web.test/login/oauth/authorize?client_id=Iv23liTest&state=${NONCE}`,
   );
   expect(bounce.headers.get('set-cookie')).toBe(
-    `__Host-punaise-github=${NONCE}.9200000001; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`,
+    `__Host-punaise-github=${NONCE}.b; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`,
   );
   expect(calls).toEqual([]);
-  // Back from authorize, with state: the installation the install page named is ticked first.
-  const back = await callback(`code=abc&state=${NONCE}`, `__Host-punaise-github=${NONCE}.9200000001`);
-  expect(back.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}&installation=9200000001`);
+  // Back from authorize, with state: the workspace's settings, to choose what to link.
+  const back = await callback(`code=abc&state=${NONCE}`, `__Host-punaise-github=${NONCE}.b`);
+  expect(back.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}`);
   calls = [];
   // Never twice, and never without the cookie or the install page's mark.
   for (const res of [
-    await callback('code=x&setup_action=install', `__Host-punaise-github=${NONCE}.9200000001`),
+    await callback('code=x&setup_action=install', `__Host-punaise-github=${NONCE}.b`),
     await callback('code=x&setup_action=install', null),
     await callback('code=x'),
   ]) {
@@ -221,9 +221,7 @@ test('an install that comes back without state goes through the authorize page, 
   expect(calls).toEqual([]);
 });
 
-test('a callback after a bounce names no installation when the install page named none, and a database failure answers a page', async () => {
-  const res = await callback(`code=abc&state=${NONCE}`, `__Host-punaise-github=${NONCE}.0`);
-  expect(res.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}`);
+test('a callback checks its issuer, and a database failure answers a page', async () => {
   // GitHub's issuer passes; any other is refused before the code is used.
   calls = [];
   const named = await callback(`code=abc&state=${NONCE}&iss=${encodeURIComponent('http://web.test/login/oauth')}`);
@@ -232,11 +230,6 @@ test('a callback after a bounce names no installation when the install page name
   const mixedUp = await callback(`code=abc&state=${NONCE}&iss=${encodeURIComponent('https://evil.test/login/oauth')}`);
   expect(mixedUp.status).toBe(400);
   expect(calls).toEqual([]);
-  // A tampered mark preselects nothing.
-  for (const mark of ['abc', '1.2', '']) {
-    const tampered = await callback(`code=abc&state=${NONCE}`, `__Host-punaise-github=${NONCE}.${mark}`);
-    expect(tampered.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}`);
-  }
   rpc.github_verified = Response.json({ code: '57014', message: 'canceling statement' }, { status: 500 });
   const failed = await callback(`code=abc&state=${NONCE}&installation_id=../x`);
   expect(failed.status).toBe(502);

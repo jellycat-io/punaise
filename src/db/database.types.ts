@@ -177,14 +177,14 @@ isOneToOne: false
                   ]
                 },"card_links": {
                   Row: {
-                    "card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"id": string,"kind": Database["public"]['Enums']["link_kind"],"owner": string,"ref": string,"repo": string,"url": string,"workspace_id": string
+                    "card_id": string,"client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"id": string,"kind": Database["public"]['Enums']["link_kind"],"owner": string,"ref": string,"repo": string,"repo_id": number | null,"url": string,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["link_kind"],"owner": string,"ref": string,"repo": string,"url"?: never,"workspace_id": string
+                    "card_id": string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["link_kind"],"owner": string,"ref": string,"repo": string,"repo_id"?: number | null,"url"?: never,"workspace_id": string
                   }
                   Update: {
-                    "card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["link_kind"],"owner"?: string,"ref"?: string,"repo"?: string,"url"?: never,"workspace_id"?: string
+                    "card_id"?: string,"client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["link_kind"],"owner"?: string,"ref"?: string,"repo"?: string,"repo_id"?: number | null,"url"?: never,"workspace_id"?: string
                   }
                   Relationships: [
                     {
@@ -847,6 +847,7 @@ isOneToOne: false
 "owner": string,
 "ref": string,
 "repo": string,
+"repo_id": number | null,
 "url": string,
 "workspace_id": string
             }[]
@@ -1024,12 +1025,20 @@ isOneToOne: false
                            },
 "github_link_choices":
 { Args: { "nonce": string }; Returns: {
-              "account": string,"account_type": string,"installation_id": number,"linked": boolean,"repos": Json
+              "account": string,"account_type": string,"installation_id": number,"linked": boolean,"others": number,"repos": Json
             }[]
                            },
 "github_links_to_refresh":
 { Args: { "card"?: string,"ws"?: string }; Returns: {
               "fetched_at": string,"installation_id": number,"number": number,"owner": string,"repo": string,"repo_id": number
+            }[]
+                           },
+"github_name_resolved":
+{ Args: { "owner": string,"repo": string,"repo_id": number,"secret": string,"ws": string }; Returns: number
+                           },
+"github_names_to_resolve":
+{ Args: { "card"?: string,"ws"?: string }; Returns: {
+              "installation_id": number,"owner": string,"repo": string,"repo_ids": (number)[],"workspace_id": string
             }[]
                            },
 "github_pr_gone":
@@ -1047,8 +1056,8 @@ isOneToOne: false
 "github_wants_checks":
 { Args: { "head_sha": string,"installation": number,"repo_id": number,"secret": string }; Returns: boolean
                            },
-"link_github_installation":
-{ Args: { "installation": number,"nonce": string }; Returns: undefined
+"link_github_repositories":
+{ Args: { "installation": number,"nonce": string,"repos": (number)[] }; Returns: number
                            },
 "list_notifications":
 { Args: { "before"?: number,"lim"?: number }; Returns: {

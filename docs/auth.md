@@ -103,10 +103,10 @@ checks. It is a fourth kind of access, apart from signing in, MCP clients and li
   authorize page, which keeps it). The callback
   exchanges GitHub's code for the owner's user token, reads only which of the App's installations
   and repositories they reach, and revokes the token before answering. The owner then picks which
-  installations to link (`link_github_installation`, under their own token). A workspace covers
-  exactly the repositories GitHub showed that owner; someone who reaches one repository of an
-  organization's installation links that one. Leaving the workspace takes the person's links with
-  them.
+  of those repositories to link (`link_github_repositories`, under their own token). A workspace
+  covers exactly the repositories its owner picked among those GitHub showed them; someone who
+  reaches one repository of an organization's installation can link only that one. Leaving the
+  workspace takes the person's links with them.
 - **How it writes.** GitHub's webhook is verified (HMAC-SHA256 over the raw body, constant time)
   before anything is read, and each delivery is recorded once. Writes go through `github_*`
   database functions that ask for an ingest secret whose hash only the database holds, so the

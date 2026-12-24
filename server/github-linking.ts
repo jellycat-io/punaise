@@ -158,7 +158,7 @@ export async function linkCallback(
   const url = new URL(req.url);
   const state = url.searchParams.get('state') ?? '';
   const code = url.searchParams.get('code') ?? '';
-  // The cookie holds the linking's nonce, then `<nonce>.<installation>` once bounced (below).
+  // The cookie holds the linking's nonce, then `<nonce>.b` once bounced (below).
   const raw = cookieOf(req, LINK_COOKIE) ?? '';
   const dot = raw.indexOf('.');
   const nonce = dot < 0 ? raw : raw.slice(0, dot);
@@ -171,14 +171,13 @@ export async function linkCallback(
   // callback's code is never used, since nothing ties it to this browser: the person goes once
   // through the authorize page, which keeps `state`, and comes back here with a code that is.
   if (!state && url.searchParams.has('setup_action') && bounced === undefined) {
-    const installation = /^\d{1,20}$/.exec(url.searchParams.get('installation_id') ?? '')?.[0] ?? '0';
     note('install without state: bounced to authorize');
     const authorize = `${config.webUrl}/login/oauth/authorize?client_id=${encodeURIComponent(config.clientId)}&state=${nonce}`;
     return new Response(null, {
       status: 303,
       headers: {
         location: authorize,
-        'set-cookie': `${LINK_COOKIE}=${nonce}.${installation}; ${COOKIE_ATTRIBUTES}; Max-Age=${LINK_SECONDS}`,
+        'set-cookie': `${LINK_COOKIE}=${nonce}.b; ${COOKIE_ATTRIBUTES}; Max-Age=${LINK_SECONDS}`,
         'cache-control': 'no-store',
       },
     });
@@ -193,9 +192,6 @@ export async function linkCallback(
     note('issuer refused');
     return failed('This GitHub link was not started here, or has expired. Start again from the workspace settings.');
   }
-  // The installation the install page named, carried over the bounce: the one the settings tick
-  // first. Only one of the person's own verified installations can match it.
-  const preselect = bounced && bounced !== '0' && /^\d{1,20}$/.test(bounced) ? bounced : null;
   if (!/^[\w-]{1,200}$/.test(code)) {
     note('no code');
     return failed('GitHub did not authorize Punaise. Start again from the workspace settings.');
@@ -259,7 +255,7 @@ export async function linkCallback(
   return new Response(null, {
     status: 303,
     headers: {
-      location: `${config.appOrigin}/w/${ws}/settings?github=${state}${preselect ? `&installation=${preselect}` : ''}`,
+      location: `${config.appOrigin}/w/${ws}/settings?github=${state}`,
       'set-cookie': clearCookie,
       'cache-control': 'no-store',
     },

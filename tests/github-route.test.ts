@@ -93,6 +93,8 @@ beforeEach(() => {
     github_wants_checks: true,
     github_checks: 1,
     github_pr_gone: null,
+    github_names_to_resolve: [],
+    github_name_resolved: 1,
   };
   github = {
     '/app/installations/9200000001/access_tokens': { status: 201, body: { token: 'ghs_test' } },
@@ -245,7 +247,13 @@ test('a refresh reads what the caller’s token lists and writes it with the ing
   const list = calls.find((c) => c.url.endsWith('github_links_to_refresh'));
   expect(list?.auth).toBe('Bearer user-token');
   expect(list?.body).toEqual({ card });
-  expect(rpcCalls()).toEqual(['github_links_to_refresh', 'github_pr_status', 'github_checks', 'github_pr_gone']);
+  expect(rpcCalls()).toEqual([
+    'github_names_to_resolve',
+    'github_links_to_refresh',
+    'github_pr_status',
+    'github_checks',
+    'github_pr_gone',
+  ]);
   const writes = calls.filter((c) => /github_(pr_status|checks|pr_gone)$/.test(c.url));
   expect(writes.every((c) => (c.body as { secret: string }).secret === 'ingest-secret')).toBe(true);
   expect(writes.every((c) => c.auth === 'Bearer publishable')).toBe(true);
@@ -276,7 +284,7 @@ test('a link that fails leaves the others to read, and a merged one reads no che
   const res = await refresh({ workspace: '11111111-2222-4333-8444-555555555555' });
   expect(res.status).toBe(200);
   expect(await res.json()).toEqual({ refreshed: 1, missing: 0, failed: 1, unread: 0 });
-  expect(rpcCalls()).toEqual(['github_links_to_refresh', 'github_pr_status']);
+  expect(rpcCalls()).toEqual(['github_names_to_resolve', 'github_links_to_refresh', 'github_pr_status']);
 });
 
 test('GitHub’s rate limit, as 429 or as 403 with its header, answers 503 with its wait', async () => {
@@ -344,6 +352,84 @@ test('a refresh wants a token, one card or workspace, and no foreign origin', as
   expect((await refresh({ card }, { origin: 'http://app.test' })).status).toBe(200);
 });
 
+test('a name no covered repository has is asked of GitHub once, through each installation, metadata alone', async () => {
+  const ws = '11111111-2222-4333-8444-555555555555';
+  rpc.github_links_to_refresh = [];
+  const row = (installation_id: number, repo_ids: number[]) => ({
+    workspace_id: ws,
+    owner: 'salty-max',
+    repo: 'marrow',
+    installation_id,
+    repo_ids,
+  });
+  rpc.github_names_to_resolve = [row(9200000002, [9100000005]), row(9200000001, [9100000001, 9100000002])];
+  github['/app/installations/9200000002/access_tokens'] = { status: 201, body: { token: 'ghs_other' } };
+  // The repository moved to jellycat-io/marrow: GitHub's redirect names its id.
+  github['/repos/salty-max/marrow'] = {
+    status: 301,
+    headers: { location: 'http://github.test/repositories/9100000001' },
+  };
+  const res = await refresh({ workspace: ws });
+  expect(res.status).toBe(200);
+  const tokens = calls.filter((c) => c.url.endsWith('/access_tokens')).map((c) => [c.url, c.body]);
+  expect(tokens).toEqual([
+    [
+      '/app/installations/9200000002/access_tokens',
+      { repository_ids: [9100000005], permissions: { metadata: 'read' } },
+    ],
+    [
+      '/app/installations/9200000001/access_tokens',
+      { repository_ids: [9100000001, 9100000002], permissions: { metadata: 'read' } },
+    ],
+  ]);
+  const resolved = () => calls.filter((c) => c.url.endsWith('github_name_resolved')).map((c) => c.body);
+  // The first installation's token does not reach 9100000001, so its redirect is not taken.
+  expect(resolved()).toEqual([
+    { secret: 'ingest-secret', ws, owner: 'salty-max', repo: 'marrow', repo_id: 9100000001 },
+  ]);
+
+  // A redirect anywhere else, a foreign id or a 404 is the same miss.
+  for (const reply of [
+    { status: 301, headers: { location: 'https://evil.test/repositories/9100000001' } },
+    { status: 301, headers: { location: 'http://github.test/repositories/9100000009' } },
+    { status: 200, body: { id: 9100000009 } },
+    { status: 404 },
+  ]) {
+    calls = [];
+    github['/repos/salty-max/marrow'] = reply;
+    rpc.github_names_to_resolve = [row(9200000001, [9100000001])];
+    expect((await refresh({ workspace: ws })).status).toBe(200);
+    expect(resolved()).toEqual([{ secret: 'ingest-secret', ws, owner: 'salty-max', repo: 'marrow', repo_id: null }]);
+  }
+  // A failure is the same miss, so a name that keeps failing waits an hour like any other.
+  calls = [];
+  github['/repos/salty-max/marrow'] = { status: 502 };
+  expect((await refresh({ workspace: ws })).status).toBe(200);
+  expect(resolved()).toEqual([{ secret: 'ingest-secret', ws, owner: 'salty-max', repo: 'marrow', repo_id: null }]);
+  // A token GitHub refuses is asked for once per refresh, whatever the names.
+  calls = [];
+  github['/app/installations/9200000001/access_tokens'] = { status: 422 };
+  rpc.github_names_to_resolve = [row(9200000001, [9100000001]), { ...row(9200000001, [9100000001]), repo: 'other' }];
+  expect((await refresh({ workspace: ws })).status).toBe(200);
+  expect(calls.filter((c) => c.url.endsWith('/access_tokens'))).toHaveLength(1);
+  expect(resolved().map((r) => (r as { repo: string }).repo)).toEqual(['marrow', 'other']);
+});
+
 test('other paths are not found', async () => {
   expect((await handle(new Request('http://app.test/github/nope', { method: 'POST' }))).status).toBe(404);
+});
+
+test('a fetch that takes no redirect reads GitHub’s 301 and its location, as the resolve needs', async () => {
+  const server = Bun.serve({
+    hostname: '127.0.0.1',
+    port: 0,
+    fetch: () => new Response(null, { status: 301, headers: { location: 'https://api.github.com/repositories/1' } }),
+  });
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.port}/repos/o/r`, { redirect: 'manual' });
+    expect(res.status).toBe(301);
+    expect(res.headers.get('location')).toBe('https://api.github.com/repositories/1');
+  } finally {
+    await server.stop(true);
+  }
 });
