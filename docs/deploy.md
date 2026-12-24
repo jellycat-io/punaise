@@ -107,7 +107,7 @@ secret and service-role keys are never set anywhere at runtime.
 ## State
 
 Live on `https://punaise.jellycat.fr` since 2026-12-20, with new accounts closed; production
-runs `18ff9b9` since 2026-12-23, on the schema through the migration `acceptance_criteria`, run from a clean
+runs `1a49045` since 2026-12-24, on the schema through the migration `github_card_status`, run from a clean
 clone of that commit. Checked on that deployment: the bundle's sha, `/mcp`'s 401 and the security headers. Checked on `f6249f5`:
 the Supabase `connect-src`, the one slim footer with its sha, `/mcp`'s `resource_metadata`, and no
 console error on the sign-in page. Checked on the first deployment (`d18b0e2`): the security headers and the Supabase `connect-src`;
