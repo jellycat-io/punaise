@@ -4,20 +4,17 @@ import i18next, { changeLanguage, loadLanguages, use as withPlugin } from 'i18ne
 import resourcesToBackend from 'i18next-resources-to-backend';
 import { initReactI18next } from 'react-i18next';
 import { currentLocale, onLocationOrLocale } from '@/app/navigation.ts';
+import { loadCatalogue } from './catalogues.ts';
 import { LOCALES, type Locale } from './locale.ts';
 import type { Namespace } from './namespaces.ts';
-
-const catalogues = import.meta.glob<{ default: object }>('./{en,fr}/*.ts');
 
 /** Starts i18next in `locale` with `namespaces` loaded, then keeps it on the page's language. */
 export async function startI18n(locale: Locale, namespaces: readonly Namespace[]): Promise<void> {
   await withPlugin(initReactI18next)
     .use(
-      resourcesToBackend((language: string, namespace: string) => {
-        const load = catalogues[`./${language}/${namespace}.ts`];
-        if (!load) return Promise.reject(new Error(`no catalogue ${language}/${namespace}`));
-        return load().then((m) => m.default);
-      }),
+      resourcesToBackend((language: string, namespace: string) =>
+        loadCatalogue(language as Locale, namespace as Namespace),
+      ),
     )
     .init({
       lng: locale,
