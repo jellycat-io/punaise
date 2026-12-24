@@ -3,10 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="robots" content="noindex,nofollow" />
+    <meta
+      name="description"
+      content="Punaise is a small board with an MCP server. A Claude Code or Codex session calls next_card, gets the top card in Ready, and holds a claim on it for 4 hours while it works."
+    />
     <link rel="icon" href="/assets/punaise-v3-favicon-32.png" type="image/png" sizes="32x32" />
     <link rel="icon" href="/assets/punaise-v3-favicon.svg" type="image/svg+xml" sizes="any" />
     <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png" />
+    <!-- Every page sets its text in these two weights; preloaded, the swap never moves the layout. -->
+    <link rel="preload" href="/assets/geist.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/assets/geist-semi.ttf" as="font" type="font/ttf" crossorigin />
     <title>Punaise</title>
     <script src="/assets/theme-init.js"></script>
   </head>

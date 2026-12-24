@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { Suspense, useEffect, useRef } from 'react';
 import { SIDEBAR_SHORTCUT_LABEL, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
 import { Tip } from '@/components/tip';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Account } from '@/features/account/account.tsx';
 import { SignIn } from '@/features/auth/sign-in.tsx';
+import { signInErrorFromUrl } from '@/features/auth/sign-ups.ts';
 import { Board } from '@/features/board/board.tsx';
 import { Connections } from '@/features/oauth/connections.tsx';
 import { Consent } from '@/features/oauth/consent.tsx';
@@ -20,9 +21,10 @@ import { cn } from '@/lib/utils.ts';
 import { AppSidebar } from './app-sidebar.tsx';
 import { Footer } from './footer.tsx';
 import { AppLink } from './link.tsx';
-import { navigate, useRoute } from './navigation.ts';
+import { exitTo, navigate, useRoute } from './navigation.ts';
 import type { Route } from './routes.ts';
 import { useMyProfile } from './my-profile.ts';
+import { Landing } from './pages.ts';
 import { useSession } from './session.ts';
 import { useSidebarState } from './sidebar-state.ts';
 import { useTitle } from './title.ts';
@@ -53,13 +55,14 @@ const sidebarOpenByDefault = () => matchMedia('(min-width: 1472px)').matches;
 /** The page a route shows; a card opening or closing keeps the same page. */
 const pageKey = (route: Route) => (route.name === 'board' ? `board:${route.workspaceId}` : route.name);
 
-export function App() {
+/** `handedOver`: the app took over from the landing page, so its first page is a navigation. */
+export function App({ handedOver = false }: { handedOver?: boolean }) {
   const session = useSession();
   const route = useRoute();
   const page = pageKey(route);
   const main = useRef<HTMLElement>(null);
   // The page the document loaded on keeps the browser's own focus; it is forgotten once left.
-  const loadedPage = useRef(page);
+  const loadedPage = useRef(handedOver ? '' : page);
 
   // A new page moves focus to its content, as a full page load would put a screen reader there.
   useEffect(() => {
@@ -87,8 +90,14 @@ export function App() {
     // A sign-in that returned to the page the document loaded on is still that page load: the
     // workspaces take its place and keep the browser's own focus.
     if (loadedPage.current === 'sign-in') loadedPage.current = 'home';
-    navigate('/', { replace: true });
+    // Opened from the landing page in this tab: Back to its entry, so no second `/` stacks up.
+    if (exitTo(history.state, '/') === 'back') history.back();
+    else navigate('/', { replace: true });
   }, [signedInOnSignIn]);
+
+  // Signed out, `/` is the landing page, with its own header and footer, unless a sign-in came
+  // back to `/` with an error, which the sign-in page says. While the session loads, the shell.
+  const landing = route.name === 'home' && session === null && !signInErrorFromUrl(location.href);
 
   const content = (
     <div className={cn('flex min-w-0 flex-1 flex-col', board ? 'h-dvh' : 'min-h-dvh')}>
@@ -142,33 +151,43 @@ export function App() {
     </div>
   );
 
+  // One toaster in one place for every branch: a message sent as the page swaps (an account
+  // deleted, then the landing page) keeps its toast and its announcement.
   return (
-    <TooltipProvider>
-      <a
-        href="#main"
-        className="sr-only rounded-md border bg-background text-sm focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2"
-      >
-        Skip to content
-      </a>
-      {shell ? (
-        <WorkspacesProvider userId={shell.user.id}>
-          <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
-            <AppSidebar
-              session={shell}
-              profile={profile}
-              workspaceId={route.name === 'board' || route.name === 'workspace-settings' ? route.workspaceId : null}
-              announceErrors={route.name !== 'home'}
-            />
-            {content}
-          </SidebarProvider>
-          <GlobalKeys />
-          <CommandPalette userId={shell.user.id} />
-          <ShortcutsSheet />
-        </WorkspacesProvider>
+    <>
+      {landing ? (
+        <Suspense fallback={null}>
+          <Landing />
+        </Suspense>
       ) : (
-        <div className="flex min-h-dvh">{content}</div>
+        <TooltipProvider>
+          <a
+            href="#main"
+            className="sr-only rounded-md border bg-background text-sm focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:px-3 focus:py-2"
+          >
+            Skip to content
+          </a>
+          {shell ? (
+            <WorkspacesProvider userId={shell.user.id}>
+              <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
+                <AppSidebar
+                  session={shell}
+                  profile={profile}
+                  workspaceId={route.name === 'board' || route.name === 'workspace-settings' ? route.workspaceId : null}
+                  announceErrors={route.name !== 'home'}
+                />
+                {content}
+              </SidebarProvider>
+              <GlobalKeys />
+              <CommandPalette userId={shell.user.id} />
+              <ShortcutsSheet />
+            </WorkspacesProvider>
+          ) : (
+            <div className="flex min-h-dvh">{content}</div>
+          )}
+        </TooltipProvider>
       )}
       <Toaster />
-    </TooltipProvider>
+    </>
   );
 }

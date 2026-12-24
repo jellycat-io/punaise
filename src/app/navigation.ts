@@ -1,6 +1,15 @@
 import { useSyncExternalStore } from 'react';
 import { matchRoute, type Route } from './routes.ts';
 
+// Every in-app navigation fires popstate, the app's own included (navigate below).
+let navigated = false;
+addEventListener('popstate', () => {
+  navigated = true;
+});
+
+/** Whether this document has moved since it loaded: a page shown now is a navigation's, not the load's. */
+export const hasNavigated = (): boolean => navigated;
+
 const subscribe = (onChange: () => void) => {
   addEventListener('popstate', onChange);
   return () => removeEventListener('popstate', onChange);
@@ -27,23 +36,27 @@ export function navigate(path: string, { replace = false } = {}): void {
   dispatchEvent(new PopStateEvent('popstate'));
 }
 
-/** The history state of an entry the board pushed to open a card: the board path it came from. */
-type CardEntry = { openedFrom: string };
+/** The history state of an entry pushed from another page: the path it came from. */
+type OpenedEntry = { openedFrom: string };
 
-/** Opens a card from its board, remembering the board in the new entry. */
-export function openCard(board: string, card: string): void {
-  history.pushState({ openedFrom: board } satisfies CardEntry, '', card);
+/** Opens `path` from the page at `from`, remembering `from` in the new entry. */
+export function openFrom(from: string, path: string): void {
+  history.pushState({ openedFrom: from } satisfies OpenedEntry, '', path);
   dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** Opens a card from its board, remembering the board in the new entry. */
+export const openCard = (board: string, card: string): void => openFrom(board, card);
+
 /**
- * How a card that must not come back on Back leaves the history: `back` when its entry was
- * pushed from this very board, so the board entry behind it is reused instead of copied in front
- * of it; `replace` for a card reached any other way, such as a link.
+ * How a page that must not come back on Back leaves the history: `back` when its entry was
+ * pushed from `to` itself, so the entry behind it is reused instead of copied in front of it;
+ * `replace` for a page reached any other way, such as a link. A deleted card leaves for its
+ * board this way, and the sign-in page for `/`.
  */
-export function cardExit(state: unknown, board: string): 'back' | 'replace' {
-  const from = (state as Partial<CardEntry> | null)?.openedFrom;
-  return from === board ? 'back' : 'replace';
+export function exitTo(state: unknown, to: string): 'back' | 'replace' {
+  const from = (state as Partial<OpenedEntry> | null)?.openedFrom;
+  return from === to ? 'back' : 'replace';
 }
 
 /** Set while `leaveCard`'s Back is under way. */
@@ -57,7 +70,7 @@ export function leaveCard(board: string, then?: () => void): boolean {
   // A second call while Back is under way (the delete, then the board finding the card gone)
   // would go back past the board.
   if (leaving) return false;
-  if (cardExit(history.state, board) === 'replace') {
+  if (exitTo(history.state, board) === 'replace') {
     navigate(board, { replace: true });
     then?.();
     return true;

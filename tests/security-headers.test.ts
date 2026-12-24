@@ -49,3 +49,13 @@ test('the GitHub App’s routes reach their function before the site’s catch-a
   expect(vercel.rewrites[github]?.destination).toBe('/api/github?route=:path*');
   expect(github).toBeLessThan(sources.findIndex((s) => s.startsWith('/((?!api/')));
 });
+
+test('search engines index the landing page and the two notices, and nothing else', () => {
+  const rule = vercel.headers.find((h) => h.headers.some((x) => x.key === 'X-Robots-Tag'));
+  expect(rule?.headers).toEqual([{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]);
+  // Vercel matches a source against the whole path.
+  const hidden = (path: string) => new RegExp(`^${rule!.source}$`).test(path);
+  for (const path of ['/', '/privacy', '/legal']) expect(hidden(path)).toBe(false);
+  for (const path of ['/sign-in', '/oauth/consent', '/account', '/connections', '/w/abc', '/mcp', '/github/setup'])
+    expect(hidden(path)).toBe(true);
+});

@@ -19,25 +19,17 @@ English, plain and a bit dry: how a developer explains their own tool. Concrete 
 product, no claim it doesn't back up, no exclamation marks. Product names are written out, never
 drawn as logos. No eyebrow pill above the heading.
 
-### The heading, three options
+### The heading
 
-The owner picks one; each comes with its subline.
-
-- **A.** "A kanban board your coding agent can read."
-  Subline: "Punaise is a small board with an MCP server. A Claude Code or Codex session calls
-  `next_card`, gets the top card in Ready, and holds a claim on it for 4 hours while it works."
-- **B.** "Put the task on a card. The next session starts there."
-  Subline: "Each card carries the brief, the acceptance criteria and the pull request. Claude Code
-  and Codex read and update it over MCP, so a fresh session picks up where the last one stopped."
-- **C.** "Punaise"
-  Subline: "The board I run my AI-built projects from. Sessions in Claude Code or Codex take
-  cards over MCP, tick off criteria with evidence, and link their pull requests back to the card."
+"A kanban board your coding agent can read." Its subline: "Punaise is a small board with an MCP
+server. A Claude Code or Codex session calls `next_card`, gets the top card in Ready, and holds a
+claim on it for 4 hours while it works."
 
 ### The page, in order
 
 1. **Header.** The wordmark (a link to `/` named "Punaise"), a "Sign in" link, and the app's
    `ThemeControl`.
-2. **Hero**, over the pin field: the chosen heading (`h1`) and subline, then "Sign in" (primary)
+2. **Hero**, over the pin field: the heading (`h1`) and its subline, then "Sign in" (primary)
    and "How it works" (outline, to `#how`). Under them, only while sign-ups are closed, the
    sign-in page's own sentence, `SIGN_UPS_CLOSED`, read from Supabase Auth's public settings by
    `signUpsClosed` (`src/features/auth/sign-ups.ts`), so reopening stays one setting.
@@ -72,8 +64,8 @@ The owner picks one; each comes with its subline.
 6. **Footer**: the app's `Footer`, unchanged: Privacy, Legal notice, Source, the publisher and the
    version.
 
-Tab title: "Punaise · A kanban board for AI coding sessions". The `meta description` is the chosen
-subline.
+Tab title: "A kanban board your coding agent can read · Punaise", as `useTitle` builds every
+title. The `meta description` in `index.html` is the subline.
 
 ## The background and the board
 
@@ -136,7 +128,7 @@ and the privacy notice covers.
   `emailRedirectTo` stay `location.href`, so they come back to `/sign-in`, which replaces itself
   with `/` once the session is there. When the landing page's own "Sign in" pushed `/sign-in`
   in the same document, the sign-in goes back to that `/` entry instead of replacing, as
-  `cardExit` does for a card, so Back never meets a second `/`. The hosted allow list is `https://punaise.jellycat.fr/**`
+  `exitTo` does for a card, so Back never meets a second `/`. The hosted allow list is `https://punaise.jellycat.fr/**`
   and the local one `http://127.0.0.1:5199/**` (`docs/deploy.md`, `supabase/config.toml`), so
   `/sign-in` needs no settings change.
 - **The MCP consent flow does not touch `/`.** Supabase sends the client to `/oauth/consent`,
@@ -163,14 +155,14 @@ Today the build is one script, 1,084 kB (325 kB gzip), with one 108 kB styleshee
 - **The landing chunk** holds the page, the pin field, the mini board, `Footer`, `ThemeControl`,
   `Button`, `signUpsClosed` and a handful of lucide icons. It imports nothing from `src/db/`,
   `src/lib/supabase.ts` or `src/features/board/`; a unit test in `tests/landing-bundle.test.ts`
-  reads the built manifest and fails if the landing chunk pulls in supabase-js.
-- **Budget**: entry plus landing chunk at most 90 kB gzip of script (React and React DOM are most
+  builds the site in memory and fails if the visitor's chunks pull in supabase-js.
+- **Budget**: entry plus landing chunk at most 100 kB gzip of script (React and React DOM are most
   of it). Measured on the production build and written into this plan's "State".
 - **Hover or focus on Sign in** fetches the app's chunk ahead of the click (`import()` warms the
   cache), so the sign-in page opens without a wait.
-- **Fonts**: the hero heading uses Geist bold, and Geist semi for the tiles. Both are preloaded
-  from `index.html` (`<link rel="preload" as="font" crossorigin>`), so the swap from the
-  fallback font does not move the heading.
+- **Fonts**: the page uses Geist regular and semibold, the two weights every page of the app
+  sets text in. Both are preloaded from `index.html` (`<link rel="preload" as="font"
+  crossorigin>`), so the swap from the fallback font does not move the heading.
 - `index.html` keeps its policy, its theme script and one `#root`; the CSP needs no change: the
   canvas, the lazy chunks and the settings fetch are all `'self'` or the Supabase origin.
 
@@ -259,5 +251,8 @@ never indexed while it is still the sign-in page.
 
 ## Still open
 
+- The visitor's script budget is 100 kB gzip, up from the 90 first planned: the entry, React and
+  the shadcn Button already measure 89.8 kB with the page's text alone. The owner's call whether
+  100 stands.
 - A waitlist, if the owner wants one: its GDPR basis, retention and the privacy notice's line
   come first.

@@ -1847,6 +1847,10 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   consent screen, boards, cards, account pages and the server's routes send
   `X-Robots-Tag: noindex, nofollow`. Why: the landing page and the notices are public pages meant
   to be found; the rest is either behind a sign-in or a page no search result should lead to.
+- **The copy is plain and specific, the heading "A kanban board your coding agent can read."**
+  (the owner's calls: "find something less AI slop" on the first draft, then heading A of three).
+  Why: concrete nouns from the product (a claim of 4 hours, `next_card`, criteria with evidence,
+  a PR badge) say what it does; slogans and tidy triads say nothing.
 - **The page shows how to connect Claude Code and Codex** (the owner's call): the plugin's lines
   and Codex's config, and no other client, since only those two are verified.
 - **No waitlist.** Sign-ups stay closed and the page offers "Sign in" only; collecting emails

@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test';
-import { cardExit, leaveCard, openCard } from '../src/app/navigation.ts';
+import { exitTo, leaveCard, openCard } from '../src/app/navigation.ts';
 
 const board = '/w/11111111-2222-3333-4444-555555555555';
 const card = `${board}/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee`;
@@ -46,13 +46,16 @@ beforeEach(() => {
 });
 
 test('a card opened from its board leaves by going back to that board entry', () => {
-  expect(cardExit({ openedFrom: board }, board)).toBe('back');
+  expect(exitTo({ openedFrom: board }, board)).toBe('back');
 });
 
 test('a card reached by a link, or from another board, replaces its own entry', () => {
-  expect(cardExit(null, board)).toBe('replace');
-  expect(cardExit({}, board)).toBe('replace');
-  expect(cardExit({ openedFrom: '/w/66666666-7777-8888-9999-000000000000' }, board)).toBe('replace');
+  expect(exitTo(null, board)).toBe('replace');
+  expect(exitTo({}, board)).toBe('replace');
+  expect(exitTo({ openedFrom: '/w/66666666-7777-8888-9999-000000000000' }, board)).toBe('replace');
+  // The sign-in page, opened from the landing page, goes back to it once signed in.
+  expect(exitTo({ openedFrom: '/' }, '/')).toBe('back');
+  expect(exitTo(null, '/')).toBe('replace');
 });
 
 test('leaving a card opened from the board goes back once, then calls on', () => {
