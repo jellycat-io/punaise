@@ -75,7 +75,11 @@ export async function expectAccessible(page: Page, label: string): Promise<void>
         .map((a) => a.finished.catch(() => undefined)),
     ),
   );
+  // Base UI's focus guards take role="button" with no name in WebKit on Apple platforms, for
+  // VoiceOver's cursor, and axe reports aria-command-name. Upstream, not ours:
+  // https://github.com/mui/base-ui/blob/v1.10.0/packages/react/src/utils/popups/focus/FocusGuard.tsx
   const results = await new AxeBuilder({ page })
+    .exclude('[data-base-ui-focus-guard]')
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
   const found = results.violations.map((v) => ({

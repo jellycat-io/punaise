@@ -4,7 +4,8 @@
 import type { Page } from '@playwright/test';
 import { expect, expectAccessible, makePerson, makeWorkspace, signIn, SUPABASE_URL, test, THEMES } from './fixtures.ts';
 
-const REDIRECT = 'http://127.0.0.1:9/callback';
+// Port 9 is on the fetch standard's bad-port list, which WebKit refuses to navigate to even when routed.
+const REDIRECT = 'http://127.0.0.1:5198/callback';
 
 /** Registers a client as Claude Code or Codex does on first connect, then opens /authorize in the page. */
 async function startAuthorization(page: Page, clientName: string): Promise<string> {

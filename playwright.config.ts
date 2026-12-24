@@ -1,5 +1,5 @@
-// End-to-end tests (`bun run test:e2e`): Chromium against the dev server and local Supabase, each
-// page scanned by axe for WCAG 2.2 AA in both themes. Files end in .e2e.ts so bun's runner skips them.
+// End-to-end tests (`bun run test:e2e`): Chromium, Firefox and WebKit against the dev server and
+// local Supabase, each page scanned by axe for WCAG 2.2 AA in both themes. Files end in .e2e.ts so bun's runner skips them.
 import { defineConfig, devices } from '@playwright/test';
 
 export default defineConfig({
@@ -22,7 +22,11 @@ export default defineConfig({
     locale: 'en-US',
     timezoneId: 'UTC',
   },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+  ],
   webServer: {
     // The launch config's `web` server; one already running (preview_start "web") is reused.
     command: 'bun run dev',
