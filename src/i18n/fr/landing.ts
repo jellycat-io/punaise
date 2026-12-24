@@ -8,7 +8,7 @@ export default {
   },
   hero: {
     subline:
-      'Punaise est un petit tableau doté d’un serveur MCP. Une session Claude Code ou Codex appelle <code>next_card</code>, reçoit la première carte de la colonne Prêt et la prend en charge pendant 4\u00a0heures, le temps de travailler.',
+      'Confier un travail à une nouvelle session, c’est souvent y recoller l’ancienne conversation. Avec Punaise, la nouvelle session lit la carte.',
     signIn: 'Se connecter',
     watch: 'Voir en action',
   },
@@ -41,8 +41,39 @@ export default {
     pause: 'Mettre la démo en pause',
     position: 'La démo, étape {{step}} sur {{total}}\u00a0:',
   },
+  shots: {
+    heading: 'Là où la dernière session s’est arrêtée',
+    board: {
+      alt: 'Le tableau Stargate Command dans Punaise, en quatre colonnes : Backlog, Ready, In progress et Done. Dans Ready, « Lock chevron 7 » attend 1 carte, « Fix the power draw when the seventh chevron engages », en cours. À côté, « Check GDO codes before the iris opens » est urgente, a 2 critères remplis sur 3 et la pull request #214, et est prise en charge via Claude Code.',
+    },
+    sheet: {
+      alt: 'La fiche de « Check GDO codes before the iris opens », ouverte sur le tableau : sa description et ses critères d’acceptation, 2 remplis sur 3.',
+    },
+    claim: {
+      heading: 'Quatre heures, renouvelées à chaque écriture',
+      text: 'Les écritures de la session sur la carte la renouvellent. Si elle plante, la prise en charge expire d’elle-même, ou vous la reprenez depuis le web.',
+      alt: 'Le champ Prise en charge de la carte : prise en charge via Claude Code pour 4 heures, avec les boutons Libérer et Reprendre.',
+    },
+    activity: {
+      heading: 'Signé d’après le jeton',
+      text: 'La base de données signe chaque étape de la personne et du client inscrits dans le jeton OAuth. Un agent ne peut pas y mettre un autre nom.',
+      alt: 'L’activité de la carte, une ligne dépliée : Claude Code, 6 étapes, par carter. A pris la carte en charge, a déplacé la carte vers In progress, a rempli le critère « An unknown code keeps the iris shut » avec le commit 7f3a9c2, a rempli le critère « A test covers a revoked code » avec sgc/dialing-computer#214, a ajouté le lien sgc/dialing-computer#214, a fait une passation.',
+    },
+    pr: {
+      heading: 'Liée sans permission GitHub',
+      text: 'Le statut vient de l’application GitHub installée sur le dépôt, pas de l’agent. Coller le lien n’a demandé d’accès GitHub ni à vous ni à lui.',
+      alt: 'Le lien sgc/dialing-computer#214, une pull request : ouverte, vérifications en cours, 2 sur 9.',
+    },
+    handoff: {
+      heading: 'Lue en premier par la session suivante',
+      text: '<code>read_card</code> renvoie une nouvelle session vers la dernière passation : elle part de ce commentaire, pas de l’ancienne conversation.',
+      alt: 'Une passation de carter via Claude Code : les codes sont désormais vérifiés sur la liste active, l’affichage en salle de contrôle vient ensuite. Changements : les codes GDO sont vérifiés sur la liste active, plus sur l’historique. Décisions : un code révoqué compte comme inconnu, donc l’iris reste fermé. Étape suivante : afficher la désignation de l’équipe qui envoie le code en salle de contrôle.',
+    },
+  },
   transcript: {
     heading: 'Une session, en abrégé',
+    intro:
+      'Une session appelle <code>next_card</code>, reçoit la première carte de la colonne Prêt et la prend en charge pendant 4\u00a0heures. En voici une, raccourcie.',
     calls: 'Appelle',
     refused: 'Refus\u00a0:',
     reply: 'Réponse\u00a0:',

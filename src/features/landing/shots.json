@@ -1,0 +1,86 @@
+{
+  "en": {
+    "board": {
+      "width": 1280,
+      "height": 920
+    },
+    "sheet": {
+      "width": 572,
+      "height": 415
+    },
+    "claim": {
+      "width": 311,
+      "height": 130
+    },
+    "pr": {
+      "width": 567,
+      "height": 90
+    },
+    "handoff": {
+      "width": 567,
+      "height": 255
+    },
+    "activity": {
+      "width": 567,
+      "height": 228
+    },
+    "claim-narrow": {
+      "width": 366,
+      "height": 130
+    },
+    "pr-narrow": {
+      "width": 366,
+      "height": 114
+    },
+    "handoff-narrow": {
+      "width": 366,
+      "height": 335
+    },
+    "activity-narrow": {
+      "width": 366,
+      "height": 328
+    }
+  },
+  "fr": {
+    "board": {
+      "width": 1280,
+      "height": 920
+    },
+    "sheet": {
+      "width": 572,
+      "height": 415
+    },
+    "claim": {
+      "width": 311,
+      "height": 150
+    },
+    "pr": {
+      "width": 567,
+      "height": 114
+    },
+    "handoff": {
+      "width": 567,
+      "height": 255
+    },
+    "activity": {
+      "width": 567,
+      "height": 250
+    },
+    "claim-narrow": {
+      "width": 366,
+      "height": 130
+    },
+    "pr-narrow": {
+      "width": 366,
+      "height": 138
+    },
+    "handoff-narrow": {
+      "width": 366,
+      "height": 335
+    },
+    "activity-narrow": {
+      "width": 366,
+      "height": 328
+    }
+  }
+}

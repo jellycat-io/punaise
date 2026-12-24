@@ -55,11 +55,11 @@ const layout = (page: Page) =>
 test.describe('the demo board', () => {
   test('the card slides between columns and leaves no gap behind', async ({ page }) => {
     await page.goto('/');
-    const caption = page.getByRole('figure').locator('figcaption');
+    const caption = page.locator('#demo figcaption');
     await expect(caption).toContainText('step 1 of 6');
     // Step 3 moves the card from Ready to In progress: a FLIP slide carries it over. The slide is
     // polled every 50 ms, since it lasts 700 ms and expect's own polling slows to once a second.
-    const card = page.locator('figure [data-flip="demo"]');
+    const card = page.locator('#demo [data-flip="demo"]');
     await expect
       .poll(
         () =>
@@ -84,7 +84,7 @@ test.describe('the demo board', () => {
 
   test('the pause button holds the loop, and pressing it again lets it go on', async ({ page }) => {
     await page.goto('/');
-    const caption = page.getByRole('figure').locator('figcaption');
+    const caption = page.locator('#demo figcaption');
     const pause = page.getByRole('button', { name: 'Pause the demo' });
     await pause.focus();
     await page.keyboard.press('Enter');

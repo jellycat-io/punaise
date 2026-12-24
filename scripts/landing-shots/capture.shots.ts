@@ -1,0 +1,198 @@
+// Captures the seeded boards in each language and theme at 2×: the board, the claimed card's sheet,
+// and crops of it in a desktop window and a phone's, encoded as WebP by Chromium at shot-files.ts's
+// widths; each language's sizes go to a JSON file run.ts gathers into shots.json.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import card from '../../src/i18n/en/card.ts';
+import cardFr from '../../src/i18n/fr/card.ts';
+import {
+  NARROW_VIEWPORT,
+  shotFile,
+  shotName,
+  shotWidths,
+  type DetailKind,
+  type Shot,
+  type ShotSize,
+} from '../../src/features/landing/shot-files.ts';
+import { SUPABASE_URL } from '../../tests/e2e/fixtures.ts';
+import { SEEDED, STAGED } from './paths.ts';
+import type { Seeded } from './seed.ts';
+
+const boards = JSON.parse(readFileSync(SEEDED, 'utf8')) as Seeded[];
+/** supabase-js keeps the session under `sb-<first label of the API host>-auth-token`. */
+const SESSION_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
+const WORDS = { en: card, fr: cardFr };
+/**
+ * The board in a 1280 × 960 window, above its footer, whose legal line and build stamp are this
+ * machine's. Tall enough for the sheet to lie inside its lower right corner on the page.
+ */
+const BOARD_VIEWPORT = { width: 1280, height: 960 };
+const BOARD = { x: 0, y: 0, width: 1280, height: 920 };
+/** The sheet is captured in a taller window, so the handoff comment shows without a scroll. */
+const SHEET_VIEWPORT = { width: 1280, height: 1400 };
+/** The page's own background kept around a crop's edge, in CSS px: wider at the sides than above and below, where the next row starts. */
+const PAD = { x: 16, y: 10 };
+
+/**
+ * A fixed-offset zone where the capture's clock reads about 10:00, so the claim's times look like
+ * a working day whenever the command runs. `Etc/GMT-2` is UTC+2.
+ */
+function morningZone(now = new Date()): string {
+  const offset = ((10 - now.getUTCHours() + 36) % 24) - 12;
+  return offset === 0 ? 'UTC' : `Etc/GMT${offset > 0 ? '-' : '+'}${Math.abs(offset)}`;
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+/** The PNG scaled to each width and encoded as WebP by the page's canvas, as base64. */
+async function encode(page: Page, png: Buffer, widths: number[]): Promise<string[]> {
+  return page.evaluate(
+    async ([data, sizes]) => {
+      const image = new Image();
+      image.src = `data:image/png;base64,${data}`;
+      await image.decode();
+      return sizes.map((width) => {
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = Math.round((image.naturalHeight * width) / image.naturalWidth);
+        const ctx = canvas.getContext('2d')!;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        return canvas.toDataURL('image/webp', 0.86).split(',')[1]!;
+      });
+    },
+    [png.toString('base64'), widths] as const,
+  );
+}
+
+/** Captures `clip`, writes every width, and returns its size in CSS px. */
+async function save(page: Page, shot: Shot, clip: Box): Promise<ShotSize> {
+  const size = { width: Math.round(clip.width), height: Math.round(clip.height) };
+  const viewport = page.viewportSize()!;
+  // A screenshot's clip is cut at the window, so a crop past it would lose its end without a word.
+  if (clip.x + size.width > viewport.width || clip.y + size.height > viewport.height)
+    throw new Error(`${shotName(shot)} runs past the ${viewport.width} × ${viewport.height} window`);
+  const widths = shotWidths(shot.kind, size);
+  const encoded = await encode(page, await page.screenshot({ clip: { ...clip, ...size } }), widths);
+  mkdirSync(STAGED, { recursive: true });
+  widths.forEach((width, i) => writeFileSync(`${STAGED}/${shotFile(shot, width)}`, Buffer.from(encoded[i]!, 'base64')));
+  return size;
+}
+
+async function box(locator: Locator): Promise<Box> {
+  const found = await locator.boundingBox();
+  if (!found) throw new Error(`no box for ${locator}`);
+  return found;
+}
+
+/** The smallest box around `boxes`, `PAD` wider. */
+function around(...boxes: Box[]): Box {
+  const left = Math.min(...boxes.map((b) => b.x)) - PAD.x;
+  const top = Math.min(...boxes.map((b) => b.y)) - PAD.y;
+  const right = Math.max(...boxes.map((b) => b.x + b.width)) + PAD.x;
+  const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + PAD.y;
+  return {
+    x: Math.max(0, left),
+    y: Math.max(0, top),
+    width: right - Math.max(0, left),
+    height: bottom - Math.max(0, top),
+  };
+}
+
+for (const seeded of boards) {
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${seeded.locale} ${theme}`, async ({ browser }) => {
+      const words = WORDS[seeded.locale];
+      const context = await browser.newContext({
+        viewport: BOARD_VIEWPORT,
+        deviceScaleFactor: 2,
+        colorScheme: theme,
+        reducedMotion: 'reduce',
+        timezoneId: morningZone(),
+      });
+      await context.addInitScript(
+        ([key, session, locale]) => {
+          localStorage.setItem(key, session);
+          localStorage.setItem('punaise.lang', locale);
+        },
+        [SESSION_KEY, JSON.stringify(seeded.session), seeded.locale] as const,
+      );
+      const page = await context.newPage();
+      const sizes: Record<string, ShotSize> = {};
+      const at = async (shot: Omit<Shot, 'locale' | 'theme'>, clip: Box) => {
+        sizes[shotName(shot)] = await save(page, { ...shot, locale: seeded.locale, theme }, clip);
+      };
+
+      await page.goto(`/w/${seeded.workspaceId}`);
+      const tile = page.getByRole('button', { name: seeded.cardTitle, exact: true });
+      await expect(tile).toBeVisible();
+      // The pull request's status and the claim arrive after the tiles.
+      await page.waitForLoadState('networkidle');
+      await page.mouse.move(0, BOARD_VIEWPORT.height - 1);
+      await at({ kind: 'board' }, BOARD);
+
+      await page.setViewportSize(SHEET_VIEWPORT);
+      await tile.click();
+      const sheet = page.getByRole('dialog', { name: seeded.cardTitle });
+      await expect(sheet).toBeVisible();
+      await page.waitForLoadState('networkidle');
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      await page.mouse.move(0, 0);
+
+      const section = (heading: string) =>
+        sheet.locator('section').filter({ has: page.getByRole('heading', { name: new RegExp(`^${heading}`) }) });
+      const properties = section(words.sheet.properties);
+      const criteria = section(words.checklist.criterion.heading);
+      const links = section(words.links.heading);
+      const tab = (name: string) => sheet.getByRole('tab', { name: new RegExp(`^${name}`) });
+      const panel = (name: string) => sheet.getByRole('tabpanel', { name: new RegExp(`^${name}`) });
+
+      const sheetBox = await box(sheet);
+      const criteriaBox = await box(criteria);
+      // The sheet's main column, from its title bar down to the criteria.
+      await at(
+        { kind: 'sheet' },
+        {
+          x: sheetBox.x,
+          y: sheetBox.y,
+          width: criteriaBox.x + criteriaBox.width + PAD.x - sheetBox.x,
+          height: criteriaBox.y + criteriaBox.height + PAD.y - sheetBox.y,
+        },
+      );
+
+      /** The rows' crops at the window's current width. */
+      const details = async (narrow: boolean) => {
+        const crop = (kind: DetailKind, clip: Box) => at({ kind, narrow }, clip);
+        await tab(words.comments.tab).click();
+        const handoff = panel(words.comments.tab).getByRole('listitem').first();
+        await expect(handoff).toBeVisible();
+        await page.mouse.move(0, 0);
+        // The claim: the properties from their top down to the row above Priority, whose field
+        // starts about 8 px above its label.
+        const propertiesBox = await box(properties);
+        const priority = await box(properties.getByText(words.details.priority, { exact: true }).first());
+        await crop('claim', around({ ...propertiesBox, height: priority.y - 8 - PAD.y - propertiesBox.y }));
+        // The pull request: the Links heading and the first link, without the form under it.
+        const linksBox = await box(links);
+        const link = await box(links.getByRole('listitem').first());
+        await crop('pr', around({ ...linksBox, height: link.y + link.height - linksBox.y }));
+        await crop('handoff', around(await box(handoff)));
+        // The agent's steps, folded under one line in the activity until opened.
+        await tab(words.comments.activity).click();
+        const steps = panel(words.comments.activity).locator('[data-slot=trace-collapsible]').first();
+        const trigger = steps.locator('[data-slot=trace-collapsible-trigger]');
+        if ((await trigger.getAttribute('aria-expanded')) !== 'true') await trigger.click();
+        await expect(steps.locator('[data-slot=trace-collapsible-content]')).toBeVisible();
+        await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+        await page.mouse.move(0, 0);
+        await crop('activity', around(await box(steps)));
+      };
+      await details(false);
+      await page.setViewportSize(NARROW_VIEWPORT);
+      await details(true);
+
+      writeFileSync(`${STAGED}/sizes-${seeded.locale}.json`, JSON.stringify(sizes));
+      await context.close();
+    });
+  }
+}

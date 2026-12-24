@@ -7,7 +7,7 @@ export default {
   },
   hero: {
     subline:
-      'Punaise is a small board with an MCP server. A Claude Code or Codex session calls <code>next_card</code>, gets the top card in Ready, and holds a claim on it for 4 hours while it works.',
+      'Handing work to a new session usually means pasting the old chat into it. With Punaise, the new session reads the card instead.',
     signIn: 'Sign in',
     watch: 'Watch it run',
   },
@@ -40,8 +40,39 @@ export default {
     pause: 'Pause the demo',
     position: 'The demo, step {{step}} of {{total}}:',
   },
+  shots: {
+    heading: 'Where the last session left off',
+    board: {
+      alt: 'The Stargate Command board in Punaise, in four columns: Backlog, Ready, In progress and Done. In Ready, “Lock chevron 7” waits on 1 card, “Fix the power draw when the seventh chevron engages”, which is in progress. In In progress, below that card, “Check GDO codes before the iris opens” is urgent, has 2 of 3 criteria met and pull request #214, and is claimed via Claude Code.',
+    },
+    sheet: {
+      alt: 'The sheet of “Check GDO codes before the iris opens”, open over the board: its description, and its acceptance criteria with 2 of 3 met.',
+    },
+    claim: {
+      heading: 'Four hours, renewed by its writes',
+      text: 'The session’s writes on the card keep renewing it. If it crashes, the claim runs out on its own, or you take it over from the web.',
+      alt: 'The card’s Claim field: claimed via Claude Code for 4 hours, with Release and Take over buttons.',
+    },
+    activity: {
+      heading: 'Stamped from the token',
+      text: 'The database signs every step with the person and the client in the OAuth token. An agent can’t put another name on one.',
+      alt: 'The card’s activity, one line folded open: Claude Code, 6 steps, by carter. Claimed the card, moved the card to In progress, met the criterion “An unknown code keeps the iris shut” with commit 7f3a9c2, met the criterion “A test covers a revoked code” with sgc/dialing-computer#214, added the link sgc/dialing-computer#214, handed off.',
+    },
+    pr: {
+      heading: 'Linked with no GitHub permission',
+      text: 'The status comes from the GitHub App on the repository, not from the agent. Pasting the link asked neither of you for GitHub access.',
+      alt: 'The link sgc/dialing-computer#214, a pull request: open, checks running, 2 of 9.',
+    },
+    handoff: {
+      heading: 'Read first by the next session',
+      text: '<code>read_card</code> points a new session at the latest handoff, so it starts from this comment, not from the old chat.',
+      alt: 'A handoff from carter via Claude Code: “Codes now checked against the active list; the control room display is next.” Changed: GDO codes are checked against the active list, not the history. Decided: a revoked code counts as unknown, so the iris stays shut. Next step: show the sending team’s designation on the control room display.',
+    },
+  },
   transcript: {
     heading: 'A session, abridged',
+    intro:
+      'A session calls <code>next_card</code>, gets the top card in Ready and holds a claim on it for 4 hours. Here is one, shortened.',
     calls: 'Calls',
     refused: 'Refused:',
     reply: 'Reply:',

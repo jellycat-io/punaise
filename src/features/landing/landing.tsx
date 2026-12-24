@@ -11,6 +11,7 @@ import { hasNavigated, openFrom } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
 import { signUpsClosed } from '@/features/auth/sign-ups.ts';
 import { ThemeControl } from '@/features/theme.tsx';
+import { AppShots } from './app-shots.tsx';
 import { DemoBoard } from './demo-board.tsx';
 import { PinField } from './pin-field.tsx';
 import { Code } from './code.tsx';
@@ -157,7 +158,7 @@ export function Landing() {
                 <Trans t={t} i18nKey="hero.subline" components={{ code: <Code /> }} />
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3">
-                {/* The glow is the pin field's violet; it brightens on hover and focus, and only the arrow moves. */}
+                {/* The glow is the brand violet; it brightens on hover and focus, and only the arrow moves. */}
                 <SignInLink
                   className={cn(
                     buttonVariants({ size: 'lg' }),
@@ -184,10 +185,20 @@ export function Landing() {
           </div>
         </section>
 
+        <section aria-labelledby="shots-heading" className="mx-auto max-w-5xl px-6 pt-16">
+          <h2 id="shots-heading" className="text-2xl font-semibold tracking-tight">
+            {t('shots.heading')}
+          </h2>
+          <AppShots />
+        </section>
+
         <section id="how" aria-labelledby="how-heading" className="mx-auto max-w-5xl px-6 py-16">
           <h2 id="how-heading" className="text-2xl font-semibold tracking-tight">
             {t('transcript.heading')}
           </h2>
+          <p className="mt-3 max-w-2xl text-muted-foreground">
+            <Trans t={t} i18nKey="transcript.intro" components={{ code: <Code /> }} />
+          </p>
           <SessionTranscript />
         </section>
 

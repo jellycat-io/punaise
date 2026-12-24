@@ -19,7 +19,15 @@ const READ_ATTRIBUTES = new Set([
 const SAYING_CALLS = new Set(['notifySuccess', 'notifyError', 'announceSuccess', 'useTitle']);
 
 // The same in every language: names and code.
-const SAME_IN_EVERY_LANGUAGE = new Set(['Punaise', 'Claude Code', 'Marrow', 'https://', 'client_id', '· PR']);
+const SAME_IN_EVERY_LANGUAGE = new Set([
+  'Punaise',
+  'Claude Code',
+  'Marrow',
+  'https://',
+  'client_id',
+  '· PR',
+  'punaise.jellycat.fr',
+]);
 
 const prose = (text: string) => /[A-Za-z]{2,}/.test(text) && !SAME_IN_EVERY_LANGUAGE.has(text.trim());
 

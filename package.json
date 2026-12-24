@@ -16,6 +16,7 @@
     "test:ui": "bun test --isolate --preload ./tests/ui/dom.ts --preload ./tests/ui/setup.ts --path-ignore-patterns='node_modules/**' ./tests/ui/",
     "test:db": "PUNAISE_DB=1 bun test tests/integration",
     "test:e2e": "playwright test",
+    "landing:shots": "bun scripts/landing-shots/run.ts",
     "db:types": "supabase gen types typescript --local > src/db/database.types.ts"
   },
   "engines": {
