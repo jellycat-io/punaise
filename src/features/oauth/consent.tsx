@@ -2,7 +2,7 @@ import { Plug } from 'lucide-react';
 import { useEffect, useId, useState } from 'react';
 import { Bone, BoneLines, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
+import { MultiSelect } from '@/components/multi-select';
 import { useTitle } from '@/app/title.ts';
 import { listWorkspaces, type Workspace } from '@/db/board.ts';
 import { setClientGrants, type GrantAction } from '@/db/grants.ts';
@@ -143,31 +143,30 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
             can pick that name, so authorize it only if you just connected it yourself.
           </p>
           <p className="text-sm text-muted-foreground">
-            It will act as you, only on the workspaces and actions you tick. Everything it does shows on the board as
-            “via {details.clientName}”. You can revoke it at any time in Connections.
+            It will act as you, only on the workspaces you pick and the actions you tick. Everything it does shows on
+            the board as “via {details.clientName}”. You can revoke it at any time in Connections.
           </p>
         </div>
       </div>
 
-      <fieldset className="space-y-2">
-        <legend className="mb-2 text-xs font-semibold text-muted-foreground uppercase">Workspaces</legend>
-        {workspaces.length === 0 && !error && (
-          <p className="text-sm text-muted-foreground">Create a workspace first.</p>
+      <div className="space-y-2">
+        <label htmlFor={`${id}-ws`} className="block text-xs font-semibold text-muted-foreground uppercase">
+          Workspaces
+        </label>
+        {workspaces.length === 0 ? (
+          !error && <p className="text-sm text-muted-foreground">Create a workspace first.</p>
+        ) : (
+          <MultiSelect
+            id={`${id}-ws`}
+            options={workspaces.map((w) => ({ value: w.id, label: w.name }))}
+            value={[...chosen]}
+            onChange={(value) => setChosen(new Set(value))}
+            count={(n) => (n === 0 ? 'None picked' : n === 1 ? '1 workspace picked' : `${n} workspaces picked`)}
+            placeholder="Search workspaces"
+            empty="No workspace matches."
+          />
         )}
-        {workspaces.map((w) => (
-          <div key={w.id} className="flex items-center gap-2 text-sm">
-            <Checkbox
-              id={`${id}-ws-${w.id}`}
-              aria-labelledby={`${id}-ws-${w.id}-label`}
-              checked={chosen.has(w.id)}
-              onCheckedChange={() => setChosen(toggle(chosen, w.id))}
-            />
-            <label id={`${id}-ws-${w.id}-label`} htmlFor={`${id}-ws-${w.id}`}>
-              {w.name}
-            </label>
-          </div>
-        ))}
-      </fieldset>
+      </div>
 
       <ActionCheckboxes
         idPrefix={id}
@@ -184,7 +183,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
       )}
       {incomplete && (
         <p id={`${id}-incomplete`} className="text-sm text-muted-foreground">
-          Tick at least one workspace and one action to authorize.
+          Pick at least one workspace and tick one action to authorize.
         </p>
       )}
       <div className="flex justify-end gap-2">

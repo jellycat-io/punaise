@@ -2,21 +2,12 @@
 // labels. Each
 // field saves on its own (the date and the reason when they lose focus) and says what changed
 // through the polite live region, as reorders do, with no toast.
-import { Plus, Tags } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
+import { MultiSelect } from '@/components/multi-select';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -35,10 +26,9 @@ import {
   type Profile,
 } from '@/db/board.ts';
 import { formatDue } from '@/domain/due.ts';
+import { LABEL_CLASSES } from '@/domain/label-palette.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { LabelChip } from './label-chip.tsx';
-import { labelsOf } from './labels.ts';
 import { NewLabelForm } from './label-form.tsx';
 import { cardFieldSave } from './board-bridge.ts';
 import { PRIORITY_LABELS } from '@/domain/card-words.ts';
@@ -74,10 +64,8 @@ export function CardDetails(props: {
     cap: useId(),
   };
   const [creating, setCreating] = useState(false);
-  // Toggles still saving, by label id: the menu shows them at once and a second toggle reads them.
+  // Toggles still saving, by label id: the picker shows them at once and a second toggle reads them.
   const [pending, setPending] = useState<Record<string, boolean>>({});
-  // "Create label…" hands focus to the form it opens, not back to the menu's button.
-  const toCreate = useRef(false);
   const labelsButton = useRef<HTMLButtonElement>(null);
   const labelName = useRef<HTMLInputElement>(null);
   const [due, setDue] = useState<string | null>(null);
@@ -133,7 +121,6 @@ export function CardDetails(props: {
   const people = props.members.map((m) => ({ value: m.id, label: m.display_name }));
   // A closed milestone takes no new card, but the one this card keeps still shows as its value.
   const offered = props.milestones.filter((m) => m.closed_at === null || m.id === card.milestone_id);
-  const chosen = labelsOf(card.labels, props.labels);
   const carries = (id: string) => pending[id] ?? card.labels.some((k) => k.label_id === id);
   const full = props.labels.filter((l) => carries(l.id)).length >= LABELS_PER_CARD;
   function toggle(label: Label, on: boolean) {
@@ -310,72 +297,50 @@ export function CardDetails(props: {
         </div>
 
         <div className="space-y-1.5 sm:col-span-2">
-          <span id={ids.labels} className={`block ${FIELD_LABEL}`}>
+          <label htmlFor={ids.labels} className={`block ${FIELD_LABEL}`}>
             Labels
-          </span>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {chosen.length === 0 ? (
-              <span className="text-sm text-muted-foreground">None</span>
-            ) : (
-              <ul aria-labelledby={ids.labels} className="contents">
-                {chosen.map((l) => (
-                  <li key={l.id} className="contents">
-                    <LabelChip label={l} />
-                  </li>
-                ))}
-              </ul>
-            )}
-            <DropdownMenu
-              onOpenChange={(open) => {
-                if (open) toCreate.current = false;
-              }}
-            >
-              <DropdownMenuTrigger render={<Button ref={labelsButton} variant="outline" size="sm" />}>
-                <Tags aria-hidden="true" /> Edit labels
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-56" finalFocus={() => !toCreate.current}>
-                {full && (
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel id={ids.cap} className="font-normal text-muted-foreground">
-                      A card carries at most {LABELS_PER_CARD} labels.
-                    </DropdownMenuLabel>
-                  </DropdownMenuGroup>
-                )}
-                {props.labels.length === 0 ? (
-                  <DropdownMenuGroup>
-                    <DropdownMenuLabel>No labels yet</DropdownMenuLabel>
-                  </DropdownMenuGroup>
-                ) : (
-                  props.labels.map((l) => (
-                    <DropdownMenuCheckboxItem
-                      key={l.id}
-                      checked={carries(l.id)}
-                      // At the cap, a label not on the card waits until one comes off.
-                      disabled={full && !carries(l.id)}
-                      // The note is not an item, so arrowing never reaches it: each item it explains says it.
-                      aria-describedby={full && !carries(l.id) ? ids.cap : undefined}
-                      onCheckedChange={(on) => toggle(l, on)}
-                    >
-                      <LabelChip label={l} />
-                    </DropdownMenuCheckboxItem>
-                  ))
-                )}
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  disabled={full}
-                  onClick={() => {
-                    toCreate.current = true;
-                    setCreating(true);
-                    // The form is in the page once React has rendered it; no animation is waited on.
-                    requestAnimationFrame(() => labelName.current?.focus());
-                  }}
-                >
-                  <Plus aria-hidden="true" /> Create label…
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+          </label>
+          <MultiSelect
+            id={ids.labels}
+            options={props.labels.map((l) => ({
+              value: l.id,
+              label: l.name,
+              mark: (
+                <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${LABEL_CLASSES[l.color].dot}`} />
+              ),
+              // At the cap, a label not on the card waits until one comes off.
+              disabled: full && !carries(l.id),
+            }))}
+            value={props.labels.filter((l) => carries(l.id)).map((l) => l.id)}
+            onChange={(next) => {
+              for (const l of props.labels) {
+                const on = next.includes(l.id);
+                if (on !== carries(l.id)) toggle(l, on);
+              }
+            }}
+            count={(n) => (n === 0 ? 'None' : n === 1 ? '1 label' : `${n} labels`)}
+            placeholder="Search labels"
+            empty={props.labels.length === 0 ? 'No labels yet' : 'No label matches.'}
+            describedBy={full ? ids.cap : undefined}
+            disabledBy={ids.cap}
+          />
+          {full && (
+            <p id={ids.cap} className="text-sm text-muted-foreground">
+              A card carries at most {LABELS_PER_CARD} labels.
+            </p>
+          )}
+          <div>
+            <Button ref={labelsButton} variant="outline" size="sm" disabled={full} onClick={() => setCreating(true)}>
+              <Plus aria-hidden="true" /> New label
+            </Button>
             <Popover open={creating} onOpenChange={setCreating}>
-              <PopoverContent anchor={labelsButton} align="start" initialFocus={labelName} finalFocus={labelsButton}>
+              <PopoverContent
+                anchor={labelsButton}
+                align="start"
+                initialFocus={labelName}
+                // Back to the labels field: the new label may fill the card, which disables "New label".
+                finalFocus={() => document.getElementById(ids.labels)}
+              >
                 <PopoverHeader>
                   <PopoverTitle>Create a label</PopoverTitle>
                 </PopoverHeader>

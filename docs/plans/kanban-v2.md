@@ -389,8 +389,8 @@ Below the title, in this order, each with an `aria-hidden` lucide glyph and visi
 Sections, top to bottom: title, Column with Move up and Move down, and description (as now);
 **Details**, a two-column grid of labelled fields: Priority (`Select`), Assignee (`Select`:
 Nobody, then members), Due date (`Input type="date"` with a Clear button), Blocked (`Checkbox`, then a reason `Textarea`
-shown while blocked, saved on blur as the description is), Labels (a `DropdownMenu` of checkbox
-items, with "Create label…" at the end opening a small form in a `Popover`); **Checklist**
+shown while blocked, saved on blur as the description is), Labels (the multi-select of
+`src/components/multi-select.tsx`, with "New label" beside it opening a small form in a `Popover`); **Checklist**
 (heading with "3 of 5 done", a list of `Checkbox` items each with its text, an edit on click or
 Enter, Move up and Move down buttons and a Remove button, then an "Add an item" field); Links,
 Comments and Activity as now. Each field saves on change and says so through the polite live

@@ -1,9 +1,9 @@
-// The board's filter row: a search field, the Filter menu (labels, milestone, priority, blocked,
-// waiting on others, assignee, due) and the Sort select, then a chip for each filter on, each removable, and Clear
-// filters; with a milestone filter on, that milestone's progress.
-// The view lives in the URL; this only reads it and asks for a new one.
-import { ArrowDownUp, ListFilter, X } from 'lucide-react';
-import { useId, useRef, type RefObject } from 'react';
+// The board's filter row: a search field, the Filter menu (milestone, priority, blocked, waiting,
+// assignee, due, and labels picked in a popover it opens) and the Sort select, then a removable chip
+// per filter on, Clear filters, and a filtered milestone's progress. It only reads the URL's view.
+import { ArrowDownUp, ListFilter, Tags, X } from 'lucide-react';
+import { useCallback, useId, useRef, useState, type RefObject } from 'react';
+import { MultiSelect } from '@/components/multi-select';
 import { Tip } from '@/components/tip';
 import { Button } from '@/components/ui/button';
 import {
@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Label, MilestoneWithProgress, Profile } from '@/db/board.ts';
 import { milestoneDue, progressText } from '@/domain/milestone-words.ts';
@@ -92,7 +93,11 @@ export function BoardFilter(props: {
   searchField: RefObject<HTMLInputElement | null>;
 }) {
   const { view, onChange } = props;
-  const ids = { search: useId(), sort: useId(), chips: useId() };
+  const ids = { search: useId(), sort: useId(), chips: useId(), labels: useId() };
+  const [pickingLabels, setPickingLabels] = useState(false);
+  const filterButton = useRef<HTMLButtonElement>(null);
+  // Focus goes to the search inside the labels picker when it opens.
+  const labelField = useCallback(() => document.getElementById(ids.labels), [ids.labels]);
   // The first keystroke of a search pushes a history entry; the rest replace it, so Back clears
   // the search in one step. Leaving the field ends the run.
   const typing = useRef(false);
@@ -104,6 +109,8 @@ export function BoardFilter(props: {
   const closed = props.milestones.filter((m) => m.closed_at !== null);
   const shown = view.milestone ? props.milestones.find((m) => m.id === view.milestone) : undefined;
   const others = props.members.filter((m) => m.id !== props.me);
+  const known = new Set(props.labels.map((l) => l.id));
+  const picked = view.labels.filter((id) => known.has(id)).length;
 
   function removeChip(at: number) {
     const chip = chips[at];
@@ -147,6 +154,7 @@ export function BoardFilter(props: {
               <DropdownMenuTrigger
                 render={
                   <Button
+                    ref={filterButton}
                     variant="outline"
                     size="icon"
                     className="relative shrink-0"
@@ -169,17 +177,15 @@ export function BoardFilter(props: {
           <DropdownMenuContent className="max-h-[min(32rem,var(--available-height))] w-60">
             <DropdownMenuGroup>
               <DropdownMenuLabel>Labels</DropdownMenuLabel>
-              {props.labels.length === 0 && <DropdownMenuItem disabled>No labels yet</DropdownMenuItem>}
-              {props.labels.map((l) => (
-                <DropdownMenuCheckboxItem
-                  key={l.id}
-                  checked={view.labels.includes(l.id)}
-                  onCheckedChange={(on) => onChange({ ...view, labels: toggle(view.labels, l.id, on) })}
-                >
-                  <span aria-hidden="true" className={`size-2 rounded-full ${LABEL_CLASSES[l.color].dot}`} />
-                  {l.name}
-                </DropdownMenuCheckboxItem>
-              ))}
+              {props.labels.length === 0 ? (
+                <DropdownMenuItem disabled>No labels yet</DropdownMenuItem>
+              ) : (
+                // A search over the labels does not fit in a menu, so it opens beside it.
+                <DropdownMenuItem onClick={() => setPickingLabels(true)}>
+                  <Tags aria-hidden="true" />
+                  {picked === 0 ? 'Pick labels…' : `Pick labels (${picked} on)…`}
+                </DropdownMenuItem>
+              )}
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuRadioGroup
@@ -263,6 +269,31 @@ export function BoardFilter(props: {
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
         </DropdownMenu>
+        <Popover open={pickingLabels} onOpenChange={setPickingLabels}>
+          <PopoverContent anchor={filterButton} align="end" initialFocus={labelField} finalFocus={filterButton}>
+            <PopoverHeader>
+              <PopoverTitle render={<label htmlFor={ids.labels} />}>Filter by labels</PopoverTitle>
+            </PopoverHeader>
+            <MultiSelect
+              id={ids.labels}
+              options={props.labels.map((l) => ({
+                value: l.id,
+                label: l.name,
+                mark: (
+                  <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${LABEL_CLASSES[l.color].dot}`} />
+                ),
+              }))}
+              value={view.labels}
+              // A deleted label's filter is not an option; it stays until its own chip removes it.
+              onChange={(labels) =>
+                onChange({ ...view, labels: [...view.labels.filter((id) => !known.has(id)), ...labels] })
+              }
+              count={(n) => (n === 0 ? 'Any label' : n === 1 ? '1 label on' : `${n} labels on`)}
+              placeholder="Search labels"
+              empty="No label matches."
+            />
+          </PopoverContent>
+        </Popover>
         <label htmlFor={ids.sort} className="sr-only">
           Sort cards
         </label>

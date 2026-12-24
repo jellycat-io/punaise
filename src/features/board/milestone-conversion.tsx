@@ -2,10 +2,12 @@
 // milestones, and its dialog: which labels, their card counts, the cards that carry several, and
 // whether the labels go afterwards. "Not now" hides it on this device.
 import { useEffect, useId, useRef, useState } from 'react';
+import { MultiSelect } from '@/components/multi-select';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cardsCarryingLabels, convertLabelsToMilestones, type Label } from '@/db/board.ts';
+import { LABEL_CLASSES } from '@/domain/label-palette.ts';
 import { conversionEffect, offerLabels } from '@/domain/milestone-labels.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
@@ -128,32 +130,33 @@ export function MilestoneOffer(props: {
           <DialogHeader>
             <DialogTitle>Convert labels to milestones</DialogTitle>
             <DialogDescription>
-              Each label ticked becomes a milestone of the same name, and its cards, archived ones included, go into it.
+              Each label picked becomes a milestone of the same name, and its cards, archived ones included, go into it.
             </DialogDescription>
           </DialogHeader>
-          <fieldset className="space-y-2">
-            <legend className="mb-1 text-sm font-medium">Labels</legend>
-            {offered.map((l) => {
-              const id = `${ids.title}-${l.id}`;
-              const count = effect.counts.get(l.id);
-              return (
-                <div key={l.id} className="flex items-center gap-2 text-sm">
-                  <Checkbox
-                    id={id}
-                    aria-labelledby={`${id}-label`}
-                    checked={chosen.includes(l.id)}
-                    onCheckedChange={(on) => setChosen((was) => (on ? [...was, l.id] : was.filter((x) => x !== l.id)))}
-                  />
-                  <label id={`${id}-label`} htmlFor={id} className="break-words">
-                    {l.name}
-                    <span className="text-muted-foreground">
-                      {cards === null ? '' : count === undefined ? '' : count === 1 ? ' · 1 card' : ` · ${count} cards`}
-                    </span>
-                  </label>
-                </div>
-              );
-            })}
-          </fieldset>
+          <div className="space-y-1.5">
+            <label htmlFor={`${ids.title}-labels`} className="block text-sm font-medium">
+              Labels
+            </label>
+            <MultiSelect
+              id={`${ids.title}-labels`}
+              options={offered.map((l) => {
+                const count = cards === null ? undefined : effect.counts.get(l.id);
+                return {
+                  value: l.id,
+                  label: l.name,
+                  mark: (
+                    <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${LABEL_CLASSES[l.color].dot}`} />
+                  ),
+                  hint: count === undefined ? undefined : count === 1 ? '1 card' : `${count} cards`,
+                };
+              })}
+              value={chosen}
+              onChange={setChosen}
+              count={(n) => (n === 0 ? 'None picked' : n === 1 ? '1 label picked' : `${n} labels picked`)}
+              placeholder="Search labels"
+              empty="No label matches."
+            />
+          </div>
           {effect.shared.length > 0 && (
             <div className="space-y-1 text-sm">
               <h4 className="font-medium">Cards with several of them take the lowest number</h4>

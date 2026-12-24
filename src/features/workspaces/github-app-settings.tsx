@@ -4,21 +4,7 @@
 import { ExternalLink } from 'lucide-react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  Combobox,
-  ComboboxChip,
-  ComboboxChips,
-  ComboboxChipsInput,
-  ComboboxCollection,
-  ComboboxContent,
-  ComboboxEmpty,
-  ComboboxGroup,
-  ComboboxItem,
-  ComboboxLabel,
-  ComboboxList,
-  ComboboxValue,
-  useComboboxAnchor,
-} from '@/components/ui/combobox';
+import { MultiSelect } from '@/components/multi-select';
 import { Label } from '@/components/ui/label';
 import { Bone, Loading } from '@/components/loading';
 import { navigate, useSearch } from '@/app/navigation.ts';
@@ -221,8 +207,6 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
 }
 
 /** A repository's key in the choice: its installation and its id. */
-type RepoItem = { key: string; label: string };
-
 const keyOf = (installation: number, repo: number) => `${installation}:${repo}`;
 
 /**
@@ -413,66 +397,24 @@ function RepositoryPicker(props: {
   onChange: (picked: Set<string>) => void;
 }) {
   const { choices, picked, dropping, dropId, describedBy, onChange } = props;
-  const ids = { input: useId(), count: useId() };
-  const anchor = useComboboxAnchor();
-  const groups = choices
-    .filter((c) => c.repos.length > 0)
-    .map((c) => ({
-      value: c.account,
-      items: c.repos.map((r): RepoItem => ({ key: keyOf(c.installationId, r.id), label: `${r.owner}/${r.name}` })),
-    }));
-  const selected = groups.flatMap((g) => g.items).filter((i) => picked.has(i.key));
+  const input = useId();
+  const options = choices.flatMap((c) =>
+    c.repos.map((r) => ({ value: keyOf(c.installationId, r.id), label: `${r.owner}/${r.name}`, group: c.account })),
+  );
   const empty = choices.filter((c) => c.repos.length === 0).map((c) => c.account);
   return (
     <div className="space-y-2">
-      <Label htmlFor={ids.input}>Repositories</Label>
-      <Combobox
-        multiple
-        items={groups}
-        value={selected}
-        onValueChange={(value: RepoItem[]) => onChange(new Set(value.map((i) => i.key)))}
-        itemToStringLabel={(i: RepoItem) => i.label}
-        isItemEqualToValue={(a: RepoItem, b: RepoItem) => a.key === b.key}
-      >
-        <ComboboxChips ref={anchor}>
-          <ComboboxValue>
-            {(value: RepoItem[]) => (
-              <>
-                {value.map((i) => (
-                  <ComboboxChip key={i.key} removeLabel={`Remove ${i.label}`}>
-                    {i.label}
-                  </ComboboxChip>
-                ))}
-                <ComboboxChipsInput
-                  id={ids.input}
-                  placeholder={value.length === 0 ? 'Search repositories' : ''}
-                  aria-describedby={`${ids.count} ${describedBy}`}
-                />
-              </>
-            )}
-          </ComboboxValue>
-        </ComboboxChips>
-        <ComboboxContent anchor={anchor}>
-          <ComboboxEmpty>No repository matches.</ComboboxEmpty>
-          <ComboboxList>
-            {(group: (typeof groups)[number]) => (
-              <ComboboxGroup key={group.value} items={group.items}>
-                <ComboboxLabel>{group.value}</ComboboxLabel>
-                <ComboboxCollection>
-                  {(item: RepoItem) => (
-                    <ComboboxItem key={item.key} value={item}>
-                      <span className="wrap-anywhere">{item.label}</span>
-                    </ComboboxItem>
-                  )}
-                </ComboboxCollection>
-              </ComboboxGroup>
-            )}
-          </ComboboxList>
-        </ComboboxContent>
-      </Combobox>
-      <p id={ids.count} aria-live="polite" className="text-sm text-muted-foreground">
-        {selected.length === 0 ? 'None picked' : repositories(selected.length) + ' picked'}
-      </p>
+      <Label htmlFor={input}>Repositories</Label>
+      <MultiSelect
+        id={input}
+        options={options}
+        value={[...picked]}
+        onChange={(value) => onChange(new Set(value))}
+        count={(n) => (n === 0 ? 'None picked' : `${repositories(n)} picked`)}
+        placeholder="Search repositories"
+        empty="No repository matches."
+        describedBy={describedBy}
+      />
       <div id={dropId} aria-live="polite">
         {dropping.map((c) => (
           <p key={c.installationId} className="text-sm text-muted-foreground">

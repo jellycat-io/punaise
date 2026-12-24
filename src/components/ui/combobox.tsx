@@ -132,7 +132,7 @@ function ComboboxChip({
       )}
       {...props}
     >
-      <span className="truncate">{children}</span>
+      {children}
       <ComboboxPrimitive.ChipRemove
         render={<Button variant="ghost" size="icon-xs" />}
         aria-label={removeLabel}

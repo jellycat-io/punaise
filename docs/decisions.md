@@ -1120,12 +1120,11 @@ Slice 4 of `docs/plans/kanban-v2.md` (`20261223030000_labels.sql`).
   label's name field.
 - **Colours** are picked from `DropdownMenu`'s radio items, each named in words with its swatch;
   there is no radio group part. An item closes the menu on its pick.
-- **The card sheet's picker** is a menu of checkbox items, which stays open while labels are put on
-  and taken off, each toggle shown at once while it saves, and at the cap says why the rest are
-  off, with "Create label…" opening `popover` (pulled from the registry, its `cn`
-  import rewritten to Punaise's own, and an `anchor` passed through). The popover has no trigger,
-  so the menu does not return focus to its button and the name field is focused on the next frame;
-  focus goes back to "Edit labels" when the popover closes.
+- **The card sheet's picker** is the multi-select (below): labels are put on and taken off one
+  by one, each shown at once while it saves, and at the cap the rest are off with the reason. "New
+  label" beside it opens `popover` (pulled from the registry, its `cn` import rewritten to
+  Punaise's own, and an `anchor` passed through) with the name field focused; focus goes back to
+  "New label" when it closes.
 - **Contrast:** each colour's text on its tint is pinned at 4.5:1 and its dot on the card at 3:1,
   in both themes, in `tests/contrast.test.ts`.
 - Checked in the browser pane on a throwaway workspace, by keyboard, in light and dark and at
@@ -1821,9 +1820,15 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   one repository, and a repository that leaves the installation on GitHub leaves the workspace.
   A save makes coverage in that installation exactly the saving owner's picks, as their proof, so
   leaving takes it with them; a repository another owner linked that this one cannot see is
-  dropped, and the choice says so before the save. Why: one installation often holds several projects, and linking it whole showed every one's
-  pull requests to every member of each workspace; the per-repository proof stays as it was.
+  dropped, and the choice says so before the save. Why: one installation often holds several
+  projects, and linking it whole showed every one's pull requests to every member of each
+  workspace; the per-repository proof stays as it was.
 - **Several of a set are picked in a multi-select with chips, not a checkbox list** (the owner's
-  call, on the repository choice: "We are not in 2005 anymore"). Base UI's Combobox with
-  `multiple`, in `src/components/ui/combobox.tsx`, with named remove buttons and the count
-  announced.
+  call, on the repository choice: "We are not in 2005 anymore"; then "A and B" for where it
+  goes). `src/components/multi-select.tsx`, on Base UI's Combobox with `multiple`
+  (`src/components/ui/combobox.tsx`): named remove buttons, the count announced, options grouped
+  and marked (a label's colour dot). It picks the GitHub repositories, a client's workspaces on
+  the consent page, the labels to convert into milestones, a card's labels, and the board
+  filter's labels, in a popover the Filter menu opens. Escape never clears the picks, as Base UI
+  would by default: a card's labels save one by one. The grant actions stay checkboxes, since
+  each carries a hint, and single on/off settings stay checkboxes or switches.
