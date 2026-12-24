@@ -31,8 +31,10 @@ Project rules:
   and the options; the owner rules, and the ruling goes into `docs/decisions.md` with its date and
   reason, because a guess written into code reads as a decision later.
 - Tests are filed by subject, never by task: `tests/<subject>.test.ts` for pure code,
+  `tests/ui/` for components through Testing Library (`bun run test:ui`, in the check),
   `tests/integration/` for anything that needs local Supabase (`bun run test:db`, skipped
-  otherwise). Shared set-up lives in `tests/integration/oauth-fixture.ts`. A test never changes
+  otherwise), `tests/e2e/` for Playwright flows with axe on the local stack (`bun run test:e2e`).
+  Shared set-up lives in `tests/integration/oauth-fixture.ts`. A test never changes
   what it imports.
 - Comments are technical documentation, not a log: what the code does when it doesn't say it, and
   why, in the present tense. No task number, date or history; a file header is one to three lines.
