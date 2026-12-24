@@ -2,9 +2,19 @@
 // (aria-hidden); the caption under it says each step. A mouse hover or the pause button stops
 // it (2.2.2); reduced motion shows the last step, with every step listed.
 import { Bot, Check, CircleCheck, CircleDashed, GitPullRequest, Pause, Play } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Button } from '@/components/ui/button';
-import { COLUMNS, DEMO_CARD, DEMO_CRITERIA, DEMO_STEPS, type DemoStep, stepDuration } from '@/domain/landing-demo.ts';
+import {
+  COLUMNS,
+  DEMO_CARD,
+  DEMO_CRITERIA,
+  DEMO_STEPS,
+  STILL_CARDS,
+  columnCards,
+  stepDuration,
+  type BoardCard,
+  type DemoStep,
+} from '@/domain/landing-demo.ts';
 import { useReducedMotion } from '@/hooks/use-reduced-motion.ts';
 import { cn } from '@/lib/utils.ts';
 
@@ -72,35 +82,79 @@ function DemoCard({ step }: { step: DemoStep }) {
   );
 }
 
-/** A still card's place in the three-column board: its column's left edge, inset, and its width. */
-const at = (column: number) => ({
-  left: `calc(${column} * (100% + 0.75rem) / 3 + 0.5rem)`,
-  width: 'calc((100% - 1.5rem) / 3 - 1rem)',
-});
+const STILL_CARD = 'rounded-lg border bg-card p-2.5 text-sm text-muted-foreground';
 
-/** The moving card's column, as a shift of a board-wide layer: a transform is not a layout shift. */
-const shift = (column: number) => ({ transform: `translateX(calc(${column} * (100% + 0.75rem) / 3))` });
+/**
+ * Slides each child marked `data-flip` from where it was laid out before this commit to where it
+ * is now (FLIP): the board lays the cards out in plain columns, and a transform carries each one
+ * over, so a card that arrives or leaves moves its column's other cards without a jump. Places are
+ * layout offsets within the board (its own `relative`), so a running slide or a scroll is not
+ * read as a move, and a commit that moves nothing slides nothing.
+ */
+function useFlip(board: RefObject<HTMLDivElement | null>, still: boolean) {
+  const last = useRef(new Map<string, { left: number; top: number }>());
+  const measure = useCallback(() => {
+    const places = new Map<string, { left: number; top: number }>();
+    for (const el of board.current?.querySelectorAll<HTMLElement>('[data-flip]') ?? [])
+      // Hidden (the board below md), a card has no place to slide from or to.
+      if (el.offsetParent) places.set(el.dataset.flip!, { left: el.offsetLeft, top: el.offsetTop });
+    return places;
+  }, [board]);
+  useLayoutEffect(() => {
+    const next = measure();
+    // Reduced motion, even when it is turned on mid-loop, moves the cards without a slide and
+    // stops one already running.
+    for (const el of board.current?.querySelectorAll<HTMLElement>('[data-flip]') ?? []) {
+      if (still) {
+        for (const slide of el.getAnimations()) slide.cancel();
+        continue;
+      }
+      const place = next.get(el.dataset.flip!);
+      const before = place && last.current.get(el.dataset.flip!);
+      if (!place || !before) continue;
+      const dx = before.left - place.left;
+      const dy = before.top - place.top;
+      if (dx || dy)
+        el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
+          duration: 700,
+          easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)',
+        });
+    }
+    last.current = next;
+  });
+  // A resize moves every card without a step, so the places are taken again, not slid from.
+  useEffect(() => {
+    const root = board.current;
+    if (!root) return;
+    const observer = new ResizeObserver(() => (last.current = measure()));
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [board, measure]);
+}
 
-/** From md up: three columns, two still cards, and the moving card placed by its column. */
-function Columns({ step }: { step: DemoStep }) {
+/** From md up: three columns, the cards stacked from the top of each, sliding when one moves. */
+function Columns({ step, still }: { step: DemoStep; still: boolean }) {
+  const board = useRef<HTMLDivElement>(null);
+  useFlip(board, still);
+  const card = (name: BoardCard) =>
+    name === 'demo' ? (
+      // Above the still cards while it crosses them.
+      <div key="demo" data-flip="demo" className="relative z-10">
+        <DemoCard step={step} />
+      </div>
+    ) : (
+      <p key={name} data-flip={name} className={STILL_CARD}>
+        {STILL_CARDS[name]}
+      </p>
+    );
   return (
-    <div className="relative grid h-72 grid-cols-3 gap-3 overflow-hidden max-md:hidden">
-      {COLUMNS.map((name) => (
-        <div key={name} className="rounded-lg bg-column p-2">
-          <p className="px-1 text-xs font-semibold text-muted-foreground">{name}</p>
+    <div ref={board} className="relative grid h-72 grid-cols-3 gap-3 overflow-hidden max-md:hidden">
+      {columnCards(step).map((cards, i) => (
+        <div key={COLUMNS[i]} className="flex flex-col gap-2 rounded-lg bg-column p-2">
+          <p className="px-1 text-xs font-semibold text-muted-foreground">{COLUMNS[i]}</p>
+          {cards.map(card)}
         </div>
       ))}
-      <p className="absolute bottom-2 rounded-lg border bg-card p-2.5 text-sm text-muted-foreground" style={at(0)}>
-        Import cards from a CSV
-      </p>
-      <p className="absolute bottom-2 rounded-lg border bg-card p-2.5 text-sm text-muted-foreground" style={at(2)}>
-        Write the privacy notice
-      </p>
-      <div className="absolute inset-x-0 top-8 transition-transform duration-700 ease-out" style={shift(step.column)}>
-        <div className="absolute top-0" style={at(0)}>
-          <DemoCard step={step} />
-        </div>
-      </div>
     </div>
   );
 }
@@ -158,7 +212,7 @@ export function DemoBoard() {
       onPointerLeave={() => setHovered(false)}
     >
       <div aria-hidden="true" className="col-span-2 mb-3">
-        <Columns step={step} />
+        <Columns step={step} still={still} />
         <Rail step={step} />
       </div>
       {!still && (

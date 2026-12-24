@@ -43,3 +43,20 @@ export const DEMO_STEPS: readonly DemoStep[] = [
 
 /** How long a step shows, in ms; the last one lingers before the loop starts again. */
 export const stepDuration = (index: number): number => (index === DEMO_STEPS.length - 1 ? 2600 : 1700);
+
+/** The cards that stay put: one waiting in Ready, one already Done. */
+export const STILL_CARDS = { ready: 'Import cards from a CSV', done: 'Write the privacy notice' } as const;
+
+export type BoardCard = 'demo' | 'ready' | 'done';
+
+/**
+ * What each column holds at a step, top to bottom. The demo card is the top of Ready, the one
+ * next_card hands out; move_card puts a card last in its new column.
+ */
+export function columnCards(step: DemoStep): [BoardCard[], BoardCard[], BoardCard[]] {
+  return [
+    step.column === 0 ? ['demo', 'ready'] : ['ready'],
+    step.column === 1 ? ['demo'] : [],
+    step.column === 2 ? ['done', 'demo'] : ['done'],
+  ];
+}

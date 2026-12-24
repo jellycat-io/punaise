@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { DEMO_CRITERIA, DEMO_STEPS, stepDuration } from '../src/domain/landing-demo.ts';
+import { DEMO_CRITERIA, DEMO_STEPS, columnCards, stepDuration } from '../src/domain/landing-demo.ts';
 
 test('the demo goes Ready, In progress, Done, and never back', () => {
   expect(DEMO_STEPS[0]?.column).toBe(0);
@@ -30,4 +30,16 @@ test('every step has its own caption, 1.7 s each and 2.6 s on the last', () => {
   expect(new Set(DEMO_STEPS.map((s) => s.caption)).size).toBe(DEMO_STEPS.length);
   for (let i = 0; i < DEMO_STEPS.length - 1; i++) expect(stepDuration(i)).toBe(1700);
   expect(stepDuration(DEMO_STEPS.length - 1)).toBe(2600);
+});
+
+test('the demo card is the top of Ready and goes last in each column it is moved to', () => {
+  expect(columnCards(DEMO_STEPS[0]!)[0]).toEqual(['demo', 'ready']);
+  for (const step of DEMO_STEPS) {
+    const columns = columnCards(step);
+    expect(columns.flat().filter((c) => c === 'demo')).toHaveLength(1);
+    expect(columns[step.column].includes('demo')).toBe(true);
+    if (step.column > 0) expect(columns[step.column].at(-1)).toBe('demo');
+    expect(columns[0]).toContain('ready');
+    expect(columns[2]).toContain('done');
+  }
 });

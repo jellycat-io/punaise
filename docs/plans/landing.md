@@ -100,9 +100,11 @@ alternative and is not a live region, so a screen reader is not interrupted ever
 sr-only prefix says "Step 2 of 6". Under reduced motion it shows the final state, and the caption
 becomes the six steps as an ordered list.
 
-- **From `md` up**: three columns (Ready, In progress, Done), a still card in Ready and in Done,
-  and the moving card shifted by a transform within a board of fixed height, so a step is not a
-  layout shift. Nothing around it moves.
+- **From `md` up**: three columns (Ready, In progress, Done), each stacking its cards from the
+  top: the demo card above "Import cards from a CSV" in Ready, "Write the privacy notice" in
+  Done with the demo card arriving under it. When the demo card moves, every card slides from
+  where it was to where it now is by a transform (FLIP), inside a board of fixed height, so a step
+  is not a layout shift. Nothing around it moves.
 - **Below `md` (the 375 px layout)**: the three columns do not fit. The board becomes a column
   rail and one card. The rail is the three column names as a row of pills with a highlight that
   slides to the card's column. Under it is one full-width card with its title, the three criteria
