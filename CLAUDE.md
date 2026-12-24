@@ -8,8 +8,8 @@ no licence yet, so the code stays all rights reserved. The
 map is `README.md`, the rulings are in `docs/decisions.md`, the auth model is `docs/auth.md`.
 
 Everything technical is in English (code, comments, test names, messages, keys, enum values, file
-names, docs). The app's own text is English and French: catalogues in `src/i18n/`, French under
-`/fr` (`docs/plans/i18n.md`). Both are short, plain, no exclamation marks, with "vous" and French
+names, docs). The app's own text is English and French: catalogues in `src/i18n/`, the public
+pages' French under `/fr`, the app's pages in the reader's chosen language (`docs/plans/i18n.md`). Both are short, plain, no exclamation marks, with "vous" and French
 typography in French. The MCP text agents read stays English.
 
 Project rules:
