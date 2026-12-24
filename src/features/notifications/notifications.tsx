@@ -19,6 +19,7 @@ import { notifyError } from '@/lib/notify.ts';
 import { cn } from '@/lib/utils.ts';
 import { bellName, notificationPhrase, shownCount } from './notification-words.ts';
 import { useNotifications } from './use-notifications.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 function Item({ item, today, onOpen }: { item: Notification; today: string; onOpen: (item: Notification) => void }) {
   const { t } = useTranslation('settings');
@@ -58,6 +59,7 @@ function Item({ item, today, onOpen }: { item: Notification; today: string; onOp
 }
 
 export function Notifications({ userId }: { userId: string }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { t: tw } = useTranslation('words');
   const open = overlay.use() === 'notifications';
@@ -86,7 +88,7 @@ export function Notifications({ userId }: { userId: string }) {
     // screen, opens nothing new, so focus goes back where the panel was opened from.
     returnFocus.current = !item.card_id || currentPath() === cardPath(item.workspace_id, item.card_id);
     closeOverlay('notifications');
-    markOpened(item).catch((e: Error) => notifyError(e.message));
+    markOpened(item).catch((e: unknown) => notifyError(sayError(e)));
   }
 
   return (
@@ -126,7 +128,7 @@ export function Notifications({ userId }: { userId: string }) {
             size="sm"
             aria-disabled={!unread}
             className="aria-disabled:opacity-50"
-            onClick={() => unread && markAllRead().catch((e: Error) => notifyError(e.message))}
+            onClick={() => unread && markAllRead().catch((e: unknown) => notifyError(sayError(e)))}
           >
             {t('notifications.markAllRead')}
           </Button>
@@ -166,7 +168,7 @@ export function Notifications({ userId }: { userId: string }) {
                 variant="ghost"
                 size="sm"
                 className="w-full"
-                onClick={() => loadOlder().catch((e: Error) => notifyError(e.message))}
+                onClick={() => loadOlder().catch((e: unknown) => notifyError(sayError(e)))}
               >
                 {t('notifications.older')}
               </Button>

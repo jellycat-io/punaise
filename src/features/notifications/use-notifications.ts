@@ -15,6 +15,7 @@ import {
 import { coalesce, type Coalesced } from '@/lib/coalesce.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 export type NotificationsState = {
   items: Notification[];
@@ -31,6 +32,7 @@ function merge(first: Notification[], previous: Notification[]): Notification[] 
 }
 
 export function useNotifications(userId: string) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const [state, setState] = useState<NotificationsState | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +73,7 @@ export function useNotifications(userId: string) {
         }));
         setError(null);
       } catch (e) {
-        if (live) setError((e as Error).message);
+        if (live) setError(sayError(e));
       }
     };
     shownUser.current = userId;
@@ -107,7 +109,7 @@ export function useNotifications(userId: string) {
       document.removeEventListener('visibilitychange', onVisible);
       void supabase.removeChannel(channel);
     };
-  }, [userId, t]);
+  }, [userId, t, sayError]);
 
   const reload = useCallback(() => refresh.current?.request(), []);
 

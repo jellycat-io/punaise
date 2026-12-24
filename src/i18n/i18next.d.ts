@@ -4,6 +4,7 @@ import type board from './en/board.ts';
 import type card from './en/card.ts';
 import type common from './en/common.ts';
 import type landing from './en/landing.ts';
+import type refusals from './en/refusals.ts';
 import type settings from './en/settings.ts';
 import type words from './en/words.ts';
 
@@ -17,6 +18,7 @@ declare module 'i18next' {
       card: typeof card;
       settings: typeof settings;
       words: typeof words;
+      refusals: typeof refusals;
     };
   }
 }

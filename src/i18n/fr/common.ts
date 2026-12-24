@@ -36,6 +36,10 @@ export default {
     signOut: 'Se déconnecter',
     signOutFailed: 'La déconnexion a échoué, votre session est toujours ouverte. Réessayez.',
   },
+  errors: {
+    failed: 'Une erreur est survenue. Réessayez.',
+    someone: 'quelqu’un',
+  },
   signIn: {
     title: 'Connexion',
     heading: 'Se connecter à Punaise',
@@ -53,6 +57,7 @@ export default {
   },
   notify: {
     close: 'Fermer la notification',
+    actionHint: '{{message}} {{action}} se trouve dans les notifications, Alt+T.',
   },
   ui: {
     close: 'Fermer',

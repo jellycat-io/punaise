@@ -16,7 +16,8 @@ import { Label } from '@/components/ui/label';
 import { createLabel, LABEL_NAME_MAX, type Label as LabelRow, type LabelColor } from '@/db/board.ts';
 import { LABEL_CLASSES, LABEL_COLORS, labelColorName } from '@/domain/label-palette.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { cn, sentence } from '@/lib/utils.ts';
+import { cn } from '@/lib/utils.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 const Swatch = ({ color }: { color: LabelColor }) => (
   <span aria-hidden="true" className={cn('size-3 shrink-0 rounded-full', LABEL_CLASSES[color].dot)} />
@@ -75,6 +76,7 @@ export function NewLabelForm(props: {
   /** Stacked, for the card sheet's popover; side by side in the settings. */
   compact?: boolean;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const [name, setName] = useState('');
   const [color, setColor] = useState<LabelColor>('gray');
@@ -95,7 +97,7 @@ export function NewLabelForm(props: {
       setError(null);
       await props.onCreated(label);
     } catch (e) {
-      setError(sentence((e as Error).message.replace(/^create label: /, '')));
+      setError(sayError(e));
     } finally {
       setBusy(false);
     }

@@ -11,9 +11,11 @@ import { ago, day, moment } from '@/domain/when.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { GrantEditor } from './grant-editor.tsx';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 /** The MCP clients this user authorized, per workspace, and the way to cut them off. */
 export function Connections() {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { t: tw } = useTranslation('words');
   const [grants, setGrants] = useState<Grant[] | null>(null);
@@ -36,9 +38,9 @@ export function Connections() {
           setUses(new Map(u.map((c) => [c.client_id, c])));
           setGrants(g);
         },
-        (e: Error) => setError(e.message),
+        (e: unknown) => setError(sayError(e)),
       ),
-    [],
+    [sayError],
   );
 
   useEffect(() => {
@@ -51,7 +53,7 @@ export function Connections() {
       setError(null);
       notifySuccess(t('connections.revoked', { name }));
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     }
     await load();
   }

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { listWorkspaces, type Workspace } from '@/db/board.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { WorkspacesContext } from './workspaces.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 type Loaded = { userId: string; workspaces: Workspace[] | null; error: string | null };
 
 export function WorkspacesProvider({ userId, children }: { userId: string; children: ReactNode }) {
+  const sayError = useErrorMessage();
   // Kept with the user it belongs to, so another account's list never shows while one loads.
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   // The signed-in user now: a load that answers after the account changed is dropped.
@@ -19,13 +21,13 @@ export function WorkspacesProvider({ userId, children }: { userId: string; child
     const keep = () => currentUser.current === userId && latest.current === request;
     const running = listWorkspaces(supabase).then(
       (workspaces) => keep() && setLoaded({ userId, workspaces, error: null }),
-      (e: Error) =>
+      (e: unknown) =>
         keep() &&
-        setLoaded((l) => ({ userId, workspaces: l?.userId === userId ? l.workspaces : null, error: e.message })),
+        setLoaded((l) => ({ userId, workspaces: l?.userId === userId ? l.workspaces : null, error: sayError(e) })),
     );
     pending.current = running;
     return running;
-  }, [userId]);
+  }, [userId, sayError]);
 
   useEffect(() => {
     currentUser.current = userId;

@@ -11,6 +11,7 @@ import { useTitle } from '@/app/title.ts';
 import { deleteMyAccount, exportMyData } from '@/db/account.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 /** Saves `data` as a JSON file through the browser's own download. */
 function download(data: unknown, name: string) {
@@ -26,6 +27,7 @@ function download(data: unknown, name: string) {
 
 /** Your own data: export all of it, or delete the account. */
 export function Account({ session }: { session: Session }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const email = session.user.email ?? '';
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +43,7 @@ export function Account({ session }: { session: Session }) {
       setError(null);
       notifySuccess(t('account.exported'));
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     }
   }
 
@@ -59,7 +61,7 @@ export function Account({ session }: { session: Session }) {
       notifySuccess(t('account.deleted'));
     } catch (e) {
       setBusy(false);
-      setError((e as Error).message);
+      setError(sayError(e));
     }
   }
 

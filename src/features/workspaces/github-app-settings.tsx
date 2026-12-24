@@ -21,8 +21,9 @@ import {
 } from '@/db/board.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { sentence } from '@/lib/utils.ts';
 import { askGithubRefresh, GITHUB_APP_SLUG, sessionToken } from '@/lib/github-app.ts';
+import { ShownError, useErrorMessage } from '@/lib/errors.ts';
+import { refusedBy } from '@/db/refusal.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -40,12 +41,15 @@ async function connect(t: TFunction<'settings'>, workspaceId: string, install = 
     body: JSON.stringify({ workspace: workspaceId, install }),
   });
   const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-  if (res.status === 401) throw new Error(t('github.signedOut'));
-  if (!res.ok || !body.url) throw new Error(body.error ? sentence(body.error) : t('github.unreachable'));
+  if (res.status === 401) throw new ShownError(t('github.signedOut'));
+  // A refusal from the database comes back as its own words, which say a code (src/db/refusal.ts).
+  if (!res.ok || !body.url)
+    throw body.error ? refusedBy('connect GitHub', body.error) : new ShownError(t('github.unreachable'));
   location.assign(body.url);
 }
 
 export function GithubAppSettings({ workspaceId, repository }: { workspaceId: string; repository: string | null }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const ids = { heading: useId(), error: useId() };
   const search = useSearch();
@@ -61,22 +65,22 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
   /** Reads the links again after a change. */
   const load = useCallback(
     () =>
-      listGithubInstallations(supabase, workspaceId).then(setLinks, (e: Error) => {
-        setError(e.message);
+      listGithubInstallations(supabase, workspaceId).then(setLinks, (e: unknown) => {
+        setError(sayError(e));
       }),
-    [workspaceId],
+    [workspaceId, sayError],
   );
   useEffect(() => {
     if (!GITHUB_APP_SLUG) return;
     let live = true;
     listGithubInstallations(supabase, workspaceId).then(
       (found) => live && setLinks(found),
-      (e: Error) => live && setError(e.message),
+      (e: unknown) => live && setError(sayError(e)),
     );
     return () => {
       live = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, sayError]);
 
   async function run(work: () => Promise<void>) {
     if (busy) return;
@@ -85,7 +89,7 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
     try {
       await work();
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     } finally {
       setBusy(false);
     }
@@ -216,6 +220,7 @@ function Choices(props: {
   onLinked: (saved: { covered: number; unlinked: string[] }) => Promise<void>;
   onClose: () => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { nonce, repository, onLinked, onClose } = props;
   const ids = { heading: useId(), hint: useId(), error: useId(), why: useId(), drop: useId() };
@@ -250,12 +255,12 @@ function Choices(props: {
           ),
         );
       },
-      (e: Error) => live && setLoadError(e.message),
+      (e: unknown) => live && setLoadError(sayError(e)),
     );
     return () => {
       live = false;
     };
-  }, [nonce, repository]);
+  }, [nonce, repository, sayError]);
 
   const picksIn = (c: GithubLinkChoice) => c.repos.filter((r) => picked.has(keyOf(c.installationId, r.id)));
   // An installation is sent when its picks change what the workspace covers there: one not linked
@@ -291,7 +296,7 @@ function Choices(props: {
       }
     } catch (e) {
       failed = true;
-      setError((e as Error).message);
+      setError(sayError(e));
     }
     // What went through stays linked even when a later one failed.
     if (done.length > 0) await onLinked(saved);

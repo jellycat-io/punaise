@@ -22,8 +22,8 @@ import {
 import { wouldLoop, type Link } from '@/domain/dependencies.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { sentence } from '@/lib/utils.ts';
 import { SheetSection } from './sheet-section.tsx';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 type Side = 'blocked_by' | 'blocks';
 
@@ -69,6 +69,7 @@ export function CardDependencies(props: {
 }
 
 function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: Side; links: Link[] }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('card');
   const { card, side } = props;
   const key = WORDS[side];
@@ -117,7 +118,7 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
       announceSuccess(said);
       done?.();
     } catch (e) {
-      props.onError(sentence((e as Error).message.replace(/^[a-z ]+: /, '')));
+      props.onError(sayError(e));
     }
     await props.onChanged();
     setBusy(false);

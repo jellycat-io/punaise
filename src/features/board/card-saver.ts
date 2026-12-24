@@ -5,6 +5,7 @@ import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { serialQueue } from '@/lib/serial-queue.ts';
 import { cardFieldSave } from './board-bridge.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 export type CardSaver = {
   /** Saves fields of the card, after every save already queued, and says `said` once it lands. */
@@ -22,6 +23,7 @@ export function useCardSaver(
   onChanged: () => Promise<void>,
   onError: (message: string | null) => void,
 ): CardSaver {
+  const sayError = useErrorMessage();
   const [add] = useState(serialQueue);
   const enqueue = (change: () => Promise<unknown>, said: string): Promise<void> =>
     add(async () => {
@@ -31,7 +33,7 @@ export function useCardSaver(
         announceSuccess(said);
         await onChanged();
       } catch (e) {
-        onError((e as Error).message);
+        onError(sayError(e));
       }
     });
   const save = (patch: CardFields, said: string) => enqueue(() => updateCard(supabase, cardId, patch), said);

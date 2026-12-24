@@ -38,6 +38,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { GithubAppSettings } from './github-app-settings.tsx';
 import { useLeaveGoneWorkspace } from './gone.ts';
 import { LabelSettings } from './label-settings.tsx';
+import { ShownError, useErrorMessage } from '@/lib/errors.ts';
 
 type Loaded = { workspace: Workspace | null; owner: boolean };
 
@@ -47,6 +48,7 @@ type Loaded = { workspace: Workspace | null; owner: boolean };
  * deleted, or the person is not a member.
  */
 function useWorkspace(workspaceId: string) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const [state, setState] = useState<{ id: string; loaded: Loaded | null; error: string | null }>({
     id: workspaceId,
@@ -58,17 +60,17 @@ function useWorkspace(workspaceId: string) {
     void (async (): Promise<Loaded> => {
       const { data } = await supabase.auth.getSession();
       const userId = data.session?.user.id;
-      if (!userId) throw new Error(t('workspaceSettings.signedOut'));
+      if (!userId) throw new ShownError(t('workspaceSettings.signedOut'));
       const [workspaces, role] = await Promise.all([listWorkspaces(supabase), myRole(supabase, workspaceId, userId)]);
       return { workspace: workspaces.find((w) => w.id === workspaceId) ?? null, owner: role === 'owner' };
     })().then(
       (loaded) => live && setState({ id: workspaceId, loaded, error: null }),
-      (e: Error) => live && setState({ id: workspaceId, loaded: null, error: e.message }),
+      (e: unknown) => live && setState({ id: workspaceId, loaded: null, error: sayError(e) }),
     );
     return () => {
       live = false;
     };
-  }, [workspaceId, t]);
+  }, [workspaceId, t, sayError]);
   const current = state.id === workspaceId ? state : { loaded: null, error: null };
   return {
     ...current,
@@ -138,6 +140,7 @@ function RenameForm(props: {
   onRenamed: (workspace: Workspace) => void;
   onVanished: () => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { workspace, onRenamed } = props;
   const { reload } = useWorkspaces();
@@ -165,7 +168,7 @@ function RenameForm(props: {
       await reload();
     } catch (e) {
       if (e instanceof NotFoundError) props.onVanished();
-      else setError((e as Error).message);
+      else setError(sayError(e));
     } finally {
       setBusy(false);
     }
@@ -208,6 +211,7 @@ function RepositoryForm(props: {
   onSaved: (workspace: Workspace) => void;
   onVanished: () => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { workspace, onSaved } = props;
   const [value, setValue] = useState(workspace.repository ?? '');
@@ -242,7 +246,7 @@ function RepositoryForm(props: {
       );
     } catch (e) {
       if (e instanceof NotFoundError) props.onVanished();
-      else setError((e as Error).message);
+      else setError(sayError(e));
     } finally {
       setBusy(false);
     }
@@ -311,6 +315,7 @@ function RepositoryForm(props: {
 }
 
 function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanished: () => void }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { reload } = useWorkspaces();
   const [open, setOpen] = useState(false);
@@ -345,7 +350,7 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
       if (e instanceof NotFoundError) {
         setOpen(false);
         onVanished();
-      } else setError((e as Error).message);
+      } else setError(sayError(e));
     } finally {
       setBusy(false);
     }

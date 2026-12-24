@@ -6,8 +6,10 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { COLUMN_NAME_MAX } from '@/db/board.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: string) => Promise<void> }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState('');
@@ -30,7 +32,7 @@ export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: strin
       setError(null);
       setAdding(false);
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     }
   }
 

@@ -22,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { COLUMN_NAME_MAX, type Column } from '@/db/board.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 export function ColumnHeader(props: {
   column: Column;
@@ -41,6 +42,7 @@ export function ColumnHeader(props: {
   /** Deletes the column; throws the database's words when it refuses. */
   onDelete: () => Promise<void>;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(props.column.name);
@@ -75,7 +77,7 @@ export function ColumnHeader(props: {
       await props.onRename(next);
       stopRenaming(true);
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     } finally {
       saving.current = false;
     }
@@ -89,7 +91,7 @@ export function ColumnHeader(props: {
       deleted.current = true;
       setDeleting(false);
     } catch (e) {
-      setDeleteError((e as Error).message);
+      setDeleteError(sayError(e));
     } finally {
       setBusy(false);
     }

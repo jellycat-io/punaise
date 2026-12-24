@@ -34,6 +34,10 @@ export default {
     signOut: 'Sign out',
     signOutFailed: 'You are still signed in: signing out failed. Try again.',
   },
+  errors: {
+    failed: 'Something went wrong. Try again.',
+    someone: 'someone',
+  },
   signIn: {
     title: 'Sign in',
     heading: 'Sign in to Punaise',
@@ -51,6 +55,7 @@ export default {
   },
   notify: {
     close: 'Close the notification',
+    actionHint: '{{message}} {{action}} is in the notifications, Alt+T.',
   },
   ui: {
     close: 'Close',

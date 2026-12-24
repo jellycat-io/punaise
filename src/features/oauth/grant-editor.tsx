@@ -10,6 +10,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { toggle } from '@/lib/toggle.ts';
 import { ActionCheckboxes } from './action-checkboxes.tsx';
 import { ACTIONS } from './actions.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 export function GrantEditor({
   clientId,
@@ -24,6 +25,7 @@ export function GrantEditor({
   onSaved: () => void;
   onCancel: () => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
   const [chosen, setChosen] = useState<Map<string, Set<GrantAction>>>(
@@ -36,11 +38,11 @@ export function GrantEditor({
 
   // Without the workspaces there is nothing to tick, so focus goes to Cancel.
   useEffect(() => {
-    listWorkspaces(supabase).then(setWorkspaces, (e: Error) => {
-      setError(e.message);
+    listWorkspaces(supabase).then(setWorkspaces, (e: unknown) => {
+      setError(sayError(e));
       cancel.current?.focus();
     });
-  }, []);
+  }, [sayError]);
 
   // Opening the editor moves focus to its first checkbox once the workspaces are there, or to
   // Cancel when there are none.
@@ -65,7 +67,7 @@ export function GrantEditor({
       onSaved();
     } catch (e) {
       setBusy(false);
-      setError((e as Error).message);
+      setError(sayError(e));
     }
   }
 

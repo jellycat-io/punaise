@@ -24,6 +24,7 @@ import {
 import { dismissNotice, notifyError } from '@/lib/notify.ts';
 import { coalesce } from '@/lib/coalesce.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { ShownError, useErrorMessage } from '@/lib/errors.ts';
 
 const REFRESH_FAILED = 'board-refresh';
 
@@ -52,7 +53,7 @@ export type BoardData = {
 async function fetchBoard(t: TFunction<'board'>, workspaceId: string, cardId: string | null): Promise<BoardData> {
   const { data: session } = await supabase.auth.getSession();
   const userId = session.session?.user.id;
-  if (!userId) throw new Error(t('board.signedOut'));
+  if (!userId) throw new ShownError(t('board.signedOut'));
   const [workspaces, columns, cards, members, labels, milestones, claims, open, role] = await Promise.all([
     listWorkspaces(supabase),
     listColumns(supabase, workspaceId),
@@ -64,7 +65,7 @@ async function fetchBoard(t: TFunction<'board'>, workspaceId: string, cardId: st
     // A card deleted while its URL is open (by someone else, or before a Back) closes the card,
     // not the board.
     cardId
-      ? readCard(supabase, cardId).catch((e: Error) => (e instanceof NotFoundError ? null : Promise.reject(e)))
+      ? readCard(supabase, cardId).catch((e: unknown) => (e instanceof NotFoundError ? null : Promise.reject(e)))
       : null,
     myRole(supabase, workspaceId, userId),
   ]);
@@ -99,9 +100,12 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   const { t } = useTranslation('board');
   // The words in use when a fetch runs: reload and the Realtime refresh outlive the render.
   const words = useRef(t);
+  const sayError = useErrorMessage();
+  const say = useRef(sayError);
   useEffect(() => {
     words.current = t;
-  }, [t]);
+    say.current = sayError;
+  }, [t, sayError]);
   const [data, setData] = useState<BoardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   // Not an error the board shows: the page leaves for `/` (useLeaveGoneWorkspace).
@@ -129,10 +133,10 @@ export function useBoard(workspaceId: string, cardId: string | null) {
         setData(next);
         setError(null);
       },
-      (e: Error) => {
+      (e: unknown) => {
         if (asked !== current.current.workspaceId || mine <= applied.current) return;
         if (e instanceof WorkspaceGoneError) setGone(true);
-        else setError(e.message);
+        else setError(say.current(e));
       },
     );
   }, []);
@@ -146,8 +150,8 @@ export function useBoard(workspaceId: string, cardId: string | null) {
         setData(next);
         setError(null);
       },
-      (e: Error) =>
-        live && first > applied.current && (e instanceof WorkspaceGoneError ? setGone(true) : setError(e.message)),
+      (e: unknown) =>
+        live && first > applied.current && (e instanceof WorkspaceGoneError ? setGone(true) : setError(say.current(e))),
     );
     const refresh = coalesce(() => {
       const mine = ++latest.current;
@@ -160,7 +164,7 @@ export function useBoard(workspaceId: string, cardId: string | null) {
         // The board on screen stays; one toast says it may be out of date, however often it
         // fails, until a refresh works or the board goes.
         // A failure older than the board on screen says nothing about it.
-        (e: Error) =>
+        (e: unknown) =>
           live &&
           mine > applied.current &&
           (e instanceof WorkspaceGoneError

@@ -5,6 +5,7 @@ import type { Database, Json } from './database.types.ts';
 import { linkLabel, parseGithubLink, parseGithubRepository, type GithubLink } from '../domain/github-link.ts';
 import { handoffBody, type Handoff } from '../domain/handoff.ts';
 import { EMPTY_VIEW, filterCards, sortCards, type CardView } from '../domain/card-filter.ts';
+import { BoardError, notFound, refused, refusedBy } from './refusal.ts';
 
 export type Db = SupabaseClient<Database>;
 type Tables = Database['public']['Tables'];
@@ -78,66 +79,11 @@ export type CardDetail = Card &
     activity: Activity[];
   };
 
-/** Thrown for anything the database refused or could not find; the message is safe to show. */
-export class BoardError extends Error {}
-
-/** No row came back: it does not exist, or RLS hides it from this caller. */
-export class NotFoundError extends BoardError {}
-
-/** The database's checks, said in words a person reads instead of a constraint name. */
-const REFUSED: Record<string, string> = {
-  comments_body_not_blank: 'a comment needs some text',
-  cards_title_not_blank: 'a card needs a title',
-  workspaces_name_not_blank: 'a workspace needs a name',
-  workspaces_name_check: 'a workspace name is 1 to 80 characters',
-  workspaces_repository_valid: 'not a GitHub repository',
-  columns_name_not_blank: 'a column needs a name',
-  columns_name_check: 'a column name is 1 to 40 characters',
-  columns_one_done: 'a workspace has one done column',
-  cards_column_id_fkey: 'that column no longer exists',
-  cards_column_or_archived: 'choose a column to restore this card to',
-  cards_blocked_reason_length: 'a block reason is at most 500 characters',
-  cards_blocked_reason_not_blank: 'a block reason needs some text',
-  cards_blocked_reason_needs_block: 'only a blocked card has a block reason',
-  cards_assignee_id_fkey: 'that person no longer has an account',
-  checklist_items_body_length: 'a checklist item is 1 to 500 characters',
-  checklist_items_body_not_blank: 'a checklist item needs text',
-  checklist_items_evidence_note_length: 'an evidence note is 1 to 500 characters',
-  checklist_items_evidence_note_not_blank: 'an evidence note needs text',
-  checklist_items_evidence_url: 'an evidence link is an https URL of at most 2048 characters',
-  checklist_items_evidence_on_criteria: 'only an acceptance criterion takes evidence',
-  checklist_items_evidence_when_met: 'tick the criterion to give its evidence',
-  labels_name_unique: 'a label with that name is already in this workspace',
-  labels_name_length: 'a label name is 1 to 30 characters',
-  labels_name_not_blank: 'a label needs a name',
-  card_labels_pkey: 'the card already carries that label',
-  milestones_name_unique: 'a milestone with that name is already in this workspace',
-  milestones_name_length: 'a milestone name is 1 to 40 characters',
-  milestones_name_not_blank: 'a milestone needs a name',
-  cards_milestone_id_fkey: 'that milestone is not in this workspace',
-  columns_one_ready: 'a workspace has one ready column',
-  columns_ready_not_done: "the ready column can't also be the done column",
-  card_claims_lease_bounds: 'a claim lasts 15 minutes to 12 hours',
-  card_links_owner_valid: 'not a GitHub account name',
-  card_links_repo_valid: 'not a GitHub repository name',
-  card_links_kind_supported: 'only pull request links for now',
-  card_links_ref_valid: 'not a pull request number',
-  card_links_unique: 'this link is already on the card',
-  card_dependencies_pkey: 'it already waits on that card',
-  card_dependencies_not_self: "a card can't wait on itself",
-  card_dependencies_card_fkey: 'both cards must be in the same workspace',
-  card_dependencies_blocker_fkey: 'both cards must be in the same workspace',
-};
-
-function words(message: string): string {
-  if (message.includes('violates row-level security policy')) return 'not granted';
-  const known = Object.keys(REFUSED).find((name) => message.includes(`"${name}"`));
-  return known ? (REFUSED[known] ?? message) : message;
-}
+export { BoardError, NotFoundError } from './refusal.ts';
 
 function must<T>(result: { data: T | null; error: { message: string } | null }, what: string): T {
-  if (result.error) throw new BoardError(`${what}: ${words(result.error.message)}`);
-  if (result.data === null) throw new NotFoundError(`${what}: not found, or not granted`);
+  if (result.error) throw refusedBy(what, result.error.message);
+  if (result.data === null) throw notFound(what);
   return result.data;
 }
 
@@ -161,7 +107,7 @@ export async function myRole(
     .eq('workspace_id', workspaceId)
     .eq('user_id', userId)
     .maybeSingle();
-  if (row.error) throw new BoardError(`read membership: ${words(row.error.message)}`);
+  if (row.error) throw refusedBy('read membership', row.error.message);
   return row.data?.role ?? null;
 }
 
@@ -172,7 +118,7 @@ export async function myRole(
 function repositoryFrom(input: string | null | undefined, what: string): string | null {
   if (input == null || input.trim() === '') return null;
   const parsed = parseGithubRepository(input);
-  if (!parsed.ok) throw new BoardError(`${what}: ${parsed.error}`);
+  if (!parsed.ok) throw new BoardError(`${what}: ${parsed.error}`, { code: 'workspacesRepositoryValid', values: {} });
   return parsed.repository;
 }
 
@@ -281,9 +227,9 @@ export async function moveColumnBetween(
  */
 export async function setDoneColumn(db: Db, workspaceId: string, columnId: string | null): Promise<Column | null> {
   const result = await db.rpc('set_done_column', { ws: workspaceId, ...(columnId ? { target: columnId } : {}) });
-  if (result.error) throw new BoardError(`mark the done column: ${words(result.error.message)}`);
+  if (result.error) throw refusedBy('mark the done column', result.error.message);
   const done = result.data[0] ?? null;
-  if (columnId && done?.id !== columnId) throw new NotFoundError('mark the done column: not found, or not granted');
+  if (columnId && done?.id !== columnId) throw notFound('mark the done column');
   return done;
 }
 
@@ -496,7 +442,7 @@ export async function addDependency(db: Db, workspaceId: string, cardId: string,
   const { error } = await db
     .from('card_dependencies')
     .insert({ workspace_id: workspaceId, card_id: cardId, blocker_id: blockerId });
-  if (error) throw new BoardError(`add dependency: ${words(error.message)}`);
+  if (error) throw refusedBy('add dependency', error.message);
 }
 
 /** Ends `cardId`'s wait on `blockerId`. */
@@ -507,8 +453,8 @@ export async function removeDependency(db: Db, cardId: string, blockerId: string
     .delete({ count: 'exact' })
     .eq('card_id', cardId)
     .eq('blocker_id', blockerId);
-  if (error) throw new BoardError(`remove dependency: ${words(error.message)}`);
-  if (!count) throw new NotFoundError('remove dependency: it does not wait on that card, or not granted');
+  if (error) throw refusedBy('remove dependency', error.message);
+  if (!count) throw notFound('remove dependency', 'noDependency');
 }
 
 /** A workspace's live claims, or the one on `cardId`, with each holder's profile. */
@@ -550,7 +496,7 @@ type ClaimRow = Tables['card_claims']['Row'];
 
 function oneClaim(result: { data: ClaimRow[] | null; error: { message: string } | null }, what: string): ClaimRow {
   const [row] = must(result, what);
-  if (!row) throw new NotFoundError(`${what}: not found, or not granted`);
+  if (!row) throw notFound(what);
   return row;
 }
 
@@ -619,9 +565,9 @@ export async function nextCard(
 /** Marks the workspace's ready column, or none for null; board management. */
 export async function setReadyColumn(db: Db, workspaceId: string, columnId: string | null): Promise<Column | null> {
   const result = await db.rpc('set_ready_column', { ws: workspaceId, ...(columnId ? { target: columnId } : {}) });
-  if (result.error) throw new BoardError(`mark the ready column: ${words(result.error.message)}`);
+  if (result.error) throw refusedBy('mark the ready column', result.error.message);
   const ready = result.data[0] ?? null;
-  if (columnId && ready?.id !== columnId) throw new NotFoundError('mark the ready column: not found, or not granted');
+  if (columnId && ready?.id !== columnId) throw notFound('mark the ready column');
   return ready;
 }
 
@@ -665,13 +611,11 @@ export async function createCard(
 ): Promise<Card> {
   refuseContradiction('create card', card);
   const checklist = (card.checklist ?? []).map((item) => item.trim());
-  if (checklist.length > CHECKLIST_MAX)
-    throw new BoardError(`create card: a card holds at most ${CHECKLIST_MAX} checklist items`);
+  if (checklist.length > CHECKLIST_MAX) throw refused('create card', 'checklistFull', { max: String(CHECKLIST_MAX) });
   const criteria = (card.criteria ?? []).map((item) => item.trim());
-  if (criteria.length > CRITERIA_MAX)
-    throw new BoardError(`create card: a card holds at most ${CRITERIA_MAX} acceptance criteria`);
+  if (criteria.length > CRITERIA_MAX) throw refused('create card', 'criteriaFull', { max: String(CRITERIA_MAX) });
   if (card.labelIds && new Set(card.labelIds).size > LABELS_PER_CARD)
-    throw new BoardError(`create card: a card carries at most ${LABELS_PER_CARD} labels`);
+    throw refused('create card', 'labelsFull', { max: String(LABELS_PER_CARD) });
   return must(
     await db
       .rpc('create_card', {
@@ -696,8 +640,7 @@ export async function createCard(
 
 /** An unblocked card has no block reason: asked for both at once, neither wins. */
 function refuseContradiction(what: string, fields: CardFields): void {
-  if (fields.blocked === false && fields.blockedReason)
-    throw new BoardError(`${what}: a block reason needs the card blocked; give one or the other`);
+  if (fields.blocked === false && fields.blockedReason) throw refused(what, 'blockReasonNeedsBlock');
 }
 
 /** A workspace's members, the longest-standing first: for the assignee field and filter. */
@@ -743,7 +686,7 @@ export async function addHandoff(db: Db, cardId: string, summary: string, handof
   // Counted in code points, as Postgres's length() does.
   const length = [...body].length;
   if (length > COMMENT_MAX)
-    throw new BoardError(`handoff: ${length} characters once written out, over the ${COMMENT_MAX} limit`);
+    throw refused('handoff', 'handoffTooLong', { length: String(length), max: String(COMMENT_MAX) });
   const added = await comment(db, cardId, body, 'handoff', handoff);
   for (const text of handoff.links) {
     const parsed = parseGithubLink(text);
@@ -751,7 +694,7 @@ export async function addHandoff(db: Db, cardId: string, summary: string, handof
     const { error } = await linkRpc(db, cardId, parsed.link);
     // 23505: the link is already on the card.
     if (error && error.code !== '23505')
-      throw new BoardError(`handoff saved, but not its link ${linkLabel(parsed.link)}: ${words(error.message)}`);
+      throw refusedBy(`handoff saved, but not its link ${linkLabel(parsed.link)}`, error.message);
   }
   return added;
 }
@@ -762,7 +705,7 @@ export async function addHandoff(db: Db, cardId: string, summary: string, handof
  */
 export async function addLink(db: Db, cardId: string, link: GithubLink): Promise<CardLink> {
   const [added] = await withStatus(db, cardId, [must(await linkRpc(db, cardId, link), 'add link')]);
-  if (!added) throw new BoardError('add link: nothing came back');
+  if (!added) throw refused('add link', 'nothingCameBack');
   return added;
 }
 
@@ -841,7 +784,7 @@ export async function githubLinkChoices(db: Db, nonce: string): Promise<GithubLi
 /** Drops a linking the caller started, with what GitHub showed them. */
 export async function cancelGithubLink(db: Db, nonce: string): Promise<void> {
   const { error } = await db.rpc('cancel_github_link', { nonce });
-  if (error) throw new BoardError(`cancel the GitHub linking: ${words(error.message)}`);
+  if (error) throw refusedBy('cancel the GitHub linking', error.message);
 }
 
 /**
@@ -860,14 +803,14 @@ export async function linkGithubRepositories(
     installation: installationId,
     repos: repoIds,
   });
-  if (error) throw new BoardError(`link the GitHub repositories: ${words(error.message)}`);
+  if (error) throw refusedBy('link the GitHub repositories', error.message);
   return data;
 }
 
 /** Unlinks an installation from a workspace the caller owns; the installation stays on GitHub. */
 export async function unlinkGithubInstallation(db: Db, workspaceId: string, installationId: number): Promise<void> {
   const { error } = await db.rpc('unlink_github_installation', { ws: workspaceId, installation: installationId });
-  if (error) throw new BoardError(`unlink the GitHub installation: ${words(error.message)}`);
+  if (error) throw refusedBy('unlink the GitHub installation', error.message);
 }
 
 /**
@@ -955,7 +898,7 @@ export async function updateCard(
 ): Promise<Card & { labels: CardLabelRef[] }> {
   refuseContradiction('update card', patch);
   if (patch.description !== undefined && [...patch.description].length > DESCRIPTION_MAX)
-    throw new BoardError(`update card: the description is over the ${DESCRIPTION_MAX} character limit`);
+    throw refused('update card', 'descriptionTooLong', { max: String(DESCRIPTION_MAX) });
   const fields = {
     ...(patch.title !== undefined ? { title: patch.title } : {}),
     ...(patch.description !== undefined ? { description: patch.description } : {}),
@@ -970,9 +913,9 @@ export async function updateCard(
   const add = labels.add ?? [];
   const remove = labels.remove ?? [];
   if (Object.keys(fields).length === 0 && add.length === 0 && remove.length === 0 && criteria === undefined)
-    throw new BoardError('update card: nothing to change');
+    throw refused('update card', 'nothingToChange');
   if (criteria && criteria.length > CRITERIA_MAX)
-    throw new BoardError(`update card: a card holds at most ${CRITERIA_MAX} acceptance criteria`);
+    throw refused('update card', 'criteriaFull', { max: String(CRITERIA_MAX) });
   const card: Card = must(
     await db
       .rpc('update_card', {
@@ -1061,7 +1004,7 @@ export async function updateLabel(
     ...(change.name !== undefined ? { name: change.name.trim() } : {}),
     ...(change.color !== undefined ? { color: change.color } : {}),
   };
-  if (Object.keys(row).length === 0) throw new BoardError('update label: nothing to change');
+  if (Object.keys(row).length === 0) throw refused('update label', 'nothingToChange');
   return must(await db.from('labels').update(row).eq('id', labelId).select().maybeSingle(), 'update label');
 }
 
@@ -1080,7 +1023,7 @@ export async function setCardLabels(
   change: { add?: string[]; remove?: string[] },
 ): Promise<CardLabelRef[]> {
   const result = await db.rpc('set_card_labels', { card: cardId, add: change.add ?? [], remove: change.remove ?? [] });
-  if (result.error) throw new BoardError(`set labels: ${words(result.error.message)}`);
+  if (result.error) throw refusedBy('set labels', result.error.message);
   return result.data.map((k) => ({ label_id: k.label_id }));
 }
 
@@ -1090,7 +1033,7 @@ export async function countLabelUses(db: Db, labelId: string): Promise<number> {
     .from('card_labels')
     .select('card_id', { count: 'exact', head: true })
     .eq('label_id', labelId);
-  if (error) throw new BoardError(`count label uses: ${words(error.message)}`);
+  if (error) throw refusedBy('count label uses', error.message);
   return count ?? 0;
 }
 
@@ -1150,7 +1093,7 @@ export async function updateMilestone(
     // Any time closes it: the guard stamps its own clock, or keeps the first close's.
     ...(change.closed !== undefined ? { closed_at: change.closed ? new Date().toISOString() : null } : {}),
   };
-  if (Object.keys(row).length === 0) throw new BoardError('update milestone: nothing to change');
+  if (Object.keys(row).length === 0) throw refused('update milestone', 'nothingToChange');
   return must(await db.from('milestones').update(row).eq('id', milestoneId).select().maybeSingle(), 'update milestone');
 }
 
@@ -1223,7 +1166,7 @@ export async function countMilestoneUses(db: Db, milestoneId: string): Promise<n
     .from('cards')
     .select('id', { count: 'exact', head: true })
     .eq('milestone_id', milestoneId);
-  if (error) throw new BoardError(`count milestone uses: ${words(error.message)}`);
+  if (error) throw refusedBy('count milestone uses', error.message);
   return count ?? 0;
 }
 
@@ -1269,8 +1212,7 @@ export async function updateChecklistItem(
   itemId: string,
   change: { body?: string; done?: boolean; evidence?: Partial<Evidence> | null },
 ): Promise<ChecklistItem> {
-  if (change.done === false && change.evidence)
-    throw new BoardError('update checklist item: tick the criterion to give its evidence');
+  if (change.done === false && change.evidence) throw refused('update checklist item', 'checklistItemsEvidenceWhenMet');
   const note = change.evidence?.note?.trim() || null;
   const url = change.evidence?.url?.trim() || null;
   const row = {
@@ -1279,7 +1221,7 @@ export async function updateChecklistItem(
     ...(change.done !== undefined ? { done_at: change.done ? new Date().toISOString() : null } : {}),
     ...(change.evidence !== undefined ? { evidence_note: note, evidence_url: url } : {}),
   };
-  if (Object.keys(row).length === 0) throw new BoardError('update checklist item: nothing to change');
+  if (Object.keys(row).length === 0) throw refused('update checklist item', 'nothingToChange');
   return must(
     await db.from('checklist_items').update(row).eq('id', itemId).select().maybeSingle(),
     'update checklist item',
@@ -1318,5 +1260,5 @@ export async function removeChecklistItem(db: Db, itemId: string): Promise<Check
  */
 export async function touchClient(db: Db): Promise<void> {
   const { error } = await db.rpc('touch_client');
-  if (error) throw new BoardError(`record client use: ${error.message}`);
+  if (error) throw refusedBy('record client use', error.message);
 }

@@ -86,7 +86,7 @@ export function notifySuccess(
   });
   durations.set(id, duration);
   if (!options.silent)
-    announce('polite', action ? `${message} ${action.label} is in the notifications, Alt+T.` : message);
+    announce('polite', action ? translate('notify.actionHint', { message, action: action.label }) : message);
 }
 
 /** Something worked that the page already shows, such as a card moved by key: said aloud, no toast. */

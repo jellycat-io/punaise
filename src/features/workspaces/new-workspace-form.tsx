@@ -11,11 +11,13 @@ import { createWorkspace, WORKSPACE_NAME_MAX } from '@/db/board.ts';
 import { parseGithubRepository } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 /** What was refused, said next to the field it is about. */
 type Refusal = { field: 'name' | 'repository'; message: string };
 
 export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean; onCreated?: () => void }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { reload } = useWorkspaces();
   const [name, setName] = useState('');
@@ -46,7 +48,7 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
       // A signed-in `/` would only forward to the new board again, so the board takes its place.
       navigate(`/w/${workspace.id}`, { replace: currentPath() === '/' });
     } catch (e) {
-      setRefusal({ field: 'name', message: (e as Error).message });
+      setRefusal({ field: 'name', message: sayError(e) });
     } finally {
       setBusy(false);
     }

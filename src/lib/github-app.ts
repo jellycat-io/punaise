@@ -2,6 +2,7 @@
 // a workspace's pull requests again. The App writes the status; the board reloads on its signal.
 import { t } from 'i18next';
 import { supabase } from '@/lib/supabase.ts';
+import { ShownError } from './errors.ts';
 
 /** The App's URL name, or undefined where the App is not set up. */
 export const GITHUB_APP_SLUG = import.meta.env.VITE_GITHUB_APP_SLUG;
@@ -10,7 +11,7 @@ export const GITHUB_APP_SLUG = import.meta.env.VITE_GITHUB_APP_SLUG;
 export async function sessionToken(): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) throw new Error(t('signIn.signedOut'));
+  if (!token) throw new ShownError(t('signIn.signedOut'));
   return token;
 }
 

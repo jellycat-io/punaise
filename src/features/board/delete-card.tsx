@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { deleteCard, type Card } from '@/db/board.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 export function DeleteCardDialog(props: {
   card: Pick<Card, 'id' | 'title'>;
@@ -22,6 +23,7 @@ export function DeleteCardDialog(props: {
   onOpenChange: (open: boolean) => void;
   onDeleted: () => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('card');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -41,7 +43,7 @@ export function DeleteCardDialog(props: {
       notifySuccess(t('delete.deleted', { title: props.card.title }));
       props.onDeleted();
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     } finally {
       setBusy(false);
     }

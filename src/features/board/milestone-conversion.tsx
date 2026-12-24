@@ -13,7 +13,7 @@ import { LABEL_CLASSES } from '@/domain/label-palette.ts';
 import { conversionEffect, offerLabels } from '@/domain/milestone-labels.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { sentence } from '@/lib/utils.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 const dismissedKey = (workspaceId: string) => `punaise.milestone-offer.${workspaceId}`;
 
@@ -38,6 +38,7 @@ export function MilestoneOffer(props: {
   /** Focus goes here once the offer is gone. */
   onGone: () => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const ids = { title: useId() };
   const [hidden, setHidden] = useState(() => dismissed(props.workspaceId));
@@ -76,7 +77,7 @@ export function MilestoneOffer(props: {
         ),
       );
     } catch (e) {
-      setError(sentence((e as Error).message.replace(/^[a-z ]+: /, '')));
+      setError(sayError(e));
     }
   }
 
@@ -107,7 +108,7 @@ export function MilestoneOffer(props: {
       await props.onConverted();
       props.onGone();
     } catch (e) {
-      setError(sentence((e as Error).message.replace(/^[a-z ]+: /, '')));
+      setError(sayError(e));
     } finally {
       setBusy(false);
     }

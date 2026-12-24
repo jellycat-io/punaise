@@ -62,6 +62,7 @@ import {
   type ColumnTarget,
   type DropTarget,
 } from './use-drag.ts';
+import { ShownError, useErrorMessage } from '@/lib/errors.ts';
 
 /** Alt with these keys moves a focused tile a step. */
 const SHIFT_KEYS: Partial<Record<string, 'up' | 'down' | 'left' | 'right'>> = {
@@ -81,6 +82,7 @@ const focusCard = (cardId: string, fallback: string) =>
   );
 
 export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: string | null }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
   const { data, error, gone, reload, setData } = useBoard(workspaceId, cardId);
@@ -211,7 +213,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
         if (across && !quiet) notifySuccess(t('board.moved', { title: card.title, column: column.name }));
       },
       (e: unknown) => {
-        setFailure({ cardId: card.id, message: (e as Error).message });
+        setFailure({ cardId: card.id, message: sayError(e) });
         void reload();
       },
     );
@@ -305,8 +307,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     const write = () => moveColumnBetween(supabase, columnId, { above: above?.id ?? null, below: below?.id ?? null });
     const done = moves.current.then(write, write);
     moves.current = done.catch(() => undefined);
-    done.catch((e: Error) => {
-      notifyError(e.message);
+    done.catch((e: unknown) => {
+      notifyError(sayError(e));
       void reload();
     });
   }
@@ -363,7 +365,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           },
           createCard: async (title) => {
             const column = data.columns[0];
-            if (!column) throw new Error(t('board.noColumn'));
+            if (!column) throw new ShownError(t('board.noColumn'));
             await pin(column, title);
           },
           changeView,
@@ -439,7 +441,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
               notifySuccess(t('board.restored', { title: card.title }));
               return reload();
             },
-            (e: Error) => notifyError(e.message),
+            (e: unknown) => notifyError(sayError(e)),
           ),
       },
     });
@@ -573,7 +575,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                       announceSuccess(t(column.done ? 'board.doneOff' : 'board.doneOn', { column: column.name }));
                       return reload();
                     },
-                    (e: Error) => notifyError(e.message),
+                    (e: unknown) => notifyError(sayError(e)),
                   )
                 }
                 onToggleReady={() =>
@@ -582,7 +584,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                       announceSuccess(t(column.ready ? 'board.readyOff' : 'board.readyOn', { column: column.name }));
                       return reload();
                     },
-                    (e: Error) => notifyError(e.message),
+                    (e: unknown) => notifyError(sayError(e)),
                   )
                 }
                 onShiftColumn={(by) => shiftColumn(column.id, by)}
@@ -740,6 +742,7 @@ function BoardColumn(props: {
   onShift: (cardId: string, by: 'up' | 'down' | 'left' | 'right') => void;
   onCreate: (title: string) => Promise<void>;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const [adding, setAdding] = useState(false);
   const [title, setTitle] = useState('');
@@ -764,7 +767,7 @@ function BoardColumn(props: {
       setError(null);
       setAdding(false);
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     }
   }
 

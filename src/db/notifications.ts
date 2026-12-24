@@ -1,7 +1,7 @@
 // A person's notifications, read from the activity log by Postgres functions that refuse an MCP
 // client's token: the list, the unread count and the read marks (docs/decisions.md, "Notifications").
 import type { Db } from './board.ts';
-import { BoardError } from './board.ts';
+import { refusedBy } from './refusal.ts';
 import type { Json } from './database.types.ts';
 
 /** One notification as the panel shows it. A deleted card's row keeps its title and has no card id. */
@@ -36,31 +36,31 @@ export async function listNotifications(db: Db, before?: number): Promise<Notifi
     lim: NOTIFICATIONS_PAGE,
     ...(before === undefined ? {} : { before }),
   });
-  if (error) throw new BoardError(`notifications: ${error.message}`);
+  if (error) throw refusedBy('notifications', error.message);
   return data as Notification[];
 }
 
 /** How many notifications are unread, up to `UNREAD_CAP`. */
 export async function unreadNotificationCount(db: Db): Promise<number> {
   const { data, error } = await db.rpc('unread_notification_count');
-  if (error) throw new BoardError(`notifications: ${error.message}`);
+  if (error) throw refusedBy('notifications', error.message);
   return data;
 }
 
 /** Marks every notification about one card read, those the panel has not loaded too. */
 export async function readCardNotifications(db: Db, cardId: string): Promise<void> {
   const { error } = await db.rpc('read_card_notifications', { card: cardId });
-  if (error) throw new BoardError(`mark read: ${error.message}`);
+  if (error) throw refusedBy('mark read', error.message);
 }
 
 /** Marks these notifications read one by one: a deleted card's, which no card can open. */
 export async function readNotifications(db: Db, ids: number[]): Promise<void> {
   const { error } = await db.rpc('read_notifications', { items: ids });
-  if (error) throw new BoardError(`mark read: ${error.message}`);
+  if (error) throw refusedBy('mark read', error.message);
 }
 
 /** Marks everything up to `upTo`, the newest id the panel listed, read. */
 export async function readAllNotifications(db: Db, upTo: number): Promise<void> {
   const { error } = await db.rpc('read_all_notifications', { up_to: upTo });
-  if (error) throw new BoardError(`mark all read: ${error.message}`);
+  if (error) throw refusedBy('mark all read', error.message);
 }

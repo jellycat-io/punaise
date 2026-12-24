@@ -27,6 +27,7 @@ import { askGithubRefresh, GITHUB_APP_SLUG } from '@/lib/github-app.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { SheetSection } from './sheet-section.tsx';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 const described = (link: CardLink) => `${linkLabel(link)} · PR`;
 
@@ -89,6 +90,7 @@ function changeWords(
 }
 
 export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged: () => Promise<void> }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('card');
   const { t: tw } = useTranslation('words');
   const { cardId, links } = props;
@@ -138,7 +140,7 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
       await props.onChanged();
       void askGithubRefresh({ card: cardId });
     } catch (e) {
-      setError({ message: (e as Error).message, field: true });
+      setError({ message: sayError(e), field: true });
     }
   }
 
@@ -151,7 +153,7 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
       field.current?.focus();
       await props.onChanged();
     } catch (e) {
-      setError({ message: (e as Error).message, field: false });
+      setError({ message: sayError(e), field: false });
     }
   }
 

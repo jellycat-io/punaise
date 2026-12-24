@@ -14,6 +14,7 @@ import { dayMonth } from '@/domain/when.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { DeleteCardDialog } from './delete-card.tsx';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 export function ArchivedCards(props: {
   workspaceId: string;
@@ -23,6 +24,7 @@ export function ArchivedCards(props: {
   canDelete: (card: Card) => boolean;
   onChanged: () => Promise<void>;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
   const [cards, setCards] = useState<Card[] | null>(null);
@@ -40,7 +42,7 @@ export function ArchivedCards(props: {
         setCards(next);
         setError(null);
       },
-      (e: Error) => setError(e.message),
+      (e: unknown) => setError(sayError(e)),
     );
 
   useEffect(() => {
@@ -48,12 +50,12 @@ export function ArchivedCards(props: {
     let live = true;
     listArchivedCards(supabase, props.workspaceId).then(
       (next) => live && setCards(next),
-      (e: Error) => live && setError(e.message),
+      (e: unknown) => live && setError(sayError(e)),
     );
     return () => {
       live = false;
     };
-  }, [props.open, props.workspaceId]);
+  }, [props.open, props.workspaceId, sayError]);
 
   async function restore(card: Card) {
     if (restoring) return;
@@ -73,7 +75,7 @@ export function ArchivedCards(props: {
       document.getElementById(headingId)?.focus();
       await Promise.all([load(), props.onChanged()]);
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     } finally {
       setRestoring(false);
     }

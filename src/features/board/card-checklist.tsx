@@ -46,6 +46,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
 import { DROP_SLOT, itemTargetAt, useDrag, withSlot } from './use-drag.ts';
 import { SheetSection } from './sheet-section.tsx';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 /** How many items each list holds: the checklist's tasks, or the card's acceptance criteria. */
 const MAX = { task: CHECKLIST_MAX, criterion: CRITERIA_MAX } as const;
@@ -59,6 +60,7 @@ export function CardChecklist(props: {
   /** The database's refusal, shown by the sheet; null clears it. */
   onError: (message: string | null) => void;
 }) {
+  const sayError = useErrorMessage();
   const { items } = props;
   const { t } = useTranslation('card');
   const kind = props.kind ?? 'task';
@@ -111,8 +113,8 @@ export function CardChecklist(props: {
       try {
         await write();
       } catch (e) {
-        if (showRefusal) props.onError((e as Error).message);
-        return (e as Error).message;
+        if (showRefusal) props.onError(sayError(e));
+        return sayError(e);
       }
       props.onError(null);
       await props.onChanged();

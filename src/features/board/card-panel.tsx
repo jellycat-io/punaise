@@ -45,6 +45,7 @@ import { useCardSaver } from './card-saver.ts';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
 import { SheetSection } from './sheet-section.tsx';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 /**
  * Unsent comments, per card, for this tab: closing the card keeps its draft, and the box shows it
@@ -103,6 +104,7 @@ export function CardPanel(props: {
   onArchived: (card: CardDetail) => void;
   onDeleted: (card: CardDetail) => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('card');
   const { t: tw } = useTranslation('words');
   // The board stops passing the card when its URL closes; the sheet still shows it as it leaves.
@@ -154,7 +156,7 @@ export function CardPanel(props: {
       commentBox.current?.focus();
       await props.onChanged();
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     }
   }
 
@@ -167,7 +169,7 @@ export function CardPanel(props: {
       notifySuccess(t('sheet.descriptionSaved'));
       await props.onChanged();
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     }
   }
 
@@ -182,7 +184,7 @@ export function CardPanel(props: {
       await archiveCard(supabase, card.id);
       props.onArchived(card);
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     } finally {
       setBusy(false);
     }
@@ -207,7 +209,7 @@ export function CardPanel(props: {
       );
       await props.onChanged();
     } catch (e) {
-      setError((e as Error).message);
+      setError(sayError(e));
     } finally {
       setBusy(false);
     }

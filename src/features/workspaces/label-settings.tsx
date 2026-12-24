@@ -29,9 +29,10 @@ import { LabelChip } from '@/features/board/label-chip.tsx';
 import { ColorMenu, NewLabelForm } from '@/features/board/label-form.tsx';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
-import { sentence } from '@/lib/utils.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 export function LabelSettings({ workspaceId }: { workspaceId: string }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const [labels, setLabels] = useState<LabelRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,21 +42,21 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
 
   const reload = useCallback(
     () =>
-      listLabels(supabase, workspaceId).then(setLabels, (e: Error) => {
-        setError(e.message);
+      listLabels(supabase, workspaceId).then(setLabels, (e: unknown) => {
+        setError(sayError(e));
       }),
-    [workspaceId],
+    [workspaceId, sayError],
   );
   useEffect(() => {
     let live = true;
     listLabels(supabase, workspaceId).then(
       (found) => live && setLabels(found),
-      (e: Error) => live && setError(e.message),
+      (e: unknown) => live && setError(sayError(e)),
     );
     return () => {
       live = false;
     };
-  }, [workspaceId]);
+  }, [workspaceId, sayError]);
 
   return (
     <section aria-labelledby={heading} className="space-y-3">
@@ -64,7 +65,7 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
       </h2>
       {error && (
         <p role="alert" className="text-sm text-destructive">
-          {sentence(error)}
+          {error}
         </p>
       )}
       {labels === null ? (
@@ -114,6 +115,7 @@ function LabelRowItem(props: {
   onError: (message: string) => void;
   onDeleted: () => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { label } = props;
   const [renaming, setRenaming] = useState(false);
@@ -137,7 +139,7 @@ function LabelRowItem(props: {
       stopRenaming();
       await props.onChanged(t('labels.renamed', { name: label.name, next }));
     } catch (e) {
-      setRenameError(sentence((e as Error).message.replace(/^update label: /, '')));
+      setRenameError(sayError(e));
     }
   }
 
@@ -152,7 +154,7 @@ function LabelRowItem(props: {
       await updateLabel(supabase, label.id, { color });
       await props.onChanged(t('labels.recoloured', { name: label.name, color: t(`labels.colors.${color}`) }));
     } catch (e) {
-      props.onError((e as Error).message);
+      props.onError(sayError(e));
     }
   }
 
@@ -162,7 +164,7 @@ function LabelRowItem(props: {
     try {
       setUses(await countLabelUses(supabase, label.id));
     } catch (e) {
-      props.onError((e as Error).message);
+      props.onError(sayError(e));
     }
   }
 
@@ -269,7 +271,7 @@ function LabelRowItem(props: {
                     props.onDeleted();
                   } catch (e) {
                     setDeleting(false);
-                    props.onError((e as Error).message);
+                    props.onError(sayError(e));
                   }
                 })();
               }}

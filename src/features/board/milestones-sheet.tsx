@@ -42,10 +42,7 @@ import { milestoneDue, progressText } from '@/domain/milestone-words.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { MilestoneOffer } from './milestone-conversion.tsx';
-import { sentence } from '@/lib/utils.ts';
-
-/** A refusal as the sheet shows it: the board query's prefix dropped, as a sentence. */
-const refusal = (e: unknown) => sentence((e as Error).message.replace(/^[a-z ]+: /, ''));
+import { useErrorMessage } from '@/lib/errors.ts';
 
 /** Runs a change; a refusal goes to `onError` (the sheet's own line unless the caller shows it). */
 type Run = (change: () => Promise<unknown>, said: string, onError?: (message: string) => void) => Promise<boolean>;
@@ -67,6 +64,7 @@ type Props = {
 };
 
 export function MilestonesSheet(props: Props) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const headingId = useId();
   const nameId = useId();
@@ -90,7 +88,7 @@ export function MilestonesSheet(props: Props) {
       await props.onChanged();
       return true;
     } catch (e) {
-      (onError ?? setError)(refusal(e));
+      (onError ?? setError)(sayError(e));
       return false;
     } finally {
       setBusy(false);
@@ -245,6 +243,7 @@ function MilestoneRow(props: {
   /** Focus goes elsewhere once the row is deleted. */
   onGone: () => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
   const m = props.milestone;
@@ -276,7 +275,7 @@ function MilestoneRow(props: {
     try {
       setUses(await countMilestoneUses(supabase, m.id));
     } catch (e) {
-      setRowError(refusal(e));
+      setRowError(sayError(e));
     }
   }
 

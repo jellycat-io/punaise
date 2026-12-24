@@ -1,5 +1,5 @@
 import { Plug } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Bone, BoneLines, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { toggle } from '@/lib/toggle.ts';
 import { ActionCheckboxes } from './action-checkboxes.tsx';
 import { DEFAULT_ACTIONS } from './actions.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 type Details = { authorizationId: string; clientId: string; clientName: string; redirectUri: string };
 
@@ -21,6 +22,12 @@ type Details = { authorizationId: string; clientId: string; clientName: string; 
  * no known name gets a mark or colour here (docs/decisions.md, "Client colours after consent, no marks").
  */
 export function Consent({ authorizationId }: { authorizationId: string | null }) {
+  const sayError = useErrorMessage();
+  // Read when the request answers, so a language switch does not ask for the authorization again.
+  const say = useRef(sayError);
+  useEffect(() => {
+    say.current = sayError;
+  }, [sayError]);
   const { t } = useTranslation('settings');
   const [details, setDetails] = useState<Details | null>(null);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -36,7 +43,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
     void (async () => {
       // Reading the details also binds this authorization to the signed-in user.
       const { data, error: e } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
-      if (e) return setError(e.message);
+      if (e) return setError(say.current(e));
       // Already consented earlier: Supabase hands back the client's redirect straight away.
       if (!('client' in data)) {
         location.assign(data.redirect_url);
@@ -52,7 +59,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
       try {
         ws = await listWorkspaces(supabase);
       } catch (failure) {
-        return setError((failure as Error).message);
+        return setError(say.current(failure));
       }
       setWorkspaces(ws);
       if (ws.length === 1 && ws[0]) setChosen(new Set([ws[0].id]));
@@ -113,7 +120,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
     const { error: e } = await supabase.auth.oauth.denyAuthorization(details.authorizationId);
     if (!e) return;
     setBusy(false);
-    setError(e.message);
+    setError(sayError(e));
   }
 
   async function approve() {
@@ -130,7 +137,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
       if (e) throw e;
     } catch (e) {
       setBusy(false);
-      setError((e as Error).message);
+      setError(sayError(e));
     }
   }
 

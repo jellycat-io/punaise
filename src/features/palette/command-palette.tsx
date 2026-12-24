@@ -37,6 +37,7 @@ import { useToday } from '@/features/board/use-today.ts';
 import { setTheme, useTheme } from '@/features/theme-store.ts';
 import { announceSuccess, notifyError } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 /** How long typing pauses before cards are searched, and before the count is said. */
 const SEARCH_DELAY = 250;
@@ -68,6 +69,7 @@ const MOVES_FOCUS = new Set<CommandAction['type']>([
 type Found = { query: string; cards: (BoardCard & { workspace: string })[] };
 
 export function CommandPalette({ userId }: { userId: string }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { t: tw } = useTranslation('words');
   const open = overlay.use() === 'palette';
@@ -132,11 +134,11 @@ export function CommandPalette({ userId }: { userId: string }) {
               workspace: workspaces?.find((w) => w.id === c.workspace_id)?.name ?? '',
             })),
           }),
-        (e: Error) => {
+        (e: unknown) => {
           if (!current) return;
           // A failed search ends like an empty one, so the list stops waiting for it.
           setFound({ query: term, cards: [] });
-          notifyError(e.message);
+          notifyError(sayError(e));
         },
       );
     }, SEARCH_DELAY);
@@ -144,7 +146,7 @@ export function CommandPalette({ userId }: { userId: string }) {
       current = false;
       clearTimeout(timer);
     };
-  }, [open, term, userId, today, workspaces]);
+  }, [open, term, userId, today, workspaces, sayError]);
 
   const cards = found?.query === term && term.length >= 2 ? found.cards : [];
   const searching = open && term.length >= 2 && found?.query !== term;
@@ -210,7 +212,7 @@ export function CommandPalette({ userId }: { userId: string }) {
       try {
         await perform(action);
       } catch (e) {
-        notifyError((e as Error).message);
+        notifyError(sayError(e));
       }
     };
     if (action.type === 'move-card') {

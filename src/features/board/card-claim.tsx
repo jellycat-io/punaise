@@ -20,7 +20,7 @@ import { moment } from '@/domain/when.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { claimAsk } from './board-bridge.ts';
-import { sentence } from '@/lib/utils.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
 
 type Ask = 'release' | 'take-over' | null;
 
@@ -31,6 +31,7 @@ export function CardClaim(props: {
   /** A refusal, said in the sheet's alert. */
   onError: (message: string | null) => void;
 }) {
+  const sayError = useErrorMessage();
   const { t } = useTranslation('card');
   const { t: tw } = useTranslation('words');
   const { card } = props;
@@ -60,7 +61,7 @@ export function CardClaim(props: {
       await props.onChanged();
     } catch (e) {
       close();
-      props.onError(sentence((e as Error).message.replace(/^[a-z ]+: /, '')));
+      props.onError(sayError(e));
       await props.onChanged();
     } finally {
       setBusy(false);
