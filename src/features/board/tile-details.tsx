@@ -9,8 +9,8 @@ import {
   Hourglass,
   ListChecks,
   Milestone as MilestoneIcon,
-  OctagonX,
   SquareCheck,
+  X,
 } from 'lucide-react';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import type { BoardCard, Claim, Label, Milestone, Profile } from '@/db/board.ts';
@@ -59,7 +59,7 @@ export function TileDetails(props: {
       )}
       {card.blocked_at && (
         <span className="inline-flex items-center gap-1 rounded-sm border border-destructive px-1 font-medium text-destructive">
-          <OctagonX aria-hidden="true" className="size-3.5" />
+          <X aria-hidden="true" className="size-3.5" />
           Blocked<span className="sr-only">,</span>
         </span>
       )}
