@@ -99,7 +99,9 @@ secret and service-role keys are never set anywhere at runtime.
     `show log_parameter_max_length_on_error;` (0 keeps a failed call's secret out of the logs);
     Vercel's production environment gets `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`,
     `GITHUB_APP_PRIVATE_KEY` (PKCS#8), `GITHUB_WEBHOOK_SECRET`, `GITHUB_INGEST_SECRET` and
-    `VITE_GITHUB_APP_SLUG`; a firewall rule limits `/github/refresh` and `/github/start` per IP;
+    `VITE_GITHUB_APP_SLUG`; the firewall rules "GitHub webhook rate limit" (300 per 60 s per IP on `/github/webhook`) and
+    "GitHub routes rate limit" (30 per 60 s per IP on `/github/refresh`, `/github/start`,
+    `/github/callback` and paths starting `/api/github`);
     then the deploy, and only then installations linked from a workspace's settings. Verify:
     `POST /github/refresh` with no token answers 401 (a 404 means the `/github` rewrite is wrong),
     and a delivery in the App's Recent Deliveries answers 2xx.
@@ -108,7 +110,10 @@ secret and service-role keys are never set anywhere at runtime.
 
 Live on `https://punaise.jellycat.fr` since 2026-12-20, with new accounts closed; production
 runs `1a49045` since 2026-12-24, on the schema through the migration `github_card_status`, run from a clean
-clone of that commit. Checked on that deployment: the bundle's sha, `/mcp`'s 401 and the security headers. Checked on `f6249f5`:
+clone of that commit. Checked on that deployment: the bundle's sha, `/mcp`'s 401 and the security headers;
+`POST /github/refresh` with no token answers 401 (the `/github` rewrite reaches `api/github.ts`),
+an unsigned `POST /github/webhook` answers 400, and the App receives `check_run` and
+`check_suite` events from GitHub Actions (probe 2). Checked on `f6249f5`:
 the Supabase `connect-src`, the one slim footer with its sha, `/mcp`'s `resource_metadata`, and no
 console error on the sign-in page. Checked on the first deployment (`d18b0e2`): the security headers and the Supabase `connect-src`;
 `/legal` and `/privacy` complete; the footer's sha; the sign-in page's closed notice; no console
@@ -161,8 +166,8 @@ Run it on every new deployment URL (`$URL`).
 
 ## Not verified here
 
-The GitHub App on Vercel: the `/github/:path*` rewrite to `api/github.ts`, the webhook's 2xx, and
-`check_suite` events from GitHub Actions (probe 2). The per-repository narrowing of an
+The GitHub App's webhook answering 2xx to a signed delivery (probe: redeliver one
+`check_suite.completed` from the App's Recent Deliveries once an installation is linked). The per-repository narrowing of an
 organization's installation (probe 3, `docs/plans/github-app.md`).
 
 The DPAs (the owner signs Supabase's; Vercel's is part of its terms). Log retention is 1 day at
