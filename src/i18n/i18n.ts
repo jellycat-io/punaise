@@ -1,14 +1,15 @@
 // i18next for the web app: one language at a time, each namespace a chunk per language, loaded
-// when a page first needs it. The page's path decides the language (src/i18n/locale.ts).
+// when a page first needs it. The page's language is src/app/navigation.ts's `currentLocale`.
 import i18next, { changeLanguage, loadLanguages, use as withPlugin } from 'i18next';
 import resourcesToBackend from 'i18next-resources-to-backend';
 import { initReactI18next } from 'react-i18next';
-import { LOCALES, localeOf, type Locale } from './locale.ts';
+import { currentLocale, onLocationOrLocale } from '@/app/navigation.ts';
+import { LOCALES, type Locale } from './locale.ts';
 import type { Namespace } from './namespaces.ts';
 
 const catalogues = import.meta.glob<{ default: object }>('./{en,fr}/*.ts');
 
-/** Starts i18next in `locale` with `namespaces` loaded, then keeps it on the path's language. */
+/** Starts i18next in `locale` with `namespaces` loaded, then keeps it on the page's language. */
 export async function startI18n(locale: Locale, namespaces: readonly Namespace[]): Promise<void> {
   await withPlugin(initReactI18next)
     .use(
@@ -31,16 +32,16 @@ export async function startI18n(locale: Locale, namespaces: readonly Namespace[]
       react: { useSuspense: true },
     });
   applyLang(locale);
-  addEventListener('popstate', followPath);
+  onLocationOrLocale(followPage);
 }
 
 function applyLang(locale: Locale) {
   document.documentElement.lang = locale;
 }
 
-/** Every navigation fires popstate (src/app/navigation.ts): a move across languages switches. */
-function followPath() {
-  const locale = localeOf(location.pathname);
+/** A navigation across languages, or the switcher on an app page, switches. */
+function followPage() {
+  const locale = currentLocale();
   applyLang(locale);
   if (i18next.language !== locale) void changeLanguage(locale);
 }

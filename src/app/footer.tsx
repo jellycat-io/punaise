@@ -2,7 +2,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Fact } from '@/features/legal/legal-page.tsx';
 import { PUBLISHER } from '@/features/legal/publisher.ts';
-import { withLocale, type Locale } from '@/i18n/locale.ts';
+import { isPublic, withLocale, type Locale } from '@/i18n/locale.ts';
 import { LANGUAGE_NAMES, switchLocale, useAlternates } from './language.ts';
 import { AppLink } from './link.tsx';
 import { currentPath, useLocale } from './navigation.ts';
@@ -41,9 +41,19 @@ function Version() {
   );
 }
 
-/** The same page in the other language, named in that language: a real link, switched in place. */
+/**
+ * The page in the other language, named in that language. A public page's twin is a real link; an
+ * app page has one address, so it switches in place from a button.
+ */
 function LanguageLink({ locale }: { locale: Locale }) {
   const other: Locale = locale === 'fr' ? 'en' : 'fr';
+  if (!isPublic(currentPath())) {
+    return (
+      <button type="button" lang={other} className={linkClass} onClick={() => void switchLocale(other)}>
+        {LANGUAGE_NAMES[other]}
+      </button>
+    );
+  }
   return (
     <a
       href={withLocale(currentPath(), other) + location.search}

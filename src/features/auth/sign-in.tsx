@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTitle } from '@/app/title.ts';
+import { returnAddress } from '@/app/navigation.ts';
 import { notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase, supabaseKey, supabaseUrl } from '@/lib/supabase.ts';
 import {
@@ -58,7 +59,7 @@ export function SignIn({ reason }: { reason?: string }) {
   async function magicLink(event: FormEvent) {
     event.preventDefault();
     setState('sending');
-    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: location.href } });
+    const { error } = await supabase.auth.signInWithOtp({ email, options: { emailRedirectTo: returnAddress() } });
     setState(error ? { error: signInErrorText(error.code, error.message) } : 'sent');
     // Seen in the toast, heard once through the form's own status line.
     if (!error) notifySuccess(t('signIn.sent', { email }), { silent: true });
@@ -84,7 +85,7 @@ export function SignIn({ reason }: { reason?: string }) {
         size="lg"
         onClick={() =>
           void supabase.auth
-            .signInWithOAuth({ provider: 'github', options: { redirectTo: location.href } })
+            .signInWithOAuth({ provider: 'github', options: { redirectTo: returnAddress() } })
             .then(({ error }) => {
               if (error) notifyError(signInText(signInErrorText(error.code, error.message)));
             })

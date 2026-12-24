@@ -1,22 +1,32 @@
 import { expect, test } from 'bun:test';
-import { firstVisitMove, localeOf, preferred, stripLocale, withLocale } from '@/i18n/locale.ts';
+import { entryLocale, isPublic, localeOf, preferred, stripLocale, wanted, withLocale } from '@/i18n/locale.ts';
 
-test('the path decides the language: /fr and below are French, the rest English', () => {
+test('a /fr prefix names French: /fr and below are French, the rest English', () => {
   for (const path of ['/fr', '/fr/', '/fr/legal', '/fr/w/abc/c/def', '/fr?x=1']) expect(localeOf(path)).toBe('fr');
   for (const path of ['/', '/legal', '/france', '/frx', '/w/fr']) expect(localeOf(path)).toBe('en');
 });
 
-test('a path loses and gains its prefix', () => {
+test('only the home, sign-in, legal and privacy pages are public', () => {
+  for (const path of ['/', '/sign-in', '/legal', '/privacy', '/?code=1', '/sign-in/', '/legal#editor']) {
+    expect(isPublic(path)).toBe(true);
+  }
+  for (const path of ['/w/a', '/oauth/consent', '/account', '/connections', '/legalese'])
+    expect(isPublic(path)).toBe(false);
+});
+
+test('a public page gains and loses its prefix; an app page never carries one', () => {
   expect(stripLocale('/fr')).toBe('/');
   expect(stripLocale('/fr/legal')).toBe('/legal');
   expect(stripLocale('/france')).toBe('/france');
   expect(withLocale('/', 'fr')).toBe('/fr');
   expect(withLocale('/legal', 'fr')).toBe('/fr/legal');
-  expect(withLocale('/w/a?q=x', 'fr')).toBe('/fr/w/a?q=x');
   expect(withLocale('/?code=1', 'fr')).toBe('/fr?code=1');
   expect(withLocale('/fr/legal', 'en')).toBe('/legal');
   expect(withLocale('/fr', 'en')).toBe('/');
   expect(withLocale('/fr/legal', 'fr')).toBe('/fr/legal');
+  expect(withLocale('/w/a?q=x', 'fr')).toBe('/w/a?q=x');
+  expect(withLocale('/fr/w/a', 'fr')).toBe('/w/a');
+  expect(withLocale('/oauth/consent?authorization_id=1', 'fr')).toBe('/oauth/consent?authorization_id=1');
 });
 
 test('the first browser language Punaise speaks wins', () => {
@@ -27,17 +37,33 @@ test('the first browser language Punaise speaks wins', () => {
   expect(preferred([])).toBeNull();
 });
 
-test('a load moves to French for a French choice or a French browser with no choice', () => {
-  expect(firstVisitMove('/', null, ['fr-FR'])).toBe('/fr');
-  expect(firstVisitMove('/oauth/consent', null, ['fr'])).toBe('/fr/oauth/consent');
-  expect(firstVisitMove('/legal', 'fr', ['en-US'])).toBe('/fr/legal');
+test('the stored choice beats the browser, and English is the last resort', () => {
+  expect(wanted('en', ['fr'])).toBe('en');
+  expect(wanted('fr', ['en'])).toBe('fr');
+  expect(wanted(null, ['fr-FR'])).toBe('fr');
+  expect(wanted('xx', ['de'])).toBe('en');
+});
+
+test('a public page load moves to French for a French choice or a French browser with no choice', () => {
+  expect(entryLocale('/', null, ['fr-FR'])).toEqual({ path: '/fr', locale: 'fr', forced: false });
+  expect(entryLocale('/legal', 'fr', ['en-US'])).toEqual({ path: '/fr/legal', locale: 'fr', forced: false });
   // Whoever chose English stays, whatever the browser says.
-  expect(firstVisitMove('/', 'en', ['fr-FR'])).toBeNull();
+  expect(entryLocale('/', 'en', ['fr-FR'])).toEqual({ path: null, locale: 'en', forced: false });
   // A crawler: no stored choice, no French.
-  expect(firstVisitMove('/', null, [])).toBeNull();
-  expect(firstVisitMove('/', null, ['en-US'])).toBeNull();
+  expect(entryLocale('/', null, [])).toEqual({ path: null, locale: 'en', forced: false });
   // A French address is never moved, even for someone who chose English.
-  expect(firstVisitMove('/fr/legal', 'en', ['en'])).toBeNull();
+  expect(entryLocale('/fr/legal', 'en', ['en'])).toEqual({ path: null, locale: 'fr', forced: false });
   // A stored value that is not a language counts as no choice.
-  expect(firstVisitMove('/', 'xx', ['fr'])).toBe('/fr');
+  expect(entryLocale('/', 'xx', ['fr'])).toEqual({ path: '/fr', locale: 'fr', forced: false });
+});
+
+test('an app page stays unprefixed in the language the reader wants', () => {
+  expect(entryLocale('/oauth/consent', null, ['fr'])).toEqual({ path: null, locale: 'fr', forced: false });
+  expect(entryLocale('/w/a', 'en', ['fr'])).toEqual({ path: null, locale: 'en', forced: false });
+  expect(entryLocale('/account', null, [])).toEqual({ path: null, locale: 'en', forced: false });
+});
+
+test('an old /fr app link moves to its unprefixed path, French for the visit', () => {
+  expect(entryLocale('/fr/w/a/c/b', 'en', ['en'])).toEqual({ path: '/w/a/c/b', locale: 'fr', forced: true });
+  expect(entryLocale('/fr/oauth/consent', null, [])).toEqual({ path: '/oauth/consent', locale: 'fr', forced: true });
 });

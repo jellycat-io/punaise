@@ -1,5 +1,16 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test';
-import { exitTo, leaveCard, navigate, openCard } from '../src/app/navigation.ts';
+import {
+  currentLocale,
+  exitTo,
+  go,
+  leaveCard,
+  navigate,
+  openCard,
+  pickLocale,
+  returnAddress,
+  setAppLocale,
+  startLocale,
+} from '../src/app/navigation.ts';
 
 const board = '/w/11111111-2222-3333-4444-555555555555';
 const card = `${board}/c/aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee`;
@@ -51,24 +62,96 @@ afterAll(() => Object.assign(globalThis, original));
 function startAt(path = '/') {
   fake = new FakeHistory(path);
   const location = {
+    origin: 'https://punaise.test',
+    hash: '',
     get pathname() {
       return fake.path.split('?')[0];
+    },
+    get search() {
+      const query = fake.path.split('?')[1];
+      return query ? `?${query}` : '';
     },
   };
   Object.assign(globalThis, { history: fake, location, PopStateEvent: Event });
 }
 beforeEach(() => startAt());
 
-test('on a French page, paths keep the /fr prefix and the remembered board stays unprefixed', () => {
-  startAt(`/fr${board}`);
+test('app paths carry no prefix; a public page keeps the language of the page it is opened from', () => {
+  startAt(board);
+  startLocale('fr');
   openCard(board, card);
-  expect(fake.path).toBe(`/fr${card}`);
+  expect(fake.path).toBe(card);
   expect(fake.state).toEqual({ openedFrom: board });
+  expect(currentLocale()).toBe('fr');
   navigate('/privacy');
   expect(fake.path).toBe('/fr/privacy');
   startAt('/legal');
   navigate('/privacy');
   expect(fake.path).toBe('/privacy');
+});
+
+test("an app page opened from a public page takes the public page's language", () => {
+  startAt('/');
+  startLocale('en');
+  go('/fr/sign-in');
+  navigate(board);
+  expect(fake.path).toBe(board);
+  expect(currentLocale()).toBe('fr');
+});
+
+test('a stored choice beats the public page an app page is opened from', () => {
+  startAt('/');
+  const stored = globalThis.localStorage;
+  Object.assign(globalThis, { localStorage: { getItem: () => 'en' } });
+  try {
+    startLocale('en');
+    go('/fr/sign-in');
+    navigate(board);
+    expect(currentLocale()).toBe('en');
+  } finally {
+    Object.assign(globalThis, { localStorage: stored });
+  }
+});
+
+test('a language forced by an old /fr link, or picked, outlasts a public page in the other language', () => {
+  const stored = globalThis.localStorage;
+  Object.assign(globalThis, { localStorage: { getItem: () => 'en' } });
+  try {
+    startAt(board);
+    startLocale('fr', { forced: true });
+    go('/privacy');
+    navigate(board);
+    expect(currentLocale()).toBe('fr');
+    startAt('/');
+    startLocale('en');
+    pickLocale('fr');
+    go('/fr');
+    go('/legal');
+    navigate(board);
+    expect(currentLocale()).toBe('fr');
+  } finally {
+    Object.assign(globalThis, { localStorage: stored });
+  }
+});
+
+test('a sign-in comes back to a French app page under /fr, and to an English one as it is', () => {
+  startAt(`${board}?q=x`);
+  startLocale('fr');
+  expect(returnAddress()).toBe(`https://punaise.test/fr${board}?q=x`);
+  startLocale('en');
+  expect(returnAddress()).toBe(`https://punaise.test${board}?q=x`);
+  startAt('/fr/sign-in');
+  startLocale('fr');
+  expect(returnAddress()).toBe('https://punaise.test/fr/sign-in');
+});
+
+test('the switcher changes an app page in place, its address untouched', () => {
+  startAt(board);
+  startLocale('en');
+  setAppLocale('fr');
+  expect(fake.path).toBe(board);
+  expect(currentLocale()).toBe('fr');
+  expect(fake.entries).toHaveLength(1);
 });
 
 test('a card opened from its board leaves by going back to that board entry', () => {
