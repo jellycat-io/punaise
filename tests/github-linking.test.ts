@@ -131,7 +131,7 @@ test('a start wants a token, a workspace, our origin, and passes on the database
 test('a callback reads what the person reaches, revokes their token and sends them back', async () => {
   const res = await callback(`code=abc123&installation_id=9200000001&setup_action=install&state=${NONCE}`);
   expect(res.status).toBe(303);
-  expect(res.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}&installation=9200000001`);
+  expect(res.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}`);
   expect(res.headers.get('set-cookie')).toContain('Max-Age=0');
   expect(calls.find((c) => c.path === '/login/oauth/access_token')?.body).toEqual({
     client_id: 'Iv23liTest',
@@ -193,9 +193,39 @@ test('a refused code records nothing; a failed read still revokes the token', as
   expect(calls.some((c) => c.path.endsWith('github_verified'))).toBe(false);
 });
 
-test('a callback with no installation named preselects none, and a database failure answers a page', async () => {
-  const res = await callback(`code=abc&state=${NONCE}`);
+test('an install that comes back without state goes through the authorize page, its code unused', async () => {
+  const bounce = await callback('code=attacker&installation_id=9200000001&setup_action=install');
+  expect(bounce.status).toBe(303);
+  expect(bounce.headers.get('location')).toBe(
+    `http://web.test/login/oauth/authorize?client_id=Iv23liTest&state=${NONCE}`,
+  );
+  expect(bounce.headers.get('set-cookie')).toBe(
+    `__Host-punaise-github=${NONCE}.9200000001; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`,
+  );
+  expect(calls).toEqual([]);
+  // Back from authorize, with state: the installation the install page named is ticked first.
+  const back = await callback(`code=abc&state=${NONCE}`, `__Host-punaise-github=${NONCE}.9200000001`);
+  expect(back.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}&installation=9200000001`);
+  calls = [];
+  // Never twice, and never without the cookie or the install page's mark.
+  for (const res of [
+    await callback('code=x&setup_action=install', `__Host-punaise-github=${NONCE}.9200000001`),
+    await callback('code=x&setup_action=install', null),
+    await callback('code=x'),
+  ]) {
+    expect(res.status).toBe(400);
+  }
+  expect(calls).toEqual([]);
+});
+
+test('a callback after a bounce names no installation when the install page named none, and a database failure answers a page', async () => {
+  const res = await callback(`code=abc&state=${NONCE}`, `__Host-punaise-github=${NONCE}.0`);
   expect(res.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}`);
+  // A tampered mark preselects nothing.
+  for (const mark of ['abc', '1.2', '']) {
+    const tampered = await callback(`code=abc&state=${NONCE}`, `__Host-punaise-github=${NONCE}.${mark}`);
+    expect(tampered.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}`);
+  }
   rpc.github_verified = Response.json({ code: '57014', message: 'canceling statement' }, { status: 500 });
   const failed = await callback(`code=abc&state=${NONCE}&installation_id=../x`);
   expect(failed.status).toBe(502);

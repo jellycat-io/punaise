@@ -38,7 +38,7 @@ a function copies its latest body.
 | The ingest secret | A caller of the ingest functions forges statuses or moves | 32 random bytes in Vercel env; the database keeps only its SHA-256 and compares hashes; every ingest function also re-checks that an installation covers the repository |
 | Private repositories | A workspace owner links someone else's installation, or an organization member with access to one repository links the whole installation, and reads pull request states they cannot see on GitHub | Linking reads, with the person's own GitHub user token, `GET /user/installations` and then `GET /user/installations/{id}/repositories`, and the workspace links only those repository ids; the setup URL's `installation_id` is never trusted (GitHub warns it can be spoofed) |
 | Renamed accounts | A repository's name is reused by someone else after a rename, and a stale name matches it | Coverage and the cache match by GitHub's repository id; names are display and lookup only, refreshed from every payload |
-| Linking CSRF | An attacker sends the owner a link that ties the owner's installation to the attacker's workspace | The flow starts from the owner's own session, which sets an `HttpOnly`, `SameSite=Lax`, `__Host-` cookie holding a nonce; the callback needs the cookie to match `state`; the nonce is single use, 10 minutes |
+| Linking CSRF | An attacker sends the owner a link that ties the owner's installation to the attacker's workspace | The flow starts from the owner's own session, which sets an `HttpOnly`, `SameSite=Lax`, `__Host-` cookie holding a nonce; the callback needs the cookie to match `state`; GitHub's install page drops `state`, so a code from it is never used: the person goes once through the authorize page, which carries it; the nonce is single use, 10 minutes |
 | Replays | A captured delivery is sent again | `X-GitHub-Delivery` recorded once processed, a repeat ignored; the HMAC binds the body; every write is idempotent |
 | Out-of-order deliveries | An older event overwrites a newer state | A status row keeps GitHub's `updated_at`; an older write is ignored, an equal one applied (GitHub's timestamps have one-second resolution); checks keep the head sha and the time the snapshot was read |
 | Floods | Junk at the webhook or refresh route costs function time and database calls | Vercel firewall rules; the signature check refuses before any database call; refresh dedupes per pull request for 60 s. The firewall does not sit in front of PostgREST, so anyone can call `/rest/v1/rpc/github_*` directly: each call fails the secret check first, and a 256-bit secret is not guessable |
@@ -321,17 +321,21 @@ one, never the rest.
    answers with GitHub's URL: `https://github.com/apps/<slug>/installations/new?state=<nonce>`.
 2. **On GitHub.** The owner installs the App on the repositories they pick, or changes an
    existing installation. The App has "Request user authorization (OAuth) during installation"
-   on, so GitHub sends them back to `/github/callback` with `code`, `installation_id`,
-   `setup_action` and `state`. An owner whose installation already exists uses "Link an existing
-   installation", which opens GitHub's authorize page for the App with the same `state`.
-3. **Callback.** The function checks the cookie equals `state` and clears it; exchanges `code` for a
+   on, so GitHub sends them back to `/github/callback` with `code`, `installation_id` and
+   `setup_action`, but no `state` (probe 1). Nothing ties that code to this browser, so it is never
+   exchanged: the callback, finding the linking cookie and `setup_action` with no `state`, answers
+   303 to GitHub's authorize page with `state=<nonce>`, and marks the cookie
+   (`<nonce>.<installation_id>`) so it bounces once. The person has just authorized the App, so
+   GitHub sends them straight back with a code and `state`. An owner whose installation already
+   exists uses "Link an existing installation", which opens the authorize page with `state` at once.
+3. **Callback.** The function checks the cookie's nonce equals `state` and clears it; exchanges `code` for a
    user access token (`GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`); reads
    `GET /user/installations` (this App's installations the person can reach) and, for each,
    `GET /user/installations/{id}/repositories` (the repositories the person can reach in it, up to
    1,000); revokes the token at once (`DELETE /applications/{client_id}/token`); calls
    `github_verified` with each installation's id, account and those repositories, which answers the
    linking's workspace; then redirects to that workspace's settings with `?github=<nonce>`, plus
-   `&installation=<id>` when GitHub named the installation just installed or changed. A refused
+   `&installation=<id>` when the install page named one, carried over the bounce in the cookie. A refused
    state, a missing code or a used linking answers a plain page that says to start again (400), as
    does GitHub or the database failing (502); each clears the cookie.
 4. **Confirm.** Settings lists the verified installations (account and repository count) and the
@@ -348,9 +352,12 @@ one, never the rest.
 Unlinking: Settings, "Disconnect" per installation (owner, web), which removes the link, not the
 installation. Uninstalling on GitHub removes everything (below).
 
-Not verified: that `installations/new` and the OAuth-during-install redirect carry `state` back,
-and that `/user/installations/{id}/repositories` lists only the repositories the person can reach
-in an organization's installation. Probes 1 and 3 settle them. If `state` does not come back, the flow uses the authorize page alone (step 2's second path) for both cases.
+Probe 1: the install page's redirect carries `code`, `installation_id` and `setup_action`, not
+`state`; hence the bounce in step 2. Not verified: that the authorize page, right after an install,
+sends the person straight back with `state` and without asking again (probe: open
+`/login/oauth/authorize?client_id=…&state=x` just after installing and look at the redirect), and
+that `/user/installations/{id}/repositories` lists only the repositories the person can reach in an
+organization's installation (probe 3; no second account to run it with yet).
 
 ## Status refresh and backfill
 

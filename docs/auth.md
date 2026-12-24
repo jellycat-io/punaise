@@ -98,7 +98,9 @@ checks. It is a fourth kind of access, apart from signing in, MCP clients and li
   scoped to one repository, never stored. No write permission exists to grant.
 - **Who links it to a workspace.** A workspace owner, on the web: `/github/start` opens a linking
   under their own token and sets a 10-minute `__Host-` cookie holding its nonce; GitHub sends them
-  back to `/github/callback` with that nonce as `state`, which must match the cookie. The callback
+  back to `/github/callback` with that nonce as `state`, which must match the cookie (GitHub's
+  install page drops `state`, so its code is never used: the person passes once through the
+  authorize page, which keeps it). The callback
   exchanges GitHub's code for the owner's user token, reads only which of the App's installations
   and repositories they reach, and revokes the token before answering. The owner then picks which
   installations to link (`link_github_installation`, under their own token). A workspace covers
