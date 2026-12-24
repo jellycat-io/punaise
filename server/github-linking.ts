@@ -185,6 +185,12 @@ export async function linkCallback(
     note('state refused');
     return failed('This GitHub link was not started here, or has expired. Start again from the workspace settings.');
   }
+  // RFC 9207: GitHub names itself as the issuer; a code from any other is refused.
+  const iss = url.searchParams.get('iss');
+  if (iss !== null && iss !== `${config.webUrl}/login/oauth`) {
+    note('issuer refused');
+    return failed('This GitHub link was not started here, or has expired. Start again from the workspace settings.');
+  }
   // The installation the install page named, carried over the bounce: the one the settings tick
   // first. Only one of the person's own verified installations can match it.
   const preselect = bounced && bounced !== '0' && /^\d{1,20}$/.test(bounced) ? bounced : null;

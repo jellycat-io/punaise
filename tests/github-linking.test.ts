@@ -221,6 +221,14 @@ test('an install that comes back without state goes through the authorize page, 
 test('a callback after a bounce names no installation when the install page named none, and a database failure answers a page', async () => {
   const res = await callback(`code=abc&state=${NONCE}`, `__Host-punaise-github=${NONCE}.0`);
   expect(res.headers.get('location')).toBe(`http://app.test/w/${WS}/settings?github=${NONCE}`);
+  // GitHub's issuer passes; any other is refused before the code is used.
+  calls = [];
+  const named = await callback(`code=abc&state=${NONCE}&iss=${encodeURIComponent('http://web.test/login/oauth')}`);
+  expect(named.status).toBe(303);
+  calls = [];
+  const mixedUp = await callback(`code=abc&state=${NONCE}&iss=${encodeURIComponent('https://evil.test/login/oauth')}`);
+  expect(mixedUp.status).toBe(400);
+  expect(calls).toEqual([]);
   // A tampered mark preselects nothing.
   for (const mark of ['abc', '1.2', '']) {
     const tampered = await callback(`code=abc&state=${NONCE}`, `__Host-punaise-github=${NONCE}.${mark}`);
