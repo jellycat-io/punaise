@@ -103,7 +103,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('dependencies', () => {
     await board.moveCard(max.db, blocker.id, done.id);
     expect((await board.readCard(max.db, waiter.id)).blocked_by[0]?.open).toBe(false);
 
-    await expect(board.removeDependency(commenter, waiter.id, blocker.id)).rejects.toThrow();
+    await expect(board.removeDependency(commenter, waiter.id, blocker.id)).rejects.toThrow(
+      /^remove dependency: it does not wait on that card, or not granted$/,
+    );
     await board.removeDependency(agent, waiter.id, blocker.id);
     await expect(board.removeDependency(agent, waiter.id, blocker.id)).rejects.toThrow('does not wait on that card');
     expect((await board.readCard(max.db, waiter.id)).blocked_by).toEqual([]);

@@ -92,11 +92,15 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('card order', () => {
     expect(
       (await eve.db.rpc('set_config', { setting_name: 'punaise.renumbering', new_value: 'on', is_local: true })).error,
     ).not.toBeNull();
-    expect((await eve.db.schema('private').rpc('renumber_column', { target: backlog!.id })).error).not.toBeNull();
+    expect((await eve.db.schema('private').rpc('renumber_column', { target: backlog!.id })).error?.message).toMatch(
+      /^Invalid schema: private$/,
+    );
 
     // Eve cannot see the cards, so her move finds nothing to update.
     const before = [await row(a.id), await row(b.id)];
-    await expect(board.moveCardBetween(eve.db, b.id, backlog!.id, { above: null, below: a.id })).rejects.toThrow();
+    await expect(board.moveCardBetween(eve.db, b.id, backlog!.id, { above: null, below: a.id })).rejects.toThrow(
+      /^move card: not found, or not granted$/,
+    );
     expect([await row(a.id), await row(b.id)]).toEqual(before);
     expect(await moves(max, marrow.id)).toEqual([]);
   });

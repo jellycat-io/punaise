@@ -6,7 +6,6 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import * as board from '../../src/db/board.ts';
-import type { GrantAction } from '../../src/db/grants.ts';
 import { EMPTY_VIEW } from '../../src/domain/card-filter.ts';
 import { cardLink } from '../../src/domain/card-ref.ts';
 import { createMcpHandler } from '../../server/mcp.ts';
@@ -17,6 +16,7 @@ import {
   GITHUB_INGEST_SECRET,
   authorize,
   cleanUp,
+  consentedClient,
   coverRepos,
   githubId,
   githubInstallation,
@@ -32,27 +32,14 @@ type Tool = { isError?: boolean; content: { type: string; text: string }[] };
 
 const call = async (c: Client, name: string, args: Record<string, unknown> = {}) =>
   (await c.callTool({ name, arguments: args })) as Tool;
+/** The refusal's text, after asserting the call was refused: tests match it to the reason. */
+const refusal = (r: Tool) => {
+  expect(r.isError).toBe(true);
+  return r.content[0]?.text ?? '';
+};
 const json = (r: Tool) => JSON.parse(r.content[0]?.text ?? 'null') as unknown;
 
-async function grantedClient(
-  user: Awaited<ReturnType<typeof testUser>>,
-  name: string,
-  workspaceId: string | string[],
-  actions: GrantAction[],
-) {
-  const clientId = await registerClient(name);
-  // What the consent page does: record the grant, then approve.
-  const token = await authorize(clientId, user.db, async () => {
-    const { error } = await user.db.rpc('set_client_grants', {
-      client: clientId,
-      client_name: name,
-      workspaces: Array.isArray(workspaceId) ? workspaceId : [workspaceId],
-      actions,
-    });
-    if (error) throw error;
-  });
-  return { clientId, token };
-}
+const grantedClient = consentedClient;
 
 describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
   let server: ReturnType<typeof Bun.serve>;
@@ -150,7 +137,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
 
     const empty = await call(mcp, 'comment_on_card', { card: card.id, body: '' });
     const blank = await call(mcp, 'comment_on_card', { card: card.id, body: ' \n\t ' });
-    expect(empty.isError).toBe(true);
+    expect(refusal(empty)).toMatch(/Input validation error: .*expected string to have >=1 characters at body/);
     expect(blank.isError).toBe(true);
     expect(blank.content[0]?.text).toBe(empty.content[0]?.text);
     const handoff = (next: string, changed: string[] = []) => ({
@@ -158,9 +145,15 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       body: 'Done.',
       handoff: { changed, decided: [], links: [], next },
     });
-    expect((await call(mcp, 'comment_on_card', handoff('  '))).isError).toBe(true);
-    expect((await call(mcp, 'comment_on_card', handoff('Ship it', [' ']))).isError).toBe(true);
-    expect((await call(mcp, 'create_card', { workspace_id: marrow.id, title: ' \t' })).isError).toBe(true);
+    expect(refusal(await call(mcp, 'comment_on_card', handoff('  ')))).toMatch(
+      /expected string to have >=1 characters at handoff.next/,
+    );
+    expect(refusal(await call(mcp, 'comment_on_card', handoff('Ship it', [' '])))).toMatch(
+      /expected string to have >=1 characters at handoff.changed\[0\]/,
+    );
+    expect(refusal(await call(mcp, 'create_card', { workspace_id: marrow.id, title: ' \t' }))).toMatch(
+      /expected string to have >=1 characters at title/,
+    );
     expect((await board.readCard(max.db, card.id)).comments).toEqual([]);
 
     expect((await call(mcp, 'comment_on_card', { card: card.id, body: '  hi \n' })).isError).toBeFalsy();
@@ -185,20 +178,32 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const mcp = await connect(codex.token);
 
     expect((json(await call(mcp, 'list_workspaces')) as { name: string }[]).map((w) => w.name)).toEqual(['Marrow']);
-    expect((await call(mcp, 'read_card', { card: hidden.id })).isError).toBe(true);
+    expect(refusal(await call(mcp, 'read_card', { card: hidden.id }))).toMatch(
+      /^read card: not found, or not granted$/,
+    );
     expect(json(await call(mcp, 'search_cards', { query: 'Hidden' }))).toEqual([]);
     expect((await call(mcp, 'list_cards', { workspace_id: secret.id })).content[0]?.text).toBe('[]');
-    expect((await call(mcp, 'comment_on_card', { card: card.id, body: 'hi' })).isError).toBe(true);
-    expect((await call(mcp, 'move_card', { card: card.id, column: 'Done' })).isError).toBe(true);
-    expect((await call(mcp, 'archive_card', { card: card.id })).isError).toBe(true);
-    expect((await call(mcp, 'create_card', { workspace_id: marrow.id, title: 'x' })).isError).toBe(true);
+    expect(refusal(await call(mcp, 'comment_on_card', { card: card.id, body: 'hi' }))).toMatch(
+      /^comment: not granted$/,
+    );
+    expect(refusal(await call(mcp, 'move_card', { card: card.id, column: 'Done' }))).toMatch(
+      /^move card: not found, or not granted$/,
+    );
+    expect(refusal(await call(mcp, 'archive_card', { card: card.id }))).toMatch(
+      /^archive card: not found, or not granted$/,
+    );
+    expect(refusal(await call(mcp, 'create_card', { workspace_id: marrow.id, title: 'x' }))).toMatch(
+      /^create card: not granted$/,
+    );
 
     // Another user's client, granted on its own workspace, still sees none of max's.
     const other = await testUser('other');
     const theirs = await board.createWorkspace(other.db, 'Theirs');
     const otherClient = await grantedClient(other, 'Claude Code', theirs.id, ['read', 'comment']);
     const otherMcp = await connect(otherClient.token);
-    expect((await call(otherMcp, 'read_card', { card: card.id })).isError).toBe(true);
+    expect(refusal(await call(otherMcp, 'read_card', { card: card.id }))).toMatch(
+      /^read card: not found, or not granted$/,
+    );
   });
 
   test('the grant actions are read, create, comment, the two management grants and claim', async () => {
@@ -219,7 +224,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const widened = await userClient(client.token)
       .from('mcp_grants')
       .insert({ client_id: client.clientId, client_name: 'x', workspace_id: secret.id, actions: ['read'] });
-    expect(widened.error).not.toBeNull();
+    expect(widened.error?.message).toMatch(/^new row violates row-level security policy for table "mcp_grants"$/);
   });
 
   test('card management edits a title and description, attributed to the client; without it, nothing changes', async () => {
@@ -234,10 +239,12 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(json(edited)).toMatchObject({ title: 'Renamed', description: 'Why' });
     const after = await board.readCard(max.db, card.id);
     expect(after.activity.find((a) => a.kind === 'card.edited')?.client_name).toBe('Claude Code');
-    expect((await call(managing, 'update_card', { card: card.id })).isError).toBe(true);
+    expect(refusal(await call(managing, 'update_card', { card: card.id }))).toMatch(/^update card: nothing to change$/);
 
     const reading = await connect((await grantedClient(max, 'Codex', marrow.id, ['read', 'comment', 'create'])).token);
-    expect((await call(reading, 'update_card', { card: card.id, title: 'Hijacked' })).isError).toBe(true);
+    expect(refusal(await call(reading, 'update_card', { card: card.id, title: 'Hijacked' }))).toMatch(
+      /^update card: not found, or not granted$/,
+    );
     expect((await board.readCard(max.db, card.id)).title).toBe('Renamed');
   });
 
@@ -294,8 +301,12 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const [backlog] = json(await call(agent, 'list_cards', { workspace_id: marrow.id })) as { cards: unknown[] }[];
     expect(backlog?.cards[0]).toMatchObject({ id: created.id, priority: 'low' });
 
-    expect((await call(agent, 'update_card', { card: created.id, due: '2027-02-30' })).isError).toBe(true);
-    expect((await call(agent, 'update_card', { card: created.id, priority: 'asap' })).isError).toBe(true);
+    expect(refusal(await call(agent, 'update_card', { card: created.id, due: '2027-02-30' }))).toMatch(
+      /a calendar date, YYYY-MM-DD at due/,
+    );
+    expect(refusal(await call(agent, 'update_card', { card: created.id, priority: 'asap' }))).toMatch(
+      /Invalid option: expected one of .* at priority/,
+    );
     // By name, case ignored; a name two members share is refused with their ids.
     const ana = await testUser('ana', { user_name: 'ana' });
     await join(marrow.id, ana.id);
@@ -327,7 +338,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const cardsOnly = await connect(
       (await grantedClient(max, 'Codex', marrow.id, ['read', 'create', 'manage_cards'])).token,
     );
-    expect((await call(cardsOnly, 'create_label', { workspace_id: marrow.id, name: 'bug' })).isError).toBe(true);
+    expect(refusal(await call(cardsOnly, 'create_label', { workspace_id: marrow.id, name: 'bug' }))).toMatch(
+      /^create label: not granted$/,
+    );
 
     const palette = await connect((await grantedClient(max, 'Claude Code', marrow.id, ['read', 'manage_board'])).token);
     const bug = json(await call(palette, 'create_label', { workspace_id: marrow.id, name: 'bug', color: 'red' })) as {
@@ -337,8 +350,8 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(
       json(await call(palette, 'update_label', { workspace_id: marrow.id, label: 'UI', color: 'blue' })),
     ).toMatchObject({ name: 'ui', color: 'blue' });
-    expect((await call(palette, 'create_label', { workspace_id: marrow.id, name: 'x', color: 'teal' })).isError).toBe(
-      true,
+    expect(refusal(await call(palette, 'create_label', { workspace_id: marrow.id, name: 'x', color: 'teal' }))).toMatch(
+      /Invalid option: expected one of .* at color/,
     );
 
     const created = json(
@@ -354,7 +367,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(changed).toMatchObject({ labels: [{ id: bug.id }], priority: 'high' });
     // A label that does not exist changes nothing, the fields given with it included.
     const refused = await call(cardsOnly, 'update_card', { card: created.id, add_labels: ['nope'], priority: 'low' });
-    expect(refused.isError).toBe(true);
+    expect(refusal(refused)).toMatch(/^no label "nope"; the labels are bug, ui$/);
     const read = json(await call(cardsOnly, 'read_card', { card: created.id })) as {
       labels: { name: string }[];
       priority: string;
@@ -382,7 +395,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const cardsOnly = await connect(
       (await grantedClient(max, 'Codex', marrow.id, ['read', 'create', 'manage_cards'])).token,
     );
-    expect((await call(cardsOnly, 'create_milestone', { workspace_id: marrow.id, name: 'M1' })).isError).toBe(true);
+    expect(refusal(await call(cardsOnly, 'create_milestone', { workspace_id: marrow.id, name: 'M1' }))).toMatch(
+      /^create milestone: not granted$/,
+    );
 
     const planner = await connect((await grantedClient(max, 'Claude Code', marrow.id, ['read', 'manage_board'])).token);
     const m2 = json(await call(planner, 'create_milestone', { workspace_id: marrow.id, name: 'M2' })) as { id: string };
@@ -399,7 +414,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       after: 'M2',
       name: 'm2',
     });
-    expect(clash.isError).toBe(true);
+    expect(refusal(clash)).toMatch(/^update milestone: a milestone with that name is already in this workspace$/);
     const self = await call(planner, 'update_milestone', { workspace_id: marrow.id, milestone: 'M1', after: 'M1' });
     expect(self.content[0]?.text).toContain("can't go after itself");
     const order = json(await call(planner, 'list_milestones', { workspace_id: marrow.id })) as { name: string }[];
@@ -510,7 +525,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       released: true,
     });
     expect(json(await call(agent, 'read_card', { card: first.id }))).toMatchObject({ claim: null });
-    expect((await call(agent, 'claim_card', { card: first.id, minutes: 5 })).isError).toBe(true);
+    expect(refusal(await call(agent, 'claim_card', { card: first.id, minutes: 5 }))).toMatch(
+      /expected number to be >=15 at minutes/,
+    );
     // Asking for its own work, the agent is told the unassigned card is there, not someone else's.
     expect(json(await call(agent, 'next_card', { workspace_id: marrow.id, assignee: 'me' }))).toMatchObject({
       card: null,
@@ -657,7 +674,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       (await call(agent, 'search_cards', { query: 'fix', workspace_id: marrow.id, labels: ['infra'] })).content[0]
         ?.text,
     ).toContain('no label "infra"');
-    expect((await call(agent, 'search_cards', { query: '   ' })).isError).toBe(true);
+    expect(refusal(await call(agent, 'search_cards', { query: '   ' }))).toMatch(
+      /expected string to have >=1 characters at query/,
+    );
     expect((await call(agent, 'list_cards', { workspace_id: marrow.id, labels: ['nope'] })).content[0]?.text).toContain(
       'no label "nope"',
     );
@@ -792,7 +811,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       item: tests.id,
       evidence: { url: 'http://example.com' },
     });
-    expect(http.isError).toBe(true);
+    expect(refusal(http)).toMatch(/an evidence link is an https URL at evidence.url/);
 
     // Moved first among the criteria, on a card that also has a task.
     criteria = json(
@@ -878,7 +897,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       (await grantedClient(max, 'Codex', marrow.id, ['read', 'manage_cards', 'create'])).token,
     );
     const refused = await call(cardsOnly, 'create_column', { workspace_id: marrow.id, name: 'Nope' });
-    expect(refused.isError).toBe(true);
+    expect(refusal(refused)).toMatch(/^create column: not granted$/);
 
     const mcp = await connect((await grantedClient(max, 'Claude Code', marrow.id, ['read', 'manage_board'])).token);
     const ws = { workspace_id: marrow.id };
@@ -917,7 +936,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect((await call(mcp, 'read_card', { card: card.id })).isError).toBeFalsy();
 
     await max.db.from('mcp_grants').delete().eq('client_id', client.clientId);
-    expect((await call(mcp, 'read_card', { card: card.id })).isError).toBe(true);
+    expect(refusal(await call(mcp, 'read_card', { card: card.id }))).toMatch(/^read card: not found, or not granted$/);
   });
 
   test('without an OAuth client token the server answers 401 and points at its metadata', async () => {
@@ -954,7 +973,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(res.status).toBe(403);
     const signed = await userClient().auth.signInWithPassword({ email: max.email, password: 'chosen-by-the-client' });
     expect(signed.data.session).toBeNull();
-    expect(signed.error).not.toBeNull();
+    expect(signed.error?.message).toMatch(/^Invalid login credentials$/);
   });
 
   test('a password set through the Auth API is never stored', async () => {
@@ -1022,7 +1041,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const refused = await call(reader, 'link_card', { card: card.id, url: pr });
     expect(refused.isError).toBe(true);
     expect(refused.content[0]?.text).toBe('add link: not granted');
-    expect((await call(mcp, 'link_card', { card: card.id, url: 'https://gitlab.com/o/r/pull/1' })).isError).toBe(true);
+    expect(refusal(await call(mcp, 'link_card', { card: card.id, url: 'https://gitlab.com/o/r/pull/1' }))).toMatch(
+      /^not a GitHub pull request link: /,
+    );
     const shortForm = await call(mcp, 'link_card', { card: card.id, url: 'salty-max/marrow#12' });
     expect(shortForm.content[0]?.text).toBe('paste the pull request URL: "salty-max/marrow#12"');
     const issue = await call(mcp, 'link_card', { card: card.id, url: 'https://github.com/o/r/issues/1' });
@@ -1052,7 +1073,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
 
     const read = json(await call(reader, 'read_card', { card: card.id })) as { links: { label: string }[] };
     expect(read.links.map((l) => l.label)).toEqual(['salty-max/marrow#12', 'o/r#5']);
-    expect((await call(reader, 'unlink_card', { card: card.id, url: pr })).isError).toBe(true);
+    expect(refusal(await call(reader, 'unlink_card', { card: card.id, url: pr }))).toMatch(
+      /^remove link: not found, or not granted$/,
+    );
     expect(json(await call(mcp, 'unlink_card', { card: card.id, url: pr }))).toMatchObject({
       removed: { label: 'salty-max/marrow#12' },
     });

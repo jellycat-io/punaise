@@ -37,7 +37,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('milestones', () => {
     const m2 = await board.createMilestone(max.db, marrow.id, { name: 'M2' });
     expect(m1).toMatchObject({ name: 'M1', due_on: '2027-01-10', closed_at: null, created_by: max.id });
     await expect(board.createMilestone(max.db, marrow.id, { name: 'm1' })).rejects.toThrow('already in this workspace');
-    await expect(board.createMilestone(max.db, marrow.id, { name: '  ' })).rejects.toThrow();
+    await expect(board.createMilestone(max.db, marrow.id, { name: '  ' })).rejects.toThrow(
+      /^create milestone: a milestone name is 1 to 40 characters$/,
+    );
 
     const m0 = await board.createMilestone(max.db, marrow.id, { name: 'M0', after: null });
     await board.moveMilestoneBetween(max.db, m0.id, { above: null, below: m1.id });
@@ -108,10 +110,14 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('milestones', () => {
 
     const reader = await grantedClient(max, marrow.id, ['read']);
     expect((await board.listMilestones(reader, marrow.id)).map((m) => m.id)).toEqual([m1.id]);
-    await expect(board.updateCard(reader, card.id, { milestoneId: m1.id })).rejects.toThrow();
+    await expect(board.updateCard(reader, card.id, { milestoneId: m1.id })).rejects.toThrow(
+      /^update card: not found, or not granted$/,
+    );
 
     const cards = await grantedClient(max, marrow.id, ['read', 'manage_cards']);
-    await expect(board.createMilestone(cards, marrow.id, { name: 'M2' })).rejects.toThrow();
+    await expect(board.createMilestone(cards, marrow.id, { name: 'M2' })).rejects.toThrow(
+      /^create milestone: not granted$/,
+    );
     await expect(board.updateMilestone(cards, m1.id, { closed: true })).rejects.toThrow('not found, or not granted');
     expect((await board.updateCard(cards, card.id, { milestoneId: m1.id })).milestone_id).toBe(m1.id);
 

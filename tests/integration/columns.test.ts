@@ -4,6 +4,7 @@
 import { SQL } from 'bun';
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as board from '../../src/db/board.ts';
+import type { GrantAction } from '../../src/db/grants.ts';
 import { DB_URL, adminClient, cleanUp, grantedClient, join, testUser } from './oauth-fixture.ts';
 
 type User = Awaited<ReturnType<typeof testUser>>;
@@ -188,11 +189,15 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('columns', () => {
     const max = await testUser('max');
     const marrow = await board.createWorkspace(max.db, 'Marrow');
     const [backlog, progress] = await board.listColumns(max.db, marrow.id);
-    for (const actions of [['read'], ['read', 'comment', 'manage_cards', 'create']]) {
+    for (const actions of [['read'], ['read', 'comment', 'manage_cards', 'create']] satisfies GrantAction[][]) {
       const agent = await grantedClient(max, marrow.id, actions);
-      await expect(board.createColumn(agent, marrow.id, 'Agent column')).rejects.toThrow();
+      await expect(board.createColumn(agent, marrow.id, 'Agent column')).rejects.toThrow(
+        /^create column: not granted$/,
+      );
       await expect(board.renameColumn(agent, backlog!.id, 'Renamed')).rejects.toThrow('not found, or not granted');
-      await expect(board.moveColumnBetween(agent, progress!.id, { above: null, below: backlog!.id })).rejects.toThrow();
+      await expect(board.moveColumnBetween(agent, progress!.id, { above: null, below: backlog!.id })).rejects.toThrow(
+        /^move column: not found, or not granted$/,
+      );
       await expect(board.setDoneColumn(agent, marrow.id, progress!.id)).rejects.toThrow('manage this board');
       await expect(board.setDoneColumn(agent, marrow.id, null)).rejects.toThrow('manage this board');
       await expect(board.deleteColumn(agent, progress!.id)).rejects.toThrow('not found, or not granted');

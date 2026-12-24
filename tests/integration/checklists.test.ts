@@ -138,7 +138,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('checklists', () => {
     await expect(board.updateChecklistItem(creator, items[0]!.id, { done: true })).rejects.toThrow(
       'not found, or not granted',
     );
-    await expect(board.addChecklistItem(creator, card.id, 'Three')).rejects.toThrow();
+    await expect(board.addChecklistItem(creator, card.id, 'Three')).rejects.toThrow(
+      /^add checklist item: not granted$/,
+    );
 
     const cards = await grantedClient(max, marrow.id, ['read', 'manage_cards']);
     expect((await board.updateChecklistItem(cards, items[0]!.id, { done: true })).done_at).not.toBeNull();

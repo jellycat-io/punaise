@@ -76,12 +76,16 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('acceptance criteria', () => {
     const [criterion] = await criteriaOf(max, card.id);
     const reader = await grantedClient(max, ws.id, ['read']);
     expect(texts(await criteriaOf({ ...max, db: reader }, card.id))).toEqual(['Tests pass']);
-    await expect(board.updateChecklistItem(reader, criterion!.id, { done: true })).rejects.toThrow();
+    await expect(board.updateChecklistItem(reader, criterion!.id, { done: true })).rejects.toThrow(
+      /^update checklist item: not found, or not granted$/,
+    );
 
     const creator = await grantedClient(max, ws.id, ['read', 'create']);
     const made = await board.createCard(creator, { workspaceId: ws.id, title: 'Made', criteria: ['One'] });
     expect(texts(await criteriaOf(max, made.id))).toEqual(['One']);
-    await expect(board.addChecklistItem(creator, card.id, 'Two', null, 'criterion')).rejects.toThrow();
+    await expect(board.addChecklistItem(creator, card.id, 'Two', null, 'criterion')).rejects.toThrow(
+      /^add criterion: not granted$/,
+    );
     // A lesser grant changes nothing of the list, not even the removals RLS would skip quietly.
     await expect(board.updateCard(creator, card.id, {}, {}, ['Other'])).rejects.toThrow(
       'you may not manage cards in this workspace',
@@ -356,7 +360,6 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('acceptance criteria', () => {
     await expect(board.updateChecklistItem(max.db, read.checklist[0]!.id, { evidence: { note: 'x' } })).rejects.toThrow(
       'only an acceptance criterion takes evidence',
     );
-    await expect(board.updateCard(max.db, card.id, {}, {}, ['A', null as unknown as string])).rejects.toThrow();
     const raw = await max.db.rpc('update_card', { card: card.id, criteria: ['A', null as unknown as string] });
     expect(raw.error?.message).toContain('an acceptance criterion needs text');
 

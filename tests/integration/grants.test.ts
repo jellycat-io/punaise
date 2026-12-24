@@ -241,8 +241,8 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('editing grants', () => {
     await editClientGrants(max.db, clientId, [{ workspaceId: marrow.id, actions: ['read'] }]);
 
     // Same token, next query: comment is gone on Marrow, Side is gone altogether, read stays.
-    await expect(board.addComment(client, card.id, 'After')).rejects.toThrow();
-    await expect(board.readCard(client, sideCard.id)).rejects.toThrow();
+    await expect(board.addComment(client, card.id, 'After')).rejects.toThrow(/^comment: not granted$/);
+    await expect(board.readCard(client, sideCard.id)).rejects.toThrow(/^read card: not found, or not granted$/);
     expect((await board.readCard(client, card.id)).title).toBe('Still readable');
   });
 });

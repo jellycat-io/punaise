@@ -145,7 +145,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('client use', () => {
     const forged = await db
       .from('client_use')
       .insert({ user_id: max.id, client_id: other.clientId, last_used_at: '2030-01-01T00:00:00Z' });
-    expect(forged.error).not.toBeNull();
+    expect(forged.error?.message).toMatch(/^new row violates row-level security policy for table "client_use"$/);
     const moved = await db
       .from('client_use')
       .update({ last_used_at: '2030-01-01T00:00:00Z' })

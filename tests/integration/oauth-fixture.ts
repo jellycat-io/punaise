@@ -2,6 +2,7 @@
 // register (DCR), authorize, approve as the signed-in user, exchange the code (PKCE).
 import { SQL } from 'bun';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { setClientGrants, type GrantAction } from '../../src/db/grants.ts';
 
 export const SUPABASE_URL = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
 export const DB_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
@@ -18,20 +19,40 @@ export function userClient(accessToken?: string): SupabaseClient {
   });
 }
 
-let cachedSecretKey: string | undefined;
+let cachedStatus: Record<string, string | undefined> | undefined;
 
 /**
- * The local stack's secret key, read once from `supabase status` rather than kept in the
+ * One key of the local stack's `supabase status`, read once rather than kept in the
  * repository: the command takes about a second.
  */
-function secretKey(): string {
-  if (process.env.SUPABASE_SECRET_KEY) return process.env.SUPABASE_SECRET_KEY;
-  if (cachedSecretKey) return cachedSecretKey;
-  const status = Bun.spawnSync(['supabase', 'status', '-o', 'json'], { stderr: 'ignore' });
-  const key = (JSON.parse(status.stdout.toString() || '{}') as { SECRET_KEY?: string }).SECRET_KEY;
-  if (!key) throw new Error('no SUPABASE_SECRET_KEY and `supabase status` gave none: is local Supabase running?');
-  cachedSecretKey = key;
-  return key;
+function localStatus(key: 'SECRET_KEY' | 'JWT_SECRET'): string {
+  cachedStatus ??= JSON.parse(
+    Bun.spawnSync(['supabase', 'status', '-o', 'json'], { stderr: 'ignore' }).stdout.toString() || '{}',
+  ) as Record<string, string | undefined>;
+  const value = cachedStatus[key];
+  if (!value) throw new Error(`\`supabase status\` gave no ${key}: is local Supabase running?`);
+  return value;
+}
+
+const secretKey = (): string => process.env.SUPABASE_SECRET_KEY ?? localStatus('SECRET_KEY');
+
+/** The local stack's legacy HS256 signing secret, which its Auth still accepts beside its ES256 key. */
+export const jwtSecret = (): string => process.env.SUPABASE_JWT_SECRET ?? localStatus('JWT_SECRET');
+
+/** One base64url JSON part of a JWT. */
+export const jwtPart = (value: unknown): string => Buffer.from(JSON.stringify(value)).toString('base64url');
+
+/** A JWT over `payload`, signed HS256 with `key`. */
+export async function signHs256(payload: Record<string, unknown>, key: string): Promise<string> {
+  const signed = `${jwtPart({ alg: 'HS256', typ: 'JWT' })}.${jwtPart(payload)}`;
+  const hmac = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(key),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  return `${signed}.${b64url(await crypto.subtle.sign('HMAC', hmac, new TextEncoder().encode(signed)))}`;
 }
 
 export const adminClient = (): SupabaseClient =>
@@ -228,25 +249,33 @@ export async function join(workspaceId: string, userId: string): Promise<void> {
 }
 
 /**
+ * A client registered as `name` and authorized by the user through the consent page's own write
+ * (`setClientGrants`), granted `actions` on `workspaces`: its id and access token.
+ */
+export async function consentedClient(
+  user: { db: SupabaseClient },
+  name: string,
+  workspaces: string | string[],
+  actions: GrantAction[],
+): Promise<{ clientId: string; token: string }> {
+  const clientId = await registerClient(name);
+  const workspaceIds = Array.isArray(workspaces) ? workspaces : [workspaces];
+  const token = await authorize(clientId, user.db, () =>
+    setClientGrants(user.db, { clientId, clientName: name, workspaceIds, actions }),
+  );
+  return { clientId, token };
+}
+
+/**
  * An MCP client of the user's, named Claude Code, granted `actions` on one workspace: by default
  * every action the consent page ticked before board management existed.
  */
 export async function grantedClient(
   user: { db: SupabaseClient },
   workspaceId: string,
-  actions: string[] = ['read', 'comment', 'manage_cards', 'create'],
+  actions: GrantAction[] = ['read', 'comment', 'manage_cards', 'create'],
 ): Promise<SupabaseClient> {
-  const clientId = await registerClient('Claude Code');
-  const token = await authorize(clientId, user.db, async () => {
-    const { error } = await user.db.rpc('set_client_grants', {
-      client: clientId,
-      client_name: 'Claude Code',
-      workspaces: [workspaceId],
-      actions,
-    });
-    if (error) throw error;
-  });
-  return userClient(token);
+  return userClient((await consentedClient(user, 'Claude Code', workspaceId, actions)).token);
 }
 
 export function claims(jwt: string): Record<string, unknown> {

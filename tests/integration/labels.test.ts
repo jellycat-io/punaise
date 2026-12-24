@@ -42,7 +42,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('labels', () => {
     await expect(board.createLabel(max.db, marrow.id, { name: 'BUG', color: 'blue' })).rejects.toThrow(
       'already in this workspace',
     );
-    await expect(board.createLabel(max.db, marrow.id, { name: '   ', color: 'blue' })).rejects.toThrow();
+    await expect(board.createLabel(max.db, marrow.id, { name: '   ', color: 'blue' })).rejects.toThrow(
+      /^create label: a label name is 1 to 30 characters$/,
+    );
     await board.updateLabel(max.db, bug.id, { name: 'defect', color: 'orange' });
     // The author is the token's, and only an account deletion clears it.
     const { error: unstamp } = await max.db.from('labels').update({ created_by: null }).eq('id', bug.id);
@@ -140,7 +142,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('labels', () => {
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Existing' });
 
     const cards = await grantedClient(max, marrow.id, ['read', 'manage_cards']);
-    await expect(board.createLabel(cards, marrow.id, { name: 'agent', color: 'gray' })).rejects.toThrow();
+    await expect(board.createLabel(cards, marrow.id, { name: 'agent', color: 'gray' })).rejects.toThrow(
+      /^create label: not granted$/,
+    );
     await expect(board.updateLabel(cards, bug.id, { name: 'renamed' })).rejects.toThrow('not found, or not granted');
     await expect(board.deleteLabel(cards, bug.id)).rejects.toThrow('not found, or not granted');
     expect(await board.setCardLabels(cards, card.id, { add: [bug.id] })).toEqual([{ label_id: bug.id }]);
