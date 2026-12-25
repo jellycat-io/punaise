@@ -21,8 +21,11 @@ import { Code } from './code.tsx';
 import { SessionTranscript } from './session-transcript.tsx';
 import { cn } from '@/lib/utils.ts';
 
-/** Warms the app's chunk, so the sign-in page opens without a wait. */
-const preloadApp = () => void import('@/app/app.tsx');
+/**
+ * Warms the app's chunk, so the sign-in page opens without a wait. A chunk that fails here is left
+ * to the navigation itself, which reloads the page for it (src/app/chunks.ts).
+ */
+const preloadApp = () => void import('@/app/app.tsx').catch(() => undefined);
 
 /**
  * "Sign in", leading to `/sign-in` and remembering `/`, so a sign-in that finishes in this tab

@@ -3,11 +3,22 @@
 import type { TFunction } from 'i18next';
 import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { BoardError } from '@/db/refusal.ts';
+import { BoardError, NotFoundError } from '@/db/refusal.ts';
 import { sentence } from './utils.ts';
 
 /** A failure whose message is already in the reader's language, such as "your session ended". */
 export class ShownError extends Error {}
+
+/**
+ * An answer a retry won't change: a refusal the database meant, a row that isn't there (or that
+ * RLS hides, a workspace gone included), or words already meant for the person. Network failures
+ * and unknown errors get one retry.
+ */
+export function isFinal(error: unknown): boolean {
+  return (
+    error instanceof ShownError || error instanceof NotFoundError || (error instanceof BoardError && !!error.refusal)
+  );
+}
 
 /** The sentence to show for a caught failure, whatever was thrown. */
 export function errorMessage(t: TFunction<['refusals', 'common']>, e: unknown): string {

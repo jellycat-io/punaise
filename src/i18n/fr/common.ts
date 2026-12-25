@@ -1,5 +1,6 @@
 import type { Messages } from '../messages.ts';
 import type en from '../en/common.ts';
+import { pageFailed } from '../page-failed.ts';
 
 export default {
   shell: {
@@ -21,13 +22,7 @@ export default {
       text: 'La page reviendra dès que la connexion sera rétablie.',
       signIn: 'Se connecter',
     },
-    failed: {
-      title: 'Page non chargée',
-      heading: 'Cette page ne s’est pas chargée',
-      text: 'Vérifiez votre connexion, puis réessayez.',
-      retry: 'Réessayer',
-      retrying: 'Nouvel essai…',
-    },
+    failed: pageFailed.fr,
   },
   realtime: {
     paused: 'Mises à jour en direct suspendues. Reconnexion…',

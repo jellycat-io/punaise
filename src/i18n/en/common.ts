@@ -1,4 +1,6 @@
 // What every page can show: the shell, the footer, the account menu, theme, language, sign-in.
+import { pageFailed } from '../page-failed.ts';
+
 export default {
   shell: {
     skip: 'Skip to content',
@@ -19,13 +21,7 @@ export default {
       text: 'The page will come back as soon as the connection does.',
       signIn: 'Sign in',
     },
-    failed: {
-      title: 'Page not loaded',
-      heading: 'This page did not load',
-      text: 'Check your connection, then try again.',
-      retry: 'Try again',
-      retrying: 'Trying again…',
-    },
+    failed: pageFailed.en,
   },
   realtime: {
     paused: 'Live updates paused. Reconnecting…',

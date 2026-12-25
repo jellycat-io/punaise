@@ -1,8 +1,7 @@
 // Which failures the query cache retries: only the ones a second try may change.
 import { describe, expect, test } from 'bun:test';
 import { BoardError, NotFoundError, refused } from '@/db/refusal.ts';
-import { ShownError } from '@/lib/errors.ts';
-import { isFinal } from '@/query/client.ts';
+import { isFinal, ShownError } from '@/lib/errors.ts';
 
 describe('isFinal', () => {
   test('a refusal the database meant is final', () => {
