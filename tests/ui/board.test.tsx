@@ -5,7 +5,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import type { BoardCard, CardDetail } from '@/db/board.ts';
-import { backend, card, column, ME, release, releaseNext, seed, WORKSPACE_ID } from './fake-backend.ts';
+import { backend, card, column, ME, release, releaseNext, releaseReads, seed, WORKSPACE_ID } from './fake-backend.ts';
 import { channels } from './fake-supabase.ts';
 
 // After the fakes: a static import would bind the real client before its mock is registered.
@@ -300,13 +300,69 @@ describe('a workspace that went', () => {
     );
     await screen.findByRole('region', { name: /^Backlog/ });
     await screen.findByRole('dialog', { name: first.title });
-    // The workspace goes, and its card with it.
+    // The workspace goes, and its card with it; the card's read answers before the board's.
     backend.workspaces = [];
     backend.details.delete(first.id);
-    await act(() => client.refetchQueries());
+    backend.holdWorkspaces = true;
+    let refetched: Promise<void> = Promise.resolve();
+    act(() => {
+      refetched = client.refetchQueries();
+    });
+    await waitFor(() => expect(backend.cardLoads).toBeGreaterThan(1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await act(async () => {
+      releaseReads();
+      await refetched;
+    });
     await waitFor(() => expect(location.pathname).toBe('/'));
     expect(await screen.findByText('That workspace was deleted, or you are no longer a member.')).toBeInTheDocument();
     expect(screen.queryByText('That card was deleted, or you can no longer see it.')).not.toBeInTheDocument();
+  });
+});
+
+describe('a card deleted while open', () => {
+  test('a card already gone, opened over a board at rest, leaves and is said at once', async () => {
+    const [first] = backend.cards;
+    if (!first) throw new Error('no card');
+    history.replaceState(null, '', `/w/${WORKSPACE_ID}/c/${first.id}`);
+    // No detail: the card reads as gone, deleted or no longer the person's.
+    renderBoard(first.id);
+    expect(await screen.findByText('That card was deleted, or you can no longer see it.')).toBeInTheDocument();
+    expect(location.pathname).toBe(`/w/${WORKSPACE_ID}`);
+  });
+
+  test('leaves at once, and is said once the board has answered', async () => {
+    const [first] = backend.cards;
+    if (!first) throw new Error('no card');
+    backend.details.set(first.id, detailOf(first));
+    history.replaceState(null, '', `/w/${WORKSPACE_ID}/c/${first.id}`);
+    const client = testQueryClient();
+    render(
+      <WithQuery client={client}>
+        <MeContext value={ME.id}>
+          <TooltipProvider>
+            <Board workspaceId={WORKSPACE_ID} cardId={first.id} />
+          </TooltipProvider>
+          <Toaster />
+        </MeContext>
+      </WithQuery>,
+    );
+    await screen.findByRole('dialog', { name: first.title });
+    backend.details.delete(first.id);
+    backend.holdWorkspaces = true;
+    let refetched: Promise<void> = Promise.resolve();
+    act(() => {
+      refetched = client.refetchQueries();
+    });
+    // The card's read answered: its URL leaves at once, while the board's read is still out.
+    await waitFor(() => expect(location.pathname).toBe(`/w/${WORKSPACE_ID}`));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(screen.queryByText('That card was deleted, or you can no longer see it.')).not.toBeInTheDocument();
+    await act(async () => {
+      releaseReads();
+      await refetched;
+    });
+    expect(await screen.findByText('That card was deleted, or you can no longer see it.')).toBeInTheDocument();
   });
 });
 

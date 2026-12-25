@@ -86,6 +86,8 @@ export const backend = {
   cardLoads: 0,
   /** While true, a card's read and the board's cards wait until `releaseReads()`. */
   holdReads: false,
+  /** While true, the workspaces read (the board's own) waits until `releaseReads()`. */
+  holdWorkspaces: false,
   /** How often the board's cards were loaded. */
   loads: 0,
   /** Called once, then cleared, at the next load of the board's cards. */
@@ -116,6 +118,7 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.archived = [];
   backend.cardLoads = 0;
   backend.holdReads = false;
+  backend.holdWorkspaces = false;
   heldReads.length = 0;
   backend.writes = [];
 }
@@ -136,6 +139,7 @@ const heldReads: (() => void)[] = [];
 /** Lets every held read answer. */
 export function releaseReads(): void {
   backend.holdReads = false;
+  backend.holdWorkspaces = false;
   for (let next = heldReads.shift(); next; next = heldReads.shift()) next();
 }
 
@@ -166,6 +170,7 @@ function moveTo(cardId: string, columnId: string, position: number): Card {
 mock.module('@/db/board.ts', () => ({
   ...actual,
   listWorkspaces: async () => {
+    if (backend.holdWorkspaces) await new Promise<void>((resolve) => heldReads.push(resolve));
     if (backend.failWorkspaces) throw new Error('network');
     return structuredClone(backend.workspaces);
   },

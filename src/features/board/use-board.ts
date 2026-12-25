@@ -82,5 +82,11 @@ export function useBoard(workspaceId: string, cardId: string | null) {
    */
   const read = useCallback(() => client.getQueryData<Board>(keys.board(workspaceId)) ?? null, [client, workspaceId]);
 
-  return { data, failure, notFound, gone, read, retry };
+  /**
+   * Whether the board's own read is under way. A card read can answer before it for a workspace
+   * that just went: the card's sheet closes at once, but what is said waits for the board, so the
+   * workspace is named and not the card.
+   */
+  const settling = board.isFetching;
+  return { data, failure, notFound, gone, settling, read, retry };
 }

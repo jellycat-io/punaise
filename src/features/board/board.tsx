@@ -88,7 +88,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
-  const { data, failure: loadFailure, notFound, gone, read, retry } = useBoard(workspaceId, cardId);
+  const { data, failure: loadFailure, notFound, gone, settling, read, retry } = useBoard(workspaceId, cardId);
   const { write } = useWorkspaceWrite(workspaceId);
   const { write: writeOpen } = useCardWrite(workspaceId, cardId ?? '');
   const client = useQueryClient();
@@ -164,14 +164,25 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     if (cardId) cancelAnimationFrame(tileFocus.current);
   }, [cardId]);
 
-  // The open card is gone: its URL leaves the history, and the person hears why the card closed.
+  // The open card is gone: its URL leaves the history at once, and the person hears why the card
+  // closed once the board's own read has answered, unless that read finds the workspace gone, which
+  // is then what they hear (useLeaveGoneWorkspace).
   const missing = cardId && data?.missing === cardId;
+  // The workspace the owed message is about: a board switched to another workspace says nothing of it.
+  const owedCardGone = useRef<string | null>(null);
   useEffect(() => {
     if (!missing) return;
     // Not when the card is already leaving: the person deleted it here and was told so.
-    if (leaveCard(board, () => requestAnimationFrame(() => document.getElementById(headingId)?.focus())))
-      notifyError(t('board.cardGone'), { id: 'card-gone' });
-  }, [missing, board, headingId, t]);
+    if (!leaveCard(board, () => requestAnimationFrame(() => document.getElementById(headingId)?.focus()))) return;
+    if (settling) owedCardGone.current = workspaceId;
+    else notifyError(t('board.cardGone'), { id: 'card-gone' });
+  }, [missing, board, headingId, settling, workspaceId, owedCardGone, t]);
+  useEffect(() => {
+    if (owedCardGone.current === null || settling) return;
+    const owedFor = owedCardGone.current;
+    owedCardGone.current = null;
+    if (owedFor === workspaceId && !gone && !notFound) notifyError(t('board.cardGone'), { id: 'card-gone' });
+  }, [settling, gone, notFound, workspaceId, owedCardGone, t]);
 
   const doneCheck = useDoneCheck();
   // The open card's sheet holds the question, so Escape closes it and not the card beneath it.

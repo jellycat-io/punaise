@@ -41,8 +41,12 @@ mock.module('@/i18n/catalogues.ts', () => ({
 const { startI18n } = await import('@/i18n/i18n.ts');
 await startI18n(currentLocale(), NAMESPACES);
 
+const { toast } = await import('sonner');
+
 afterEach(() => {
   cleanup();
+  // Sonner keeps its toasts in module state, which a later test's Toaster would show.
+  toast.dismiss();
   localStorage.clear();
   history.replaceState(null, '', '/');
 });

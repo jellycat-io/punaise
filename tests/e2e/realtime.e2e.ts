@@ -1,7 +1,5 @@
-// Live updates between two tabs on one board: a change in one shows in the other. When the
-// other's Realtime socket drops, it says live updates are paused (a polite status, AA in both
-// themes); once the socket is back, the line goes, the return is said, and the board catches up
-// with what changed meanwhile.
+// Live updates: a change in one tab shows in another; a dropped socket says so (AA in both themes)
+// and, once back, the board catches up with what changed meanwhile, a workspace gone included.
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { expect, expectAccessible, makePerson, makeWorkspace, signIn, test, THEMES } from './fixtures.ts';
 
@@ -78,3 +76,39 @@ for (const theme of THEMES) {
     await context.close();
   });
 }
+
+test('a workspace that went while a card was open says the workspace went, not the card', async ({ page }) => {
+  const person = await makePerson('max');
+  const workspace = await makeWorkspace(person, 'Marrow');
+  const made = await person.db.rpc('create_card', { ws: workspace, title: 'Fix login' }).single();
+  if (made.error) throw made.error;
+  const cardId = (made.data as { id: string }).id;
+  await signIn(page, person);
+  const socket = await cuttable(page);
+  await page.goto(`/w/${workspace}/c/${cardId}`);
+  await expect(page.getByRole('dialog', { name: 'Fix login' })).toBeVisible();
+
+  // The catch-up reads the card first: the board's read waits until the card's has answered.
+  let catchingUp = false;
+  const cardRead = Promise.withResolvers<void>();
+  page.on('response', (response) => {
+    if (catchingUp && response.url().includes('/rest/v1/cards?') && response.url().includes(`id=eq.${cardId}`))
+      cardRead.resolve();
+  });
+  await page.route(/\/rest\/v1\/workspaces\?/, async (route) => {
+    if (catchingUp && route.request().method() === 'GET') await cardRead.promise;
+    await route.continue();
+  });
+  catchingUp = true;
+  const gone = await person.db.from('workspaces').delete().eq('id', workspace).select();
+  if (gone.error) throw gone.error;
+  await socket.drop();
+  socket.restore();
+
+  const toasts = page.getByRole('region', { name: /Notifications/ });
+  await expect(toasts.getByText('That workspace was deleted, or you are no longer a member.')).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page).toHaveURL(/\/$/);
+  await expect(toasts.getByText('That card was deleted, or you can no longer see it.')).toHaveCount(0);
+});
