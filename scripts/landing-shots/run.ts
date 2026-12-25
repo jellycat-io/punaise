@@ -1,8 +1,8 @@
 // `bun run landing:shots`: seeds a made-up board per language on the local stack, has Playwright
-// capture it, moves the images into public/landing/ only if every capture passed, then removes
-// what it seeded, whether the capture passed or not.
+// capture it, moves the images into public/landing/ and the link previews into public/social/ only
+// if every capture passed, then removes what it seeded, whether the capture passed or not.
 import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { OUT, SEEDED, SIZES, STAGED } from './paths.ts';
+import { OUT, SEEDED, SIZES, SOCIAL, STAGED } from './paths.ts';
 import { seed, unseed } from './seed.ts';
 
 await unseed();
@@ -30,6 +30,10 @@ try {
     mkdirSync(OUT, { recursive: true });
     for (const file of readdirSync(STAGED).filter((f) => f.endsWith('.webp')))
       renameSync(`${STAGED}/${file}`, `${OUT}/${file}`);
+    rmSync(SOCIAL, { recursive: true, force: true });
+    mkdirSync(SOCIAL, { recursive: true });
+    for (const file of readdirSync(STAGED).filter((f) => f.startsWith('og-') && f.endsWith('.png')))
+      renameSync(`${STAGED}/${file}`, `${SOCIAL}/${file}`);
   }
 } finally {
   await unseed();

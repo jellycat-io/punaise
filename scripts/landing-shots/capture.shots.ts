@@ -1,10 +1,13 @@
 // Captures the seeded boards in each language and theme at 2×: the board, the claimed card's sheet,
-// and crops of it in a desktop window and a phone's, encoded as WebP by Chromium at shot-files.ts's
-// widths; each language's sizes go to a JSON file run.ts gathers into shots.json.
+// crops of it and of the Connections page in a desktop window and a phone's, encoded as WebP by
+// Chromium at shot-files.ts's widths; each language's sizes go to a JSON file run.ts gathers into shots.json.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import card from '../../src/i18n/en/card.ts';
 import cardFr from '../../src/i18n/fr/card.ts';
+import landing from '../../src/i18n/en/landing.ts';
+import landingFr from '../../src/i18n/fr/landing.ts';
+import { OG_IMAGE } from '../../build/social.ts';
 import {
   NARROW_VIEWPORT,
   shotFile,
@@ -22,6 +25,7 @@ const boards = JSON.parse(readFileSync(SEEDED, 'utf8')) as Seeded[];
 /** supabase-js keeps the session under `sb-<first label of the API host>-auth-token`. */
 const SESSION_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
 const WORDS = { en: card, fr: cardFr };
+const HEADINGS = { en: landing.heading, fr: landingFr.heading };
 /**
  * The board in a 1280 × 960 window, above its footer, whose legal line and build stamp are this
  * machine's. Tall enough for the sheet to lie inside its lower right corner on the page.
@@ -191,8 +195,77 @@ for (const seeded of boards) {
       await page.setViewportSize(NARROW_VIEWPORT);
       await details(true);
 
+      // The grants: both clients' sections on the Connections page, which lists them by name, without their ids.
+      const grants = async (narrow: boolean) => {
+        const clients = page.locator('section[aria-labelledby^="client-"]');
+        await expect(clients).toHaveCount(2);
+        await page.waitForLoadState('networkidle');
+        // The raw client ids are this run's random ones and say nothing to a visitor.
+        await clients.getByText(/^client_id /).evaluateAll((lines) => {
+          for (const line of lines) (line as HTMLElement).style.display = 'none';
+        });
+        await page.mouse.move(0, 0);
+        await at({ kind: 'grants', narrow }, around(await box(clients.first()), await box(clients.last())));
+      };
+      await page.setViewportSize(SHEET_VIEWPORT);
+      await page.goto('/connections');
+      await grants(false);
+      await page.setViewportSize(NARROW_VIEWPORT);
+      await grants(true);
+
       writeFileSync(`${STAGED}/sizes-${seeded.locale}.json`, JSON.stringify(sizes));
       await context.close();
     });
   }
+}
+
+/**
+ * The link preview for each language, 1200 × 630: the wordmark, the heading and the two clients
+ * beside the light board as just captured, cut to its Ready and In progress columns. Drawn on the
+ * dev server's origin, so the app's own font and logo load.
+ */
+/** A client's name in its colour, read from the theme's own `--client-*` tokens. */
+const client = (name: string, token: string) =>
+  `<span style="display:inline-flex;align-items:center;border-radius:999px;padding:8px 18px;font-weight:600;background:var(--client-${token});color:var(--client-${token}-foreground)">${name}</span>`;
+
+for (const locale of ['en', 'fr'] as const) {
+  test(`${locale} social preview`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: OG_IMAGE, deviceScaleFactor: 1, colorScheme: 'light' });
+    const page = await context.newPage();
+    // Any page of the dev server, for its origin and the theme's colours: the content replaces it.
+    await page.goto('/legal');
+    const tokens = await page.evaluate(() => {
+      const root = getComputedStyle(document.documentElement);
+      return ['claude', 'claude-foreground', 'codex', 'codex-foreground']
+        .map((name) => `--client-${name}: ${root.getPropertyValue(`--client-${name}`)};`)
+        .join(' ');
+    });
+    const board = readFileSync(`${STAGED}/${shotFile({ kind: 'board', locale, theme: 'light' }, 2048)}`).toString(
+      'base64',
+    );
+    await page.setContent(`<!doctype html>
+      <html lang="${locale}"><head><style>
+        @font-face { font-family: Geist; src: url(/assets/geist.ttf); font-weight: 400; }
+        @font-face { font-family: Geist; src: url(/assets/geist-semi.ttf); font-weight: 600; }
+        :root { ${tokens} }
+        html, body { margin: 0; width: ${OG_IMAGE.width}px; height: ${OG_IMAGE.height}px; overflow: hidden; }
+        body { position: relative; background: #ffffff; color: #0a0a0a; font-family: Geist, sans-serif; }
+        .board { position: absolute; left: 640px; top: 96px; width: 640px; height: 600px; overflow: hidden;
+          border: 1px solid #e4e4e7; border-radius: 18px; box-shadow: 0 24px 60px -24px rgb(0 0 0 / 0.25); }
+        .board img { display: block; width: 1180px; margin: -150px 0 0 -330px; }
+      </style></head><body>
+        <img src="/assets/punaise-v3-light.svg" alt="" style="position:absolute;left:64px;top:64px;height:44px" />
+        <h1 style="position:absolute;left:64px;top:170px;width:540px;margin:0;font-size:62px;line-height:1.06;font-weight:600;letter-spacing:-0.025em">${HEADINGS[locale]}</h1>
+        <p style="position:absolute;left:64px;bottom:64px;margin:0;display:flex;gap:12px;font-size:24px">
+          ${client('Claude Code', 'claude')}${client('Codex', 'codex')}
+        </p>
+        <div class="board"><img src="data:image/webp;base64,${board}" alt="" /></div>
+      </body></html>`);
+    await page.evaluate(() =>
+      document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode()))),
+    );
+    mkdirSync(STAGED, { recursive: true });
+    await page.screenshot({ path: `${STAGED}/og-${locale}.png` });
+    await context.close();
+  });
 }

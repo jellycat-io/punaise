@@ -39,6 +39,14 @@
     "activity-narrow": {
       "width": 366,
       "height": 328
+    },
+    "grants": {
+      "width": 576,
+      "height": 376
+    },
+    "grants-narrow": {
+      "width": 375,
+      "height": 468
     }
   },
   "fr": {
@@ -81,6 +89,14 @@
     "activity-narrow": {
       "width": 366,
       "height": 328
+    },
+    "grants": {
+      "width": 576,
+      "height": 428
+    },
+    "grants-narrow": {
+      "width": 375,
+      "height": 494
     }
   }
 }

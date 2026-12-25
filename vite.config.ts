@@ -5,6 +5,7 @@ import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { withContentSecurityPolicy } from './build/csp.ts';
 import { requirePublisherInProduction } from './build/publisher.ts';
 import { buildRevision } from './build/revision.ts';
+import { BUILT_PAGES, withSocialTags } from './build/social.ts';
 import { version } from './package.json' with { type: 'json' };
 
 /** Writes the Content-Security-Policy into the built index.html; the dev server runs without it. */
@@ -15,6 +16,28 @@ function contentSecurityPolicy(supabaseUrl: string | undefined): Plugin {
     transformIndexHtml(html) {
       if (!supabaseUrl) throw new Error('VITE_SUPABASE_URL must be set to build (see .env.example)');
       return withContentSecurityPolicy(html, supabaseUrl);
+    },
+  };
+}
+
+/**
+ * Writes the landing page's title and preview tags into index.html, and emits the French landing
+ * page and the plain pages for every other path (build/social.ts), which vercel.json serves: link
+ * previews read the HTML, not the script.
+ */
+function socialPreview(): Plugin {
+  return {
+    name: 'punaise:social',
+    transformIndexHtml: (html) => withSocialTags(html, 'en'),
+    // After Vite's own HTML step, which emits the finished index.html.
+    generateBundle: {
+      order: 'post',
+      handler(_, bundle) {
+        const index = bundle['index.html'];
+        if (index?.type !== 'asset') throw new Error('no built index.html to write fr.html from');
+        for (const { file, locale, page } of BUILT_PAGES)
+          this.emitFile({ type: 'asset', fileName: file, source: withSocialTags(String(index.source), locale, page) });
+      },
     },
   };
 }
@@ -37,7 +60,13 @@ export default defineConfig(({ mode }) => {
     VERCEL_ENV: process.env.VERCEL_ENV,
   };
   return {
-    plugins: [react(), tailwindcss(), contentSecurityPolicy(env.VITE_SUPABASE_URL), publisherRequired(env)],
+    plugins: [
+      react(),
+      tailwindcss(),
+      contentSecurityPolicy(env.VITE_SUPABASE_URL),
+      socialPreview(),
+      publisherRequired(env),
+    ],
     // Only the version and the build's commit reach the bundle, not the rest of package.json.
     define: {
       'import.meta.env.APP_VERSION': JSON.stringify(version),

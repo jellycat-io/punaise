@@ -7,92 +7,85 @@ Anyone signed in still gets their workspaces at `/`. The rulings are in `docs/de
 
 ## The story
 
-A card is a whole brief. A fresh Claude Code or Codex session, with no chat history, finds it over
-MCP, claims it, reads what done means, does the work, links the pull request and hands the card
-back with evidence. The next session starts from the card, not from a transcript. The page tells
-that loop once, in the hero's board, then shows one session's tool calls, abridged, with the
-refusal that keeps a card out of Done until its criteria are met.
+One card tells the whole page: "Check GDO codes before the iris opens", on the Stargate Command
+board. Claude Code takes it with `next_card`, works it, links the pull request, is refused Done
+while one criterion is unmet, and hands off. Codex reads the handoff, meets the last criterion and
+moves the card to Done. The demo plays that loop, the screenshots show the card at the handoff, and
+the transcript shows the calls behind both sessions. Codex is a verified client (V1's acceptance
+test), so the handoff between the two clients is one that works.
 
 ## Sections and copy
 
 English, plain and a bit dry: how a developer explains their own tool. Concrete nouns from the
-product, no claim it doesn't back up, no exclamation marks. Product names are written out, never
-drawn as logos. No eyebrow pill above the heading.
+product, no claim it doesn't back up, no exclamation marks, no tricolon but the owner's subline,
+no line that narrates what an image already shows. Product names are written out, never drawn as
+logos. No eyebrow pill above the heading, no social proof, no pricing.
 
 ### The heading
 
-"A kanban board your coding agent can read." Its subline states the problem: "Handing work to a
-new session usually means pasting the old chat into it. With Punaise, the new session reads the
-card instead." How the card gets to the session (`next_card`, the Ready column, the 4-hour claim)
-is the intro line of "How the session got there", above the transcript that shows it.
+"A shared board for your coding agents." Its subline: "Claude Code and Codex pick up tasks, work
+against acceptance criteria, and hand off to the next session. No need to paste the previous
+conversation." The French: « Un tableau partagé pour vos agents de code. » and « Claude Code et
+Codex prennent en charge des tâches, travaillent d’après des critères d’acceptation et passent la
+main à la session suivante. Inutile de recoller la conversation précédente. »
 
 ### The page, in order
 
-1. **Header.** The wordmark (a link to `/` named "Punaise"), a "Sign in" link, and the app's
-   `ThemeControl`.
+1. **Header.** The wordmark (a link to `/` named "Punaise"), a "Sign in" link, the language and
+   theme controls.
 2. **Hero**, over the pin field: the heading (`h1`) and its subline, then two actions a step
-   larger than the header's (44 px): "Sign in →" (primary, with a glow in the brand violet
-   that brightens on hover and focus) and "Watch it run ↓" (outline, to the live board,
-   `#demo`). Each arrow moves 3 px on hover or focus, a transform only and only without reduced
-   motion; the glow is decoration behind the button. Under them, only while sign-ups are closed, the
-   sign-in page's own sentence, `SIGN_UPS_CLOSED`, read from Supabase Auth's public settings by
-   `signUpsClosed` (`src/features/auth/sign-ups.ts`), so reopening stays one setting.
-3. **The live board**, a `figure` under the hero, on another card of the Stargate Command board
-   below, so the page tells one story. The board's words are its own, English on both pages and
-   marked `lang="en"`. Its caption, one line per step:
-   1. "Ready: Import the gate address database, 3 criteria."
-   2. "Claude Code calls next_card and gets it. Claimed for 4 hours." The card stays in Ready:
-      a claim moves nothing.
-   3. "move_card to In progress. Criterion 1 met, with a link to the commit."
-   4. "PR #198 linked. Checks running."
-   5. "Checks passing. Criteria 2 and 3 met."
-   6. "All 3 met, so move_card to Done goes through."
-4. **Where the last session left off** (`h2`): the real app on a Stargate Command workspace. The
-   board sits in a window frame, and from `lg` up the claimed card's sheet lies over its lower right
-   corner. Below, four rows set a crop of that sheet at its natural width beside its line from `lg` up, and under it below: the claim, the agent's
-   activity, the pull request's status, the handoff. Each row's line names one thing the crop
-   can't show (writes renew the claim, the token stamps every step, linking needs no GitHub
-   permission, `read_card` starts from the latest handoff). Every image is WebP under
-   `public/landing/` with its size set, lazy, one per theme with the other hidden by the `.dark`
-   class, and full alt text in the page's language: the board at 720, 1280 and 2048 px, the crops
-   at 1× and 2×. Below `md` each crop comes from a 375 px window through `<picture>`, so its text
-   wraps like a phone's instead of shrinking. `bun run landing:shots` regenerates every file: it
-   seeds the local stack (`scripts/landing-shots/`), captures with Playwright, encodes with
-   Chromium's canvas, writes the sizes to `src/features/landing/shots.json` and removes what it
-   seeded.
-5. **How the session got there** (`h2`, `id="how"`): the session that left the card above. An
-   intro line, "A session asks `next_card` for work and gets the top card in Ready, claimed for 4
-   hours. This is the one that left the card above, shortened.", then one transcript panel, an
-   ordered list of seven turns drawn with the stock Trace part (`src/components/ui/trace.tsx`):
-   the call in monospace, its reply under it. The calls are real tool names; the replies are
-   shortened; the refusal is the server's own message in full. Three turns carry a note, beside
-   them from `md` up and under them below, behind a rule:
-   1. `next_card`. "Check GDO codes before the iris opens. Urgent, 3 criteria, 0 met. Claimed for 4
-      hours." Note: "Lock chevron 7 would come first, but it waits on the power fix, so it is skipped."
-   2. `move_card In progress`. "Moved."
-   3. `update_checklist_item` on "An unknown code keeps the iris shut", evidence commit `7f3a9c2`.
-      "1 of 3 met."
-   4. `update_checklist_item` on "A test covers a revoked code", evidence the pull request. "2 of 3
-      met."
-   5. `link_card github.com/sgc/dialing-computer/pull/214`. "#214 open, checks running."
-   6. `move_card Done`, refused, the turning point: its row is tinted and ruled in the destructive
-      colour. Note: "The database sends this to every client. Forcing the move is one argument
-      away, and the card would keep the unmet count."
-   7. `comment_on_card` with a handoff whose next step is the control room display. "Handoff
-      posted." Note: "Its next step is the criterion the move was refused for."
-   The turns match the card's activity in the section above, step for step, but for the refused
-   move, which writes nothing.
-6. **Connect your agent** (`h2`).
-   - "Claude Code: install the plugin. It adds `/punaise:pickup` and `/punaise:handoff`." With the
-     two `/plugin` lines in a copyable block.
-   - "Codex: add the server to `~/.codex/config.toml`, then run `codex mcp login punaise`." With
-     the three-line block.
-   No other client is named: only these two are verified (README, "Connect your agent").
-7. **Footer**: the app's `Footer`, unchanged: Privacy, Legal notice, Source, the publisher and the
-   version.
+   larger than the header's (44 px). While sign-ups are closed they are "Watch the workflow ↓"
+   (primary, to `#demo`, with a faint violet glow that brightens a little on hover and focus) and
+   "Connect an agent ↓" (outline, to `#connect`). `LEAD` in `landing.tsx` is `'watch'`; set to
+   `'start'`, the hero leads with "Get started →" to `/sign-in` and the demo link becomes the
+   outline one, and the closing's Sign in becomes Get started. Each arrow moves 3 px on hover or
+   focus, a transform only and only without reduced motion. Under them, "Works with" and the two
+   clients' badges, Claude Code and Codex, in their colours.
+3. **The live board**, a `figure` right under the hero, `max-w-4xl` (below).
+4. **Pick up exactly where you left off** (`h2`), tagged "Demo scenario": the real app on the
+   Stargate Command workspace. The board sits in a window frame, and from `lg` up the claimed
+   card's sheet lies over its lower right corner. Below, five rows set a crop at its natural width
+   beside its text from `lg` up, and under it below:
+   - "Two agents won’t pick up the same task": a claim lasts four hours, every write renews it, a
+     crashed session's claim runs out or is taken over from the web.
+   - "Know exactly who did what": the database attributes each action to the authenticated user
+     and client from the OAuth token.
+   - "Track pull requests without giving agents repository access": pasting a link gives no access;
+     the status comes from the separately installed, read-only GitHub App.
+   - "The next session starts from the handoff": `read_card` points the next session at the latest
+     handoff, whichever client wrote it.
+   - "Grant each agent only what it needs": per workspace and per action, revoked on Connections at
+     the client's next request; the crop is the Connections page with both clients, their raw
+     client ids hidden.
+   Every image is WebP under `public/landing/` with its size set, lazy, one per theme with the
+   other hidden by the `.dark` class, and full alt text in the page's language: the board at 720,
+   1280 and 2048 px, the crops at 1× and 2×. The board keeps its captured ratio at every width, so
+   the sheet over it never moves. Below `md` each crop comes from a 375 px window through
+   `<picture>`, so its text wraps like a phone's. `bun run landing:shots` regenerates every file:
+   it seeds the local stack (`scripts/landing-shots/`), captures with Playwright, encodes with
+   Chromium's canvas, writes the sizes to `src/features/landing/shots.json`, renders the link
+   previews and removes what it seeded.
+5. **The MCP calls, from claim to Done** (`h2`, `id="how"`). An intro line, then one panel in two
+   sessions, each under an `h3` with its client's badge, drawn with the stock Trace part. Calls,
+   arguments and replies share one monospace face. Six main calls show: `next_card`, the refused
+   `move_card Done` (tinted in the destructive colour, the unmet criterion in bold), the handoff,
+   Codex's `read_card`, its last criterion and the `move_card Done` that goes through. "View all 12
+   MCP calls", a button with `aria-expanded`, opens the other six in place (the work between,
+   `release_card`, `claim_card`). Five turns carry a note, beside them from `md` up and under them
+   below. The refusal's note says overrides are asked for and recorded; the server's own message
+   names `force: true`.
+6. **Connect your agent** (`h2`, `id="connect"`): three numbered steps (create a board, connect
+   Claude Code or Codex and tick its grants on the consent page, give it a card link or ask for the
+   next card), the plugin's lines and Codex's config in copyable blocks, one line naming Claude
+   Code and Codex as the verified clients and saying Punaise runs no model, so the agents keep the
+   Claude or ChatGPT subscription the person has, and links to the setup in detail and to how
+   permissions work.
+7. **Closing** (`h2`): "Put your next task on a card", Sign in and "Source on GitHub", the
+   sign-ups-closed sentence while they are closed, and "Built and used by Jellycat Studio", linking
+   to jellycat.fr.
+8. **Footer**: the app's `Footer`, unchanged.
 
-Tab title: "A kanban board your coding agent can read · Punaise", as `useTitle` builds every
-title. The `meta description` in `index.html` is the subline.
+Tab title: "A shared board for your coding agents · Punaise", as `useTitle` builds every title.
 
 ## The background and the board
 
@@ -119,40 +112,48 @@ and the Sign in button's. Canvas 2D, no library.
 
 ### The mini board
 
-Six steps, 1.7 s each, 2.6 s on the last before it loops. Under the board, a slim strip:
+Nine steps on the GDO card, 2.4 s each, 3 s on the refusal and 3.6 s on the last before it loops:
 
-- **Six segments**, one per step: done steps full in violet, the current one filling over its
+1. Ready, 3 criteria.
+2. Claude Code calls `next_card` and claims the card for 4 hours. A claim moves nothing.
+3. It moves the card to In progress and meets the first criterion, with the commit as evidence.
+4. It links PR #214, the evidence for the test criterion. Checks running.
+5. `move_card` to Done is refused: one criterion is unmet. The card's ring turns destructive.
+6. Claude Code posts a handoff that names that criterion as the next step, and releases the card.
+7. Codex opens the card, reads the handoff first and claims it.
+8. Codex meets the last criterion. Checks passing.
+9. All 3 met, so `move_card` to Done goes through, which releases the claim.
+
+Above the board, a strip names the acting client in its colour and its call in monospace, with
+"Refused" on step 5, large enough to follow without the caption. Under the board:
+
+- **Nine segments**, one per step: done steps full in violet, the current one filling over its
   step's time, the rest an empty track. The filling segment's animation ends the step, so a pause
-  freezes the bar and the demo together. They are decoration (`aria-hidden`); the caption says
-  which step it is.
-- **A ghost icon button**, "Pause the demo", an `aria-pressed` toggle that shows the Play glyph
-  while paused, for keyboard, touch and screen readers; a mouse over the board holds it too. Its
-  glyph lines up with the segments' left edge and the caption's first line.
-- **The caption**, the figure's last child, beside the button, with room for three lines below
-  `md` and two above.
+  freezes the bar and the demo together. Decoration (`aria-hidden`).
+- **Restart** and **Pause**, ghost icon buttons; Pause is an `aria-pressed` toggle that shows the
+  Play glyph while paused, and a mouse over the board holds the loop too (2.2.2). Restart goes back
+  to step 1 and plays.
+- **The caption**, the figure's last child, with room for three lines below `md` and two above,
+  its sr-only prefix "Step 2 of 9:". It is not a live region while the demo plays, so a screen
+  reader is not interrupted.
 
-The board itself is `aria-hidden`; the caption is the text alternative and is not a live region,
-so a screen reader is not interrupted every 1.7 s; its sr-only prefix says "Step 2 of 6". Under
-reduced motion there are no segments and no button: the board shows the final state, and the
-caption becomes the six steps as an ordered list.
+The strip and the board are `aria-hidden`; the caption is the text alternative. **With reduced
+motion** nothing plays: the board shows step 1 and Previous and Next walk the steps, the cards
+moving without a slide, and the caption is a polite live region, since each change follows a
+press. At either end the button stays focusable with `aria-disabled`, so focus never drops.
 
 - **From `md` up**: three columns (Ready, In progress, Done), each stacking its cards from the
-  top: the demo card above "Dial from the DHD when the computer is down" in Ready, "Sound the
-  alarm on an unscheduled off-world activation" in Done with the demo card arriving under it. When the demo card moves, every card slides from
-  where it was to where it now is by a transform (FLIP), inside a board of fixed height, so a step
-  is not a layout shift. Nothing around it moves.
-- **Below `md` (the 375 px layout)**: the three columns do not fit. The board becomes a column
-  rail and one card. The rail is the three column names as a row of pills with a highlight that
-  slides to the card's column. Under it is one full-width card with its title, the three criteria
-  with their text, the client badge and the PR badge. The still cards are not shown. The card
-  never moves sideways, so nothing overlaps; only the highlight, the ticks and the badges change.
-  The board's height is fixed per breakpoint, so a step never shifts the page.
+  top: the demo card above "Dial from the DHD when the computer is down" in Ready, "Import the gate
+  address database" in Done with the demo card arriving under it. Cards slide by a transform
+  (FLIP) inside a board of fixed height, so a step is not a layout shift.
+- **Below `md`**: a rail of the three column names with a highlight on the card's column, above
+  the one full-width card. Fixed height, so a step never shifts the page.
 
 ## The call to action
 
-Sign-ups are closed (`docs/decisions.md`, "Launch closed"), so the action is "Sign in" and
-nothing else. No waitlist: one would collect emails and needs a GDPR basis and a privacy notice
-line first, so it waits for the owner's ruling. The landing page sets no cookie and stores
+Sign-ups are closed (`docs/decisions.md`, "Launch closed"), so the page leads with the demo and
+offers "Sign in" in the header and the closing. No waitlist or beta form: one would collect emails
+and needs a GDPR basis and a privacy notice line first. The landing page sets no cookie and stores
 nothing. Its one request is Supabase Auth's public settings, which the sign-in page already makes
 and the privacy notice covers.
 
@@ -235,8 +236,14 @@ Unit tests, filed by subject:
 - `tests/pin-field.test.ts`: the motion mode, a pure function of reduced motion and hover
   (`still`, `pointer`, `scroll`); the light's position for a scroll offset; a pin inside the copy
   box never lifts.
-- `tests/landing-demo.test.ts`: the six steps in order, criteria only ever ticking up, the PR going
-  running then passed, Done only once all three are met.
+- `tests/landing-demo.test.ts`: the nine steps in order, criteria only ever added, one refused
+  move that leaves the card in place, the claim held by the acting client and let go by the
+  handoff, Claude Code first and Codex from `read_card` on, the PR running then passing, Done only
+  once all three are met.
+- `tests/social.test.ts`: the title and preview tags per language, and the English page turned
+  into the French one in place.
+- `tests/ui/demo-board.test.tsx` and `tests/ui/session-transcript.test.tsx`: the steps, the strip,
+  restart, pause, the reduced-motion stepper; the two sessions and the disclosure.
 - `tests/contrast.test.ts`: the new pairs above.
 - `tests/landing-bundle.test.ts`: the landing chunk holds no supabase-js (reads `dist/` when a
   build is there, skipped otherwise, like the integration tests without Supabase).
@@ -252,13 +259,17 @@ In the browser, on the `web` dev server and then on `vite preview` of the produc
   a script outside the repository drives Chrome over the DevTools protocol (headless Chrome,
   `Emulation.setEmulatedMedia` with `prefers-reduced-motion: reduce`, no new dependency): it
   loads `/`, moves the mouse over the hero, scrolls, and compares two canvas captures one second
-  apart, which must be identical; it checks the board shows the final state and the caption is an
-  ordered list of six steps; then the same with the preference off, where the captures must
+  apart, which must be identical; it checks nothing advances on its own; then the same with the preference off, where the captures must
   differ. Its output and screenshots go in the session's notes.
 - **Touch**: at 375 px (the pane's mobile preset, which reports no hover), the light stays still
   until a scroll, then follows it; the board uses the rail layout; no sideways scroll at 375 and
   320 px.
-- **Both themes** at 1280, 768 and 375 px, with screenshots.
+- **Both themes** at 1440, 1024, 768 and 375 px, with screenshots; `tests/e2e/landing.e2e.ts`
+  checks no sideways scroll at those widths with every MCP call open.
+- **Lighthouse**, desktop and mobile, on `vite preview` of the build, from a copy outside the
+  repository (no dependency): accessibility, best practices and SEO at 100, desktop performance
+  99 to 100 with CLS 0; mobile performance near 90, its LCP the hero's text, which waits for the
+  script, since the page renders client-side.
 - **No layout shift**: a `PerformanceObserver` for `layout-shift` over a load and a full demo
   loop reports 0.
 - **Keyboard and screen reader**: the tab order above; the pause button's name and state; the
@@ -281,16 +292,27 @@ Built and committed apart, each reviewed by the `reviewer` helper before its com
 4. The mini board, its phone layout and its pause.
 5. Contrast pairs, the reduced-motion run, and the browser pass at every width.
 
-## Search engines
+## Search engines and link previews
 
 `/`, `/privacy` and `/legal` and their French twins under `/fr` are indexed; nothing else is.
 `index.html` has no `<meta name="robots">`, since one file serves every path, and `vercel.json`
 sends `X-Robots-Tag: noindex, nofollow` on every path but those six: `/sign-in`, `/oauth/consent`,
-boards, cards, account pages, `/mcp` and `/github/` stay out. `tests/security-headers.test.ts`
-pins the header and the paths it skips. This ships with the landing page, not before, so `/` is
-never indexed while it is still the sign-in page.
+boards, cards, account pages, `/mcp` and `/github/` stay out. The six send a `Link` header with
+their canonical address and their English, French and default twins. `public/robots.txt` allows
+everything, so crawlers read the headers. `tests/security-headers.test.ts` pins them.
+
+Link previews read the HTML, not the script, so the build writes the title, the description and
+the Open Graph and Twitter tags into `index.html` from the landing catalogues (`build/social.ts`)
+and emits `fr.html` with the French, which `vercel.json` serves at `/fr`. Every other path gets a
+plain page, the name as its title and no preview, in its language: `app.html`, and `app-fr.html`
+under `/fr/`, so a shared `/privacy` never shows the landing's card. The preview's alt text
+describes the image, and its client colours come from the theme's `--client-*` tokens. Each language has its
+1200 × 630 image, `public/social/og-<locale>.png`, rendered by `bun run landing:shots`: the
+wordmark, the heading, the two clients and the light board. Not verified on LinkedIn's Post
+Inspector or a Discord unfurl: both need the deployed site; the probe is pasting
+`https://punaise.jellycat.fr/` and `/fr` into each once deployed.
 
 ## Still open
 
-- A waitlist, if the owner wants one: its GDPR basis, retention and the privacy notice's line
-  come first.
+- A waitlist or beta form, if the owner wants one: its GDPR basis, retention and the privacy
+  notice's line come first.

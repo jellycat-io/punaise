@@ -1,5 +1,5 @@
 // The landing page in both languages and both themes, scanned for WCAG 2.2 AA; its reflow at
-// 320 px; and the demo board's loop in a real layout: the card slides between columns, no gap
+// 320 px and at 375, 768, 1024 and 1440 px with every MCP call open; and the demo board's loop in a real layout: the card slides between columns, no gap
 // is left where it was, and the pause button holds it.
 import type { Page } from '@playwright/test';
 import { expect, expectAccessible, expectNoSidewaysScroll, test, THEMES } from './fixtures.ts';
@@ -27,14 +27,28 @@ for (const { path, lang } of PAGES) {
     await page.setViewportSize({ width: 320, height: 640 });
     await page.goto(path);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-    const pause = page.getByRole('figure').getByRole('button', { pressed: false });
+    const pause = page
+      .getByRole('figure')
+      .getByRole('button', { name: lang === 'en' ? 'Pause the demo' : 'Mettre la démo en pause' });
     await pause.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('figure').getByRole('button', { pressed: true })).toBeVisible();
+    await expect(pause).toHaveAttribute('aria-pressed', 'true');
     await expectNoSidewaysScroll(page);
     await expectAccessible(page, `${path} at 320 px`);
   });
 }
+
+for (const width of [375, 768, 1024, 1440])
+  test(`the landing page has no sideways scroll at ${width} px with every MCP call open`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    const all = page.getByRole('button', { name: 'View all 12 MCP calls' });
+    await all.focus();
+    await page.keyboard.press('Enter');
+    await expect(all).toHaveAttribute('aria-expanded', 'true');
+    await expectNoSidewaysScroll(page);
+  });
 
 /** The demo's columns, each with the tops and bottoms of the cards it holds, in layout order. */
 const layout = (page: Page) =>
@@ -56,7 +70,7 @@ test.describe('the demo board', () => {
   test('the card slides between columns and leaves no gap behind', async ({ page }) => {
     await page.goto('/');
     const caption = page.locator('#demo figcaption');
-    await expect(caption).toContainText('step 1 of 6');
+    await expect(caption).toContainText('Step 1 of 9');
     // Step 3 moves the card from Ready to In progress: a FLIP slide carries it over. The slide is
     // polled every 50 ms, since it lasts 700 ms and expect's own polling slows to once a second.
     const card = page.locator('#demo [data-flip="demo"]');
@@ -68,10 +82,10 @@ test.describe('the demo board', () => {
               .getAnimations()
               .some((a) => String((a.effect as KeyframeEffect).getKeyframes()[0]?.transform).startsWith('translate')),
           ),
-        { intervals: [50], timeout: 8000 },
+        { intervals: [50], timeout: 12000 },
       )
       .toBe(true);
-    await expect(caption).toContainText('step 3 of 6');
+    await expect(caption).toContainText('Step 3 of 9');
     await card.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     // Ready now holds its still card alone, at the top: nothing is left where the card was.
     const cards = await layout(page);
@@ -94,6 +108,6 @@ test.describe('the demo board', () => {
     await expect(caption).toHaveText(held!);
     await page.keyboard.press('Enter');
     await expect(pause).toHaveAttribute('aria-pressed', 'false');
-    await expect(caption).not.toHaveText(held!, { timeout: 4000 });
+    await expect(caption).not.toHaveText(held!, { timeout: 6000 });
   });
 });

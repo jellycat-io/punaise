@@ -1,6 +1,6 @@
 // The landing screenshots' workspace on the local stack: Stargate Command's dialing computer, with a
-// claimed card, its criteria, a dependency and a pull request reported by the GitHub ingest. Its
-// words are English on both pages; only the app around it changes language.
+// claimed card, its criteria, a dependency, a pull request reported by the GitHub ingest and two
+// connected clients. Its words are English on both pages; only the app around it changes language.
 import { SQL } from 'bun';
 import type { Session } from '@supabase/supabase-js';
 import * as board from '../../src/db/board.ts';
@@ -176,6 +176,11 @@ export async function seed(locale: Locale): Promise<Seeded> {
   const installation = await githubInstallation([{ id: repoId, ...REPO }], SHOTS_ACCOUNT);
   await coverRepos(ws.id, installation, me.id, [repoId]);
 
+  // Codex, connected to the same workspace with its own grants, which the Connections crop shows
+  // beside Claude Code's: no create, as a client gets only what its consent ticked. It has not
+  // acted yet, so Connections lists it under Claude Code.
+  await consentedClient({ db }, 'Codex', ws.id, ['read', 'comment', 'manage_cards', 'claim']);
+
   // Claude Code, consented to this workspace, claims the card and does the work the criteria record.
   const agent = userClient(
     (await consentedClient({ db }, 'Claude Code', ws.id, ['read', 'comment', 'manage_cards', 'create', 'claim'])).token,
@@ -195,6 +200,8 @@ export async function seed(locale: Locale): Promise<Seeded> {
     links: [],
     next: BOARD.handoff.next,
   });
+  // The MCP server stamps a client's use as it serves its calls; the seed calls the board directly.
+  await board.touchClient(agent);
   await reportPullRequest(installation, repoId, PR, 7, 2);
 
   return { locale, session: me.session, workspaceId: ws.id, cardTitle: c.claimed };

@@ -21,8 +21,20 @@
       "destination": "/api/mcp"
     },
     {
-      "source": "/((?!api/|assets/).*)",
+      "source": "/",
       "destination": "/index.html"
+    },
+    {
+      "source": "/fr",
+      "destination": "/fr.html"
+    },
+    {
+      "source": "/fr/((?!api/|assets/).*)",
+      "destination": "/app-fr.html"
+    },
+    {
+      "source": "/((?!api/|assets/).*)",
+      "destination": "/app.html"
     }
   ],
   "headers": [
@@ -31,7 +43,7 @@
       "headers": [
         {
           "key": "Link",
-          "value": "<https://punaise.jellycat.fr/>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/>; rel=\"alternate\"; hreflang=\"x-default\""
+          "value": "<https://punaise.jellycat.fr/>; rel=\"canonical\", <https://punaise.jellycat.fr/>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/>; rel=\"alternate\"; hreflang=\"x-default\""
         }
       ]
     },
@@ -40,7 +52,7 @@
       "headers": [
         {
           "key": "Link",
-          "value": "<https://punaise.jellycat.fr/>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/>; rel=\"alternate\"; hreflang=\"x-default\""
+          "value": "<https://punaise.jellycat.fr/fr>; rel=\"canonical\", <https://punaise.jellycat.fr/>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/>; rel=\"alternate\"; hreflang=\"x-default\""
         }
       ]
     },
@@ -49,7 +61,7 @@
       "headers": [
         {
           "key": "Link",
-          "value": "<https://punaise.jellycat.fr/legal>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/legal>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/legal>; rel=\"alternate\"; hreflang=\"x-default\""
+          "value": "<https://punaise.jellycat.fr/legal>; rel=\"canonical\", <https://punaise.jellycat.fr/legal>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/legal>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/legal>; rel=\"alternate\"; hreflang=\"x-default\""
         }
       ]
     },
@@ -58,7 +70,7 @@
       "headers": [
         {
           "key": "Link",
-          "value": "<https://punaise.jellycat.fr/legal>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/legal>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/legal>; rel=\"alternate\"; hreflang=\"x-default\""
+          "value": "<https://punaise.jellycat.fr/fr/legal>; rel=\"canonical\", <https://punaise.jellycat.fr/legal>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/legal>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/legal>; rel=\"alternate\"; hreflang=\"x-default\""
         }
       ]
     },
@@ -67,7 +79,7 @@
       "headers": [
         {
           "key": "Link",
-          "value": "<https://punaise.jellycat.fr/privacy>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/privacy>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/privacy>; rel=\"alternate\"; hreflang=\"x-default\""
+          "value": "<https://punaise.jellycat.fr/privacy>; rel=\"canonical\", <https://punaise.jellycat.fr/privacy>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/privacy>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/privacy>; rel=\"alternate\"; hreflang=\"x-default\""
         }
       ]
     },
@@ -76,7 +88,7 @@
       "headers": [
         {
           "key": "Link",
-          "value": "<https://punaise.jellycat.fr/privacy>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/privacy>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/privacy>; rel=\"alternate\"; hreflang=\"x-default\""
+          "value": "<https://punaise.jellycat.fr/fr/privacy>; rel=\"canonical\", <https://punaise.jellycat.fr/privacy>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/privacy>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/privacy>; rel=\"alternate\"; hreflang=\"x-default\""
         }
       ]
     },

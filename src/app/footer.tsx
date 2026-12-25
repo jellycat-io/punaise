@@ -8,7 +8,8 @@ import { AppLink } from './link.tsx';
 import { currentPath, useLocale } from './navigation.ts';
 import type { Route } from './routes.ts';
 
-const REPOSITORY = 'https://github.com/jellycat-io/punaise';
+/** The public repository, linked from the footer and the landing page. */
+export const REPOSITORY = 'https://github.com/jellycat-io/punaise';
 const YEAR = 2026;
 
 const linkClass =

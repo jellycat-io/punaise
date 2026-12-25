@@ -5,13 +5,10 @@ import { Bot } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
 import { knownClient } from '@/domain/clients.ts';
+import { CLIENT_LOOK } from '@/components/client-look.ts';
 import { cn } from '@/lib/utils';
 
-const LOOK = {
-  claude: 'bg-client-claude text-client-claude-foreground',
-  codex: 'bg-client-codex text-client-codex-foreground',
-  other: 'border-agent/40 text-agent',
-} as const;
+const LOOK = { ...CLIENT_LOOK, other: 'border-agent/40 text-agent' } as const;
 
 /**
  * Only for work a granted client did: a registered name alone must not earn a colour. Without
@@ -32,11 +29,7 @@ export function ClientBadge({ name, via = true }: { name: string; via?: boolean 
   );
 }
 
-const TILE = {
-  claude: 'bg-client-claude text-client-claude-foreground',
-  codex: 'bg-client-codex text-client-codex-foreground',
-  other: 'text-agent',
-} as const;
+const TILE = { ...CLIENT_LOOK, other: 'text-agent' } as const;
 
 /** A decorative tile before a granted client's written name, in its colour when it is known. */
 export function ClientIcon({ name }: { name: string }) {

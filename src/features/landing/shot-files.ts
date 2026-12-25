@@ -1,10 +1,10 @@
 // The landing screenshots' names and widths, without their sizes, so the capture (on node) and the
-// page share them: the whole board, the card's sheet, and crops of the sheet taken at 2×, each crop
-// once in a desktop window and once in a phone's.
+// page share them: the whole board, the card's sheet, crops of the sheet and the Connections page's
+// clients taken at 2×, each crop once in a desktop window and once in a phone's.
 import type { Locale } from '@/i18n/locale.ts';
 
 /** The crops beside the rows' text, in their order on the page. */
-export const DETAIL_KINDS = ['claim', 'activity', 'pr', 'handoff'] as const;
+export const DETAIL_KINDS = ['claim', 'activity', 'pr', 'handoff', 'grants'] as const;
 export const SHOT_KINDS = ['board', 'sheet', ...DETAIL_KINDS] as const;
 export type ShotKind = (typeof SHOT_KINDS)[number];
 export type DetailKind = (typeof DETAIL_KINDS)[number];

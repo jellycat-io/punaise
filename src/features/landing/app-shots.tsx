@@ -1,6 +1,7 @@
 // The real app on a made-up workspace, from `bun run landing:shots`: the board in a window frame
-// with the card's sheet over it, then four crops of the sheet, each beside the line about it. One
-// image per theme, the other hidden by the theme class, so only the shown one is fetched.
+// with the card's sheet over it, then crops of the sheet and of the Connections page, each beside
+// the line about it. One image per theme, the other hidden by the theme class, so only the shown
+// one is fetched.
 import { Trans, useTranslation } from 'react-i18next';
 import { useLocale } from '@/app/navigation.ts';
 import { cn } from '@/lib/utils.ts';
@@ -17,7 +18,17 @@ const THEMES = [
 const NARROW_MEDIA = '(max-width: 47.9375rem)';
 
 /** A shot in both themes, never wider than its box; a detail also has its phone-width form. */
-function ShotImage({ kind, sizes, className }: { kind: ShotKind; sizes: string; className?: string }) {
+function ShotImage({
+  kind,
+  sizes,
+  className,
+  style,
+}: {
+  kind: ShotKind;
+  sizes: string;
+  className?: string;
+  style?: React.CSSProperties;
+}) {
   const { t } = useTranslation('landing');
   const locale = useLocale();
   const size = shotSize({ kind, locale });
@@ -46,6 +57,7 @@ function ShotImage({ kind, sizes, className }: { kind: ShotKind; sizes: string; 
             loading="lazy"
             decoding="async"
             className={cn('h-auto w-full', className)}
+            style={style}
           />
         </picture>
       ))}
@@ -74,13 +86,18 @@ function AppWindow({ children }: { children: React.ReactNode }) {
  * the cards are.
  */
 function Composed() {
+  const locale = useLocale();
+  const board = shotSize({ kind: 'board', locale });
   return (
     <div className="relative lg:pr-12 lg:pb-6">
       <AppWindow>
+        {/* From lg up the board's whole captured ratio, set rather than `auto`, so its room is
+            kept before it loads and the sheet laid over it never moves. */}
         <ShotImage
           kind="board"
           sizes="(min-width: 64rem) 57rem, calc(100vw - 3rem)"
-          className="aspect-[1280/760] object-cover object-top lg:aspect-auto"
+          className="aspect-[1280/760] object-cover object-top lg:aspect-(--board)"
+          style={{ '--board': `${board.width} / ${board.height}` } as React.CSSProperties}
         />
       </AppWindow>
       <div className="absolute right-0 bottom-0 hidden w-[45%] overflow-hidden rounded-lg border bg-background shadow-2xl lg:block">

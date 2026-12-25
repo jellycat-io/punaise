@@ -74,7 +74,7 @@ test('search engines index the landing page and the two notices, and nothing els
 
 const link = (path: string) => vercel.headers.find((h) => h.source === path)?.headers.find((x) => x.key === 'Link');
 
-test('each indexed page names its English, French and default addresses for search engines', () => {
+test('each indexed page names itself canonical, and its English, French and default addresses', () => {
   for (const [en, fr] of [
     ['/', '/fr'],
     ['/legal', '/fr/legal'],
@@ -82,7 +82,20 @@ test('each indexed page names its English, French and default addresses for sear
   ] as const) {
     const site = 'https://punaise.jellycat.fr';
     const expected = `<${site}${en}>; rel="alternate"; hreflang="en", <${site}${fr}>; rel="alternate"; hreflang="fr", <${site}${en}>; rel="alternate"; hreflang="x-default"`;
-    expect(link(en)?.value).toBe(expected);
-    expect(link(fr)?.value).toBe(expected);
+    expect(link(en)?.value).toBe(`<${site}${en}>; rel="canonical", ${expected}`);
+    expect(link(fr)?.value).toBe(`<${site}${fr}>; rel="canonical", ${expected}`);
   }
+});
+
+/** Where Vercel's first matching rewrite sends a path. */
+const destination = (path: string) =>
+  vercel.rewrites.find((r) => new RegExp(`^${r.source.replace(':path*', '.*')}$`).test(path))?.destination;
+
+test('the French landing page, the French paths and every other path each get their own HTML', () => {
+  expect(destination('/')).toBe('/index.html');
+  expect(destination('/fr')).toBe('/fr.html');
+  expect(destination('/fr/legal')).toBe('/app-fr.html');
+  expect(destination('/privacy')).toBe('/app.html');
+  expect(destination('/w/abc')).toBe('/app.html');
+  expect(destination('/assets/x.js')).toBeUndefined();
 });

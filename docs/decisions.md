@@ -1840,7 +1840,7 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   loop. The plan is `docs/plans/landing.md`.
 - **No colour wash behind the hero, and no dotted wallpaper** (the owner, 2026-12-24: "Tone down
   the hero glow"). The holes show only around the light and fade out, so the lavender pins and the
-  board carry the identity; the Sign in button keeps its glow. Why: an external review read the
+  board carry the identity; only the primary button keeps a faint glow. Why: an external review read the
   violet glow and the even dot grid as stock AI-SaaS styling.
 - **Sign-in has its own page, `/sign-in`** (the owner's call, over a dialog on the landing page).
   Why: a dialog would pull supabase-js into the landing page's bundle; a page keeps the visitor's
@@ -1849,15 +1849,37 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   consent screen, boards, cards, account pages and the server's routes send
   `X-Robots-Tag: noindex, nofollow`. Why: the landing page and the notices are public pages meant
   to be found; the rest is either behind a sign-in or a page no search result should lead to.
-- **The copy is plain and specific, the heading "A kanban board your coding agent can read."**
-  (the owner's calls: "find something less AI slop" on the first draft, then heading A of three).
-  Why: concrete nouns from the product (a claim of 4 hours, `next_card`, criteria with evidence,
-  a PR badge) say what it does; slogans and tidy triads say nothing.
-- **The subline states the problem first** (the owner, 2026-12-24: "Subhead: the problem first",
-  then option C of three): "Handing work to a new session usually means pasting the old chat
-  into it. With Punaise, the new session reads the card instead." The mechanics (`next_card`, the
-  Ready column, the 4-hour claim) open "How the session got there", where the transcript shows them.
-  Why: the review found the subline led with implementation.
+- **The heading is "A shared board for your coding agents."** and the subline the external
+  review's line, "Claude Code and Codex pick up tasks, work against acceptance criteria, and hand
+  off to the next session. No need to paste the previous conversation." (the owner, 2026-12-25,
+  endorsing the review). The French follows in the same voice. Why: it names who uses it and the
+  problem in one breath, with concrete nouns.
+- **While sign-ups are closed, the hero leads with "Watch the workflow"** and Sign in waits in the
+  header and the closing (the owner, 2026-12-25). One constant, `LEAD` in `landing.tsx`, switches
+  both places to "Get started" when sign-ups open; no feature flag. The primary button's glow is
+  faint. Why: a visitor who cannot sign up should first see the product work.
+- **One continuous story on one card** (the owner, 2026-12-25): the demo, the screenshots and the
+  transcript all follow "Check GDO codes before the iris opens". Claude Code claims it, is refused
+  Done with a criterion unmet and hands off; Codex resumes from the handoff and finishes it. Why:
+  the handoff between two clients is the product's point, and Codex is a verified client.
+- **The feature rows are benefit-led, the mechanics in the text** (the owner, 2026-12-25: the
+  review's headings, minus the repeat): "Pick up exactly where you left off" over "Two agents won’t
+  pick up the same task", "Know exactly who did what", "Track pull requests without giving agents
+  repository access", "The next session starts from the handoff" and "Grant each agent only what
+  it needs". The text says "attributes", not "signs", since nothing is signed cryptographically,
+  and names the separately installed, read-only GitHub App. The grants row shows the Connections
+  page without the raw client ids (the owner: "Hide the client_id lines").
+- **The transcript shows six main calls, the other six behind a disclosure** (the owner,
+  2026-12-25). Why: the refusal, the handoff and the resumed session carry the story; the rest is
+  there for whoever wants it.
+- **Credibility without social proof** (the owner, 2026-12-25): the Stargate data carries a "Demo
+  scenario" tag, the closing says "Built and used by Jellycat Studio" linking to jellycat.fr, and
+  the page has no user counts, logos or testimonials. "Source on GitHub", never "open source": the
+  repository is all rights reserved.
+- **Link previews come from the HTML** (the review's QA, 2026-12-25): the build writes the title,
+  description and Open Graph and Twitter tags per language, `fr.html` serves `/fr`, and each
+  language has a real 1200 × 630 image from `bun run landing:shots`. Canonical addresses go in the
+  `Link` headers, since one `index.html` serves every path.
 - **The page shows the real app, on a Stargate Command board** (the owner, 2026-12-24: "We can
   put a fixtured real board no ?", "Screenshot from the real app", then "use a pop culture
   reference for the fake board. Like the stargate program"). `bun run landing:shots` seeds the
@@ -1866,7 +1888,7 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   The board is the SGC's, so its words are English on both pages. The crops are taken at 2× and
   shown at their CSS size from md up, so their text is the app's own size; the footer is never in a
   frame, since its legal line and build stamp belong to the machine. The layout is the board in a
-  window frame with the sheet over it, then four rows of text beside a crop (the owner: "A: frame
+  window frame with the sheet over it, then rows of text beside a crop (the owner: "A: frame
   + rows"); below `md` each crop comes from a 375 px window, so its text stays readable on a
   phone. WebP from Chromium's own
   encoder, so no image library joins the dependencies. Why: the review asked for real proof, a
@@ -1875,10 +1897,12 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
 - **A caption names one detail the eye would miss, or there is none** (the owner, 2026-12-24, on
   "A board on made-up data": "lame, useless and pure AI slop"). No line narrates what the image
   already shows.
-- **The page shows how to connect Claude Code and Codex** (the owner's call): the plugin's lines
-  and Codex's config, and no other client, since only those two are verified.
-- **No waitlist.** Sign-ups stay closed and the page offers "Sign in" only; collecting emails
-  waits for a GDPR basis and the owner's ruling.
+- **The page shows how to connect Claude Code and Codex** (the owner's call, then the review,
+  2026-12-25): three steps, the plugin's lines and Codex's config, one line naming them as the
+  only verified clients and saying the agents keep the person's own subscription, and links to
+  the detailed setup and permissions.
+- **No waitlist or beta form for now** (the owner, 2026-12-25: "Now, beta form deferred"). Sign-ups
+  stay closed; collecting emails waits for a GDPR basis, retention and the privacy notice's line.
 
 ## 2026-12-24 · No workspaces page
 
