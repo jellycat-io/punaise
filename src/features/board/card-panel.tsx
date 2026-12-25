@@ -48,7 +48,7 @@ import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
 import { SheetSection } from './sheet-section.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
-import { attempts } from '@/lib/attempt.ts';
+import { attempts, madeBefore } from '@/lib/attempt.ts';
 
 /**
  * Unsent comments, per card, for this tab: closing the card keeps its draft, and the box shows it
@@ -114,6 +114,7 @@ export function CardPanel(props: {
   const sayError = useErrorMessage();
   const { t } = useTranslation('card');
   const { t: tw } = useTranslation('words');
+  const { t: tc } = useTranslation('common');
   // The board stops passing the card when its URL closes; the sheet still shows it as it leaves.
   const [kept, setKept] = useState(props.card);
   if (props.card && props.card !== kept) setKept(props.card);
@@ -180,9 +181,12 @@ export function CardPanel(props: {
       const posted = await addComment(supabase, card.id, body, attempt.id);
       commentAttempts.settle(card.id);
       setError(null);
-      // A retry found the first try posted before its text was edited: a comment has no edit, so
-      // the edited text stays in the box, to post as a comment of its own or not.
-      if (posted.body !== body) return notifySuccess(t('comments.earlierPosted'));
+      // A retry found the first try posted before its text was edited: that comment stays as it
+      // is, and the edited text stays in the box, to post as a comment of its own or not.
+      if (madeBefore({ body }, { body: attempt.sent }, { body: posted.body })) {
+        notifySuccess(tc('earlierAdded'));
+        return commentBox.current?.focus();
+      }
       setComment('');
       notifySuccess(t('comments.posted'));
       // The emptied box disables the button that had focus: focus stays in the form instead.

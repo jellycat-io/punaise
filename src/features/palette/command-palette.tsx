@@ -97,6 +97,17 @@ export function CommandPalette({ userId }: { userId: string }) {
   // Whether closing gives focus back to where the palette opened; a command that opens something
   // else lets that take focus.
   const returnFocus = useRef(true);
+  /**
+   * A pin not known to be made, with its board and the opening that chose it. The command chosen
+   * at the next opening is its retry if it pins the same title on the same board, whether the
+   * first is still out or failed; any other command, or an opening closed with none, ends it, so a
+   * later pin of that title is a card of its own.
+   */
+  const lastPin = useRef<{ title: string; workspaceId: string; opening: number } | null>(null);
+  const openings = useRef(0);
+  useEffect(() => {
+    if (open) openings.current += 1;
+  }, [open]);
   // A move waits for the palette to close, then gives focus back itself before it runs: a move into
   // Done may ask first, and its question then opens from, and returns focus to, where the person was.
   const afterClose = useRef<(() => void) | null>(null);
@@ -234,6 +245,7 @@ export function CommandPalette({ userId }: { userId: string }) {
 
   async function perform(action: CommandAction) {
     const card = bridge?.card;
+    const opening = openings.current;
     /**
      * A field of the open card, saved and said as the card sheet's own field says it: in the card's
      * one order, after a field the palette's opening blurred (the reason before the unblock).
@@ -256,8 +268,17 @@ export function CommandPalette({ userId }: { userId: string }) {
       }
       case 'open-settings':
         return navigate(`/w/${action.workspaceId}/settings`);
-      case 'create-card':
-        return bridge?.createCard(action.title);
+      case 'create-card': {
+        if (!bridge) return;
+        const last = lastPin.current;
+        const retry =
+          last?.title === action.title && last.workspaceId === bridge.workspaceId && last.opening === opening - 1;
+        const pin = { title: action.title, workspaceId: bridge.workspaceId, opening };
+        lastPin.current = pin;
+        await bridge.createCard(action.title, retry);
+        if (lastPin.current === pin) lastPin.current = null;
+        return;
+      }
       case 'move-card':
         return bridge?.moveCard(action.columnId);
       case 'archive-card':

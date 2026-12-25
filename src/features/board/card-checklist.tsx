@@ -19,7 +19,7 @@ import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
 import { useAttempt } from '@/hooks/use-attempt.ts';
-import { followUp, hasChange } from '@/lib/attempt.ts';
+import { madeBefore } from '@/lib/attempt.ts';
 import {
   addChecklistItem,
   CHECKLIST_ITEM_MAX,
@@ -60,6 +60,7 @@ export function CardChecklist(props: {
   const sayError = useErrorMessage();
   const { items } = props;
   const { t } = useTranslation('card');
+  const { t: tc } = useTranslation('common');
   const kind = props.kind ?? 'task';
   // The list's words, under `checklist.task` or `checklist.criterion` in the catalogue.
   const words = {
@@ -140,19 +141,27 @@ export function CardChecklist(props: {
     const attempt = attempts.take(text);
     attempts.settle();
     setDraft('');
+    let earlier = false;
     const refusal = await enqueue(
       () => async () => {
         const stored = await addChecklistItem(supabase, props.cardId, text, null, kind, attempt.id);
-        const change = followUp({ body: text }, { body: attempt.sent }, { body: stored.body });
-        if (hasChange(change)) await updateChecklistItem(supabase, stored.id, change);
+        earlier = madeBefore({ body: text }, { body: attempt.sent }, { body: stored.body });
       },
-      () => t('checklist.added', { body: text, progress: progress() }),
+      // The text goes back only into an empty field: with something typed since, the first try's
+      // item is said as added, and the edit is not claimed kept.
+      () =>
+        earlier && addField.current?.value === ''
+          ? tc('earlierAdded')
+          : t('checklist.added', { body: earlier ? attempt.sent : text, progress: progress() }),
     );
-    if (refusal === null) return;
+    if (refusal === null && !earlier) return;
     // Not over what the person has typed since: that is another item, which this one's id is not.
     if (addField.current && addField.current.value !== '') return;
     setDraft(text);
-    attempts.hold(attempt);
+    if (refusal !== null) return attempts.hold(attempt);
+    // A retry that found the first try's item leaves it as it is: this text is a new item, in
+    // the field the message points to.
+    addField.current?.focus();
   }
 
   /**

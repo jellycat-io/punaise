@@ -3,31 +3,27 @@
 
 export type Attempt<T> = { id: string; sent: T };
 
-/**
- * What to update after an addition returned `stored`, the row its first attempt made, when the
- * person changed the draft from `first` to `draft` before retrying: each field they changed, as
- * long as the stored field is still what the first attempt sent. A field someone else changed
- * meanwhile is theirs, and stays.
- */
-export function followUp<T extends Record<string, unknown>>(draft: T, first: T, stored: T): Partial<T> {
-  const change: Partial<T> = {};
-  for (const key of Object.keys(draft) as (keyof T)[]) {
-    if (draft[key] !== first[key] && stored[key] === first[key]) change[key] = draft[key];
-  }
-  return change;
-}
+const same = <T extends Record<string, unknown>>(a: T, b: T) =>
+  (Object.keys(a) as (keyof T)[]).every((key) => a[key] === b[key]);
 
-/** Whether `followUp` found anything to write. */
-export const hasChange = (change: object): boolean => Object.keys(change).length > 0;
+/**
+ * Whether `stored`, the row an addition returned, is the one its first try made before the person
+ * changed the draft from `sent`: that row is left as it is, and the draft stays in its field, to add
+ * as a row of its own. A draft unchanged since the first try is that row, whoever edited it since.
+ */
+export function madeBefore<T extends Record<string, unknown>>(draft: T, sent: T, stored: T): boolean {
+  return !same(draft, sent) && !same(draft, stored);
+}
 
 export type Attempts<T> = {
   /** The attempt held for `key`, or a new one sending `sent`, held from now on. */
   take: (sent: T, key?: string) => Attempt<T>;
   /**
    * The addition is made, or its draft emptied: the next submit for `key` is a new addition. A
-   * row already on the board is no sign: the board shows a row whose answer was lost.
+   * row already on the board is no sign: the board shows a row whose answer was lost. Given
+   * `attempt`, only that one is dropped: a later attempt held for `key` meanwhile stays.
    */
-  settle: (key?: string) => void;
+  settle: (key?: string, attempt?: Attempt<T>) => void;
   /** Holds `attempt` for `key` again, for a draft that went on to other additions meanwhile. */
   hold: (attempt: Attempt<T>, key?: string) => void;
   /** Drops every attempt: their drafts are gone, as at sign-out. */
@@ -47,8 +43,8 @@ export function attempts<T>(): Attempts<T> {
       held.set(key, attempt);
       return attempt;
     },
-    settle: (key = '') => {
-      held.delete(key);
+    settle: (key = '', attempt) => {
+      if (!attempt || held.get(key)?.id === attempt.id) held.delete(key);
     },
     hold: (attempt, key = '') => {
       held.set(key, attempt);

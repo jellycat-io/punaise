@@ -92,6 +92,8 @@ export default {
     navigation: 'Navigation',
     sidebar: 'Sidebar',
   },
+  /** A retry found the first try made, its text since changed; the text stays in its field. */
+  earlierAdded: 'Your earlier version was added. This one is still in the field.',
   workspaceGone: 'That workspace was deleted, or you are no longer a member.',
   legal: {
     toFill: '[to fill: {{what}}]',

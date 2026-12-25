@@ -21,8 +21,11 @@ export type BoardBridge = {
   moveCard: (columnId: string) => void;
   /** Archives the open card, with the board's Undo toast and focus. */
   archiveCard: () => Promise<void>;
-  /** Pins a card in the first column and opens it, with the board's toast. */
-  createCard: (title: string) => Promise<void>;
+  /**
+   * Pins a card in the first column and opens it, with the board's toast. With `again`, it sends
+   * the id of the palette's last pin on this board, so a retry makes one card.
+   */
+  createCard: (title: string, again: boolean) => Promise<unknown>;
   changeView: (view: CardView) => void;
 };
 

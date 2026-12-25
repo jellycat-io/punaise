@@ -14,7 +14,8 @@ export function AddColumn({
   onEmptied,
 }: {
   id: string;
-  onCreate: (name: string) => Promise<void>;
+  /** Resolves false when the name stays in the field, the column it names having been made before. */
+  onCreate: (name: string) => Promise<boolean | void>;
   /** The field was emptied: what is typed next is a new column. */
   onEmptied: () => void;
 }) {
@@ -25,6 +26,7 @@ export function AddColumn({
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
   const button = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
 
   function cancel() {
     setAdding(false);
@@ -36,9 +38,11 @@ export function AddColumn({
     event.preventDefault();
     if (!name.trim()) return setError(t('column.needsName'));
     try {
-      await onCreate(name.trim());
-      setName('');
+      const done = await onCreate(name.trim());
       setError(null);
+      // Kept, the name is what the message points to: focus goes back to it, from Add as well.
+      if (done === false) return field.current?.focus();
+      setName('');
       setAdding(false);
     } catch (e) {
       setError(sayError(e));
@@ -50,6 +54,7 @@ export function AddColumn({
       {adding ? (
         <form className="space-y-2 rounded-xl bg-column p-2" onSubmit={(e) => void submit(e)}>
           <Input
+            ref={field}
             autoFocus
             value={name}
             onChange={(e) => {

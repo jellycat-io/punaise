@@ -75,8 +75,6 @@ export const backend = {
   cards: [] as BoardCard[],
   /** The next write is refused with this error, once. */
   refuseNext: null as Error | null,
-  /** The next write by the query function `fn` is refused with `error`, once. */
-  refuseNextOf: null as { fn: string; error: Error } | null,
   labels: [] as Label[],
   milestones: [] as MilestoneWithProgress[],
   /** The person's unread notifications, and how often the count was loaded. */
@@ -121,7 +119,6 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.columns = columns;
   backend.cards = boardCards;
   backend.refuseNext = null;
-  backend.refuseNextOf = null;
   backend.labels = [];
   backend.milestones = [];
   backend.holdWrites = false;
@@ -209,9 +206,7 @@ export async function releaseNext(): Promise<void> {
 
 function write<T>(fn: string, args: unknown[], apply: () => T): Promise<T> {
   backend.writes.push({ fn, args });
-  const ofThis = !backend.refuseNext && backend.refuseNextOf?.fn === fn ? backend.refuseNextOf.error : null;
-  if (ofThis) backend.refuseNextOf = null;
-  const refusal = backend.refuseNext ?? ofThis;
+  const refusal = backend.refuseNext;
   backend.refuseNext = null;
   const lost = backend.loseNextAnswer;
   backend.loseNextAnswer = false;

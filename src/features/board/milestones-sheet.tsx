@@ -39,7 +39,7 @@ import {
 } from '@/db/board.ts';
 import { isOverdue } from '@/domain/due.ts';
 import { useAttempt } from '@/hooks/use-attempt.ts';
-import { followUp, hasChange } from '@/lib/attempt.ts';
+import { madeBefore } from '@/lib/attempt.ts';
 import { milestoneDue, progressText } from '@/domain/milestone-words.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
@@ -47,8 +47,15 @@ import { MilestoneOffer } from './milestone-conversion.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
 import { useWorkspaceWrite } from '@/query/board.ts';
 
-/** Runs a change; a refusal goes to `onError` (the sheet's own line unless the caller shows it). */
-type Run = (change: () => Promise<unknown>, said: string, onError?: (message: string) => void) => Promise<boolean>;
+/**
+ * Runs a change, then says `said`, read once the change lands when it is a function; a refusal goes
+ * to `onError` (the sheet's own line unless the caller shows it).
+ */
+type Run = (
+  change: () => Promise<unknown>,
+  said: string | (() => string),
+  onError?: (message: string) => void,
+) => Promise<boolean>;
 
 type Props = {
   workspaceId: string;
@@ -68,6 +75,7 @@ type Props = {
 export function MilestonesSheet(props: Props) {
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
+  const { t: tc } = useTranslation('common');
   const headingId = useId();
   const nameId = useId();
   const dueId = useId();
@@ -86,7 +94,7 @@ export function MilestonesSheet(props: Props) {
     return write(async () => {
       await change();
       setError(null);
-      announceSuccess(said);
+      announceSuccess(typeof said === 'function' ? said() : said);
     }).then(
       () => true,
       (e: unknown) => {
@@ -102,15 +110,20 @@ export function MilestonesSheet(props: Props) {
     if (!next) return setError(t('milestones.needsName'));
     const draft = { name: next, dueOn: due || null };
     const attempt = attempts.take(draft, props.workspaceId);
+    let earlier = false;
     const ok = await run(
       async () => {
         const made = await createMilestone(supabase, props.workspaceId, { ...draft, id: attempt.id });
-        const change = followUp(draft, attempt.sent, { name: made.name, dueOn: made.due_on });
-        if (hasChange(change)) await updateMilestone(supabase, made.id, change);
+        earlier = madeBefore(draft, attempt.sent, { name: made.name, dueOn: made.due_on });
       },
-      t('milestones.added', { name: next }),
+      () => (earlier ? tc('earlierAdded') : t('milestones.added', { name: next })),
     );
-    if (ok) {
+    // A retry that found the first try's milestone leaves it as it is: what was typed since stays
+    // in the form, to add as a milestone of its own.
+    if (ok && earlier) {
+      attempts.settle(props.workspaceId);
+      nameField.current?.focus();
+    } else if (ok) {
       attempts.settle(props.workspaceId);
       setName('');
       setDue('');

@@ -94,6 +94,7 @@ export default {
     navigation: 'Navigation',
     sidebar: 'Barre latérale',
   },
+  earlierAdded: 'Votre version précédente a été ajoutée. Celle-ci est toujours dans le champ.',
   workspaceGone: 'Cet espace de travail a été supprimé, ou vous n’en êtes plus membre.',
   legal: {
     toFill: '[à compléter\u00a0: {{what}}]',

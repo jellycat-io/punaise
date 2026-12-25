@@ -16,7 +16,6 @@ import {
   positionBetween,
   restoreCard,
   setReadyColumn,
-  updateCard,
   type BoardCard,
   type Slot,
   type Card,
@@ -42,7 +41,7 @@ import { repositoryUrl } from '@/domain/github-link.ts';
 import { useLeaveGoneWorkspace } from '@/features/workspaces/gone.ts';
 import { PageFailed, PageNotFound } from '@/components/page-state.tsx';
 import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
-import { followUp, hasChange } from '@/lib/attempt.ts';
+import { madeBefore } from '@/lib/attempt.ts';
 import { useAttempt } from '@/hooks/use-attempt.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
@@ -91,6 +90,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
+  const { t: tc } = useTranslation('common');
   const { data, failure: loadFailure, notFound, gone, settling, read, retry } = useBoard(workspaceId, cardId);
   const { write } = useWorkspaceWrite(workspaceId);
   const { write: writeOpen } = useCardWrite(workspaceId, cardId ?? '');
@@ -344,23 +344,30 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const draggedColumn = columnDrag.drag && data?.columns.find((c) => c.id === columnDrag.drag?.id);
 
   const cardAttempts = useAttempt<{ title: string }>();
+  /** The ids of the pins that landed, so that two answers for one attempt are said once. */
+  const landed = useRef(new Set<string>());
   const columnAttempts = useAttempt<{ name: string }>();
 
   /**
    * Pins a card in `column` and opens it. `draft` names the form it came from: its attempt is kept
    * until the card is made, so a retry after a lost answer opens the card the first try made.
    */
-  async function pin(column: Column, title: string, draft = column.id) {
+  async function pin(column: Column, title: string, draft = column.id): Promise<boolean> {
     const attempt = cardAttempts.take({ title }, draft);
-    const card = await write(async () => {
-      const made = await createCard(supabase, { workspaceId, title, columnId: column.id, id: attempt.id });
-      const change = followUp({ title }, attempt.sent, { title: made.title });
-      const pinned = hasChange(change) ? await updateCard(supabase, made.id, change) : made;
-      notifySuccess(t('board.pinned', { title: pinned.title, column: column.name }));
-      return pinned;
-    });
-    cardAttempts.settle(draft);
+    const card = await write(() => createCard(supabase, { workspaceId, title, columnId: column.id, id: attempt.id }));
+    cardAttempts.settle(draft, attempt);
+    // A retry sent while its first try was out lands as that try did: the card is said and opened once.
+    if (landed.current.has(attempt.id)) return true;
+    landed.current.add(attempt.id);
+    // A retry that found the first try's card leaves it as it is: the title typed since stays in
+    // the field, to pin as a card of its own.
+    if (madeBefore({ title }, attempt.sent, { title: card.title })) {
+      notifySuccess(tc('earlierAdded'));
+      return false;
+    }
+    notifySuccess(t('board.pinned', { title: card.title, column: column.name }));
     openCard(board, cardPath(workspaceId, card.id, query));
+    return true;
   }
 
   // The command palette acts on this board through the same handlers as its controls; none while
@@ -390,11 +397,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
               archived(open);
             });
           },
-          createCard: async (title) => {
+          createCard: async (title, again) => {
             const column = data.columns[0];
             if (!column) throw new ShownError(t('board.noColumn'));
-            // The palette keeps no draft between tries, so its attempt is the title's.
-            await pin(column, title, `palette:${workspaceId}:${title}`);
+            // The palette's pins share one attempt per board: any pin but a retry starts a new one.
+            const draft = `palette:${workspaceId}`;
+            if (!again) cardAttempts.settle(draft);
+            await pin(column, title, draft);
           },
           changeView,
         }
@@ -633,14 +642,15 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             onEmptied={() => columnAttempts.settle(workspaceId)}
             onCreate={async (name) => {
               const attempt = columnAttempts.take({ name }, workspaceId);
-              const column = await write(async () => {
-                const made = await createColumn(supabase, workspaceId, name, null, attempt.id);
-                const change = followUp({ name }, attempt.sent, { name: made.name });
-                const added = change.name ? await renameColumn(supabase, made.id, change.name) : made;
-                notifySuccess(t('board.columnAdded', { column: added.name }));
-                return added;
-              });
+              const column = await write(() => createColumn(supabase, workspaceId, name, null, attempt.id));
               columnAttempts.settle(workspaceId);
+              // A retry that found the first try's column leaves it as it is: the name typed since
+              // stays in the field, to add as a column of its own.
+              if (madeBefore({ name }, attempt.sent, { name: column.name })) {
+                notifySuccess(tc('earlierAdded'));
+                return false;
+              }
+              notifySuccess(t('board.columnAdded', { column: column.name }));
               requestAnimationFrame(() =>
                 document.querySelector<HTMLElement>(`[data-column-menu="${column.id}"]`)?.focus(),
               );
@@ -759,7 +769,8 @@ function BoardColumn(props: {
   onDragStart: (event: DragEvent<HTMLElement>, cardId: string) => void;
   /** Alt with an arrow key on a tile: a step up, down, or to the column beside. */
   onShift: (cardId: string, by: 'up' | 'down' | 'left' | 'right') => void;
-  onCreate: (title: string) => Promise<void>;
+  /** Resolves false when the title stays in the field, the card it names having been made before. */
+  onCreate: (title: string) => Promise<boolean>;
   /** The new card's field was emptied: what is typed next is a new card. */
   onEmptied: () => void;
 }) {
@@ -771,6 +782,7 @@ function BoardColumn(props: {
   const headingId = useId();
   const errorId = useId();
   const addButton = useRef<HTMLButtonElement>(null);
+  const field = useRef<HTMLInputElement>(null);
 
   // Cancelling gives focus back to the button that opened the form.
   function cancel() {
@@ -783,9 +795,11 @@ function BoardColumn(props: {
     event.preventDefault();
     if (!title.trim()) return;
     try {
-      await props.onCreate(title.trim());
-      setTitle('');
+      const done = await props.onCreate(title.trim());
       setError(null);
+      // Kept, the title is what the message points to: focus goes back to it, from Add as well.
+      if (!done) return field.current?.focus();
+      setTitle('');
       setAdding(false);
     } catch (e) {
       setError(sayError(e));
@@ -879,6 +893,7 @@ function BoardColumn(props: {
       {adding ? (
         <form className="mt-2 space-y-2" onSubmit={(e) => void submit(e)}>
           <Input
+            ref={field}
             autoFocus
             value={title}
             onChange={(e) => {

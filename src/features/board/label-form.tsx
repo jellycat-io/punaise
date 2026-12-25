@@ -13,11 +13,12 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { createLabel, LABEL_NAME_MAX, updateLabel, type Label as LabelRow, type LabelColor } from '@/db/board.ts';
+import { createLabel, LABEL_NAME_MAX, type Label as LabelRow, type LabelColor } from '@/db/board.ts';
 import { useAttempt } from '@/hooks/use-attempt.ts';
-import { followUp, hasChange } from '@/lib/attempt.ts';
+import { madeBefore } from '@/lib/attempt.ts';
 import { LABEL_CLASSES, LABEL_COLORS, labelColorName } from '@/domain/label-palette.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { notifySuccess } from '@/lib/notify.ts';
 import { cn } from '@/lib/utils.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
 import { useWorkspaceWrite } from '@/query/board.ts';
@@ -81,6 +82,7 @@ export function NewLabelForm(props: {
 }) {
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
+  const { t: tc } = useTranslation('common');
   const [name, setName] = useState('');
   const [color, setColor] = useState<LabelColor>('gray');
   const [error, setError] = useState<string | null>(null);
@@ -96,12 +98,15 @@ export function NewLabelForm(props: {
     try {
       const draft = { name: name.trim(), color };
       const attempt = attempts.take(draft, props.workspaceId);
-      const label = await write(async () => {
-        const made = await createLabel(supabase, props.workspaceId, { ...draft, id: attempt.id });
-        const change = followUp(draft, attempt.sent, { name: made.name, color: made.color });
-        return hasChange(change) ? updateLabel(supabase, made.id, change) : made;
-      });
+      const label = await write(() => createLabel(supabase, props.workspaceId, { ...draft, id: attempt.id }));
       attempts.settle(props.workspaceId);
+      // A retry that found the first try's label leaves it as it is: what was typed or picked since
+      // stays in the form, to create as a label of its own.
+      if (madeBefore(draft, attempt.sent, { name: label.name, color: label.color })) {
+        setError(null);
+        notifySuccess(tc('earlierAdded'));
+        return document.getElementById(ids.name)?.focus();
+      }
       setName('');
       setColor('gray');
       setError(null);
