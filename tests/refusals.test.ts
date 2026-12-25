@@ -31,6 +31,7 @@ const NOT_FOR_THE_WEB = new Set([
   'a checklist item is not its own neighbour',
   'a claim stays on its card',
   'a column stays in its workspace',
+  'a column stays in its workspace and keeps its author',
   'a grant keeps its person, client and workspace',
   'a label changes its name and colour only',
   'a milestone changes its name, due date, place and open state only',

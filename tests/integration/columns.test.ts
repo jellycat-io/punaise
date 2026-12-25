@@ -295,4 +295,40 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('columns', () => {
     const left = await adminClient().from('workspaces').select('id').eq('id', adas.id);
     expect(left.data).toEqual([]);
   });
+
+  test('a column keeps its author: a forged or cleared author is refused, a rename and a reorder are not', async () => {
+    const max = await testUser('max');
+    const ana = await testUser('ana');
+    const marrow = await board.createWorkspace(max.db, 'Marrow');
+    await join(marrow.id, ana.id);
+    const shipped = await board.createColumn(ana.db, marrow.id, 'Shipped');
+    expect(shipped.created_by).toBe(ana.id);
+
+    // An insert that names someone else is stamped with its caller all the same.
+    const inserted = await max.db
+      .from('columns')
+      .insert({ workspace_id: marrow.id, name: 'Forged', position: 99, created_by: ana.id })
+      .select('created_by')
+      .single();
+    expect(inserted.error).toBeNull();
+    expect(inserted.data).toEqual({ created_by: max.id });
+
+    const authorOf = async () =>
+      (await board.listColumns(max.db, marrow.id)).find((c) => c.id === shipped.id)?.created_by;
+    for (const [who, value] of [
+      [max, max.id],
+      [max, null],
+      [ana, null],
+    ] as const) {
+      const { error } = await who.db.from('columns').update({ created_by: value }).eq('id', shipped.id);
+      expect(error?.message).toBe('a column stays in its workspace and keeps its author');
+      expect(await authorOf()).toBe(ana.id);
+    }
+
+    await board.renameColumn(max.db, shipped.id, 'Released');
+    const [first] = await board.listColumns(max.db, marrow.id);
+    await board.moveColumnBetween(max.db, shipped.id, { above: null, below: first!.id });
+    const after = await board.listColumns(max.db, marrow.id);
+    expect(after[0]).toMatchObject({ id: shipped.id, name: 'Released', created_by: ana.id });
+  });
 });
