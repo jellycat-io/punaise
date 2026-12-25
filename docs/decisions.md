@@ -2214,13 +2214,12 @@ already used, with nothing written (`supabase/migrations/20261225010000_retry_sa
   `open "claude-cli://open?q=Link%20test"` and `open "codex://new?prompt=Link%20test"`: the text
   waited in the box. **Copy comes first** because a page can't tell whether an agent's app is
   installed.
-- **The links name the workspace's repository**, when it has one, to start the session in its folder.
-  Claude Code knows a folder once its terminal version has run there. For one it didn't know, a
-  trial with `/punaise:pickup <card link>` opened in the home folder with the command typed in,
-  unsent. Not verified: that `repo` opens the clone when Claude Code knows it (probe:
-  `open "claude-cli://open?repo=<owner>/<name>&q=test"` for a repository it has run in), and that
-  `originUrl` picks the project in Codex, or what Codex does when it has none (probe:
-  `open "codex://new?originUrl=https://github.com/<owner>/<name>.git&prompt=test"`).
+- **The links name the workspace's repository**, when it has one, to start the session in its
+  folder. Claude Code (`repo`) opens the clone it knows, which is one its terminal version has run
+  in; for one it doesn't know, it opens in the home folder. Codex (`originUrl`) finds the repository
+  among its app's projects; for one it doesn't have, it opens on another project with no warning, so
+  the setup page says to add the folder first and to check the project before sending. Verified on
+  2026-12-25 by the owner opening each link, with the text left unsent.
 - **The Claude desktop app has no link**: `claude://code/new` is documented only for SSH sessions,
   so it could change without notice.
 - **When the browser refuses the clipboard**, the app tries `document.execCommand('copy')`, which is

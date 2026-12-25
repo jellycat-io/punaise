@@ -43,7 +43,7 @@ La première fois qu’un client joint le serveur, il ouvre la page de consentem
 
 ## Lui confier une carte
 
-- **Une carte de votre choix.** Ouvrez-la et choisissez **Confier à un agent** : copiez le texte pour Claude Code ou Codex, ou ouvrez une session où il est déjà saisi, prêt à être envoyé. La commande pour Claude Code demande le plugin.
+- **Une carte de votre choix.** Ouvrez-la et choisissez **Confier à un agent** : copiez le texte pour Claude Code ou Codex, ou ouvrez une session où il est déjà saisi, prêt à être envoyé. La commande pour Claude Code demande le plugin. Pour Codex, ajoutez d’abord le dossier de votre projet à l’application, et vérifiez le projet affiché avant d’envoyer.
 - **La carte suivante.** Demandez la suivante. `next_card` prend en charge la première carte de la colonne prête du tableau, par priorité, échéance et ordre du tableau, et saute les cartes bloquées, déjà prises en charge, en attente d’une autre carte ou assignées à quelqu’un d’autre.
 
 Une prise en charge dure quatre heures, et les écritures de la session sur la carte la renouvellent. Déplacer la carte vers la colonne terminée ou l’archiver la libère.
