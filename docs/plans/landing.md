@@ -24,7 +24,7 @@ drawn as logos. No eyebrow pill above the heading.
 "A kanban board your coding agent can read." Its subline states the problem: "Handing work to a
 new session usually means pasting the old chat into it. With Punaise, the new session reads the
 card instead." How the card gets to the session (`next_card`, the Ready column, the 4-hour claim)
-is the intro line of "A session, abridged", above the transcript that shows it.
+is the intro line of "How the session got there", above the transcript that shows it.
 
 ### The page, in order
 
@@ -37,12 +37,14 @@ is the intro line of "A session, abridged", above the transcript that shows it.
    motion; the glow is decoration behind the button. Under them, only while sign-ups are closed, the
    sign-in page's own sentence, `SIGN_UPS_CLOSED`, read from Supabase Auth's public settings by
    `signUpsClosed` (`src/features/auth/sign-ups.ts`), so reopening stays one setting.
-3. **The live board**, a `figure` under the hero. Its caption, one line per step:
-   1. "Ready: Rate limit the MCP endpoint, 3 criteria."
+3. **The live board**, a `figure` under the hero, on another card of the Stargate Command board
+   below, so the page tells one story. The board's words are its own, English on both pages and
+   marked `lang="en"`. Its caption, one line per step:
+   1. "Ready: Import the gate address database, 3 criteria."
    2. "Claude Code calls next_card and gets it. Claimed for 4 hours." The card stays in Ready:
       a claim moves nothing.
    3. "move_card to In progress. Criterion 1 met, with a link to the commit."
-   4. "PR #42 linked. Checks running."
+   4. "PR #198 linked. Checks running."
    5. "Checks passing. Criteria 2 and 3 met."
    6. "All 3 met, so move_card to Done goes through."
 4. **Where the last session left off** (`h2`): the real app on a Stargate Command workspace. The
@@ -58,26 +60,28 @@ is the intro line of "A session, abridged", above the transcript that shows it.
    seeds the local stack (`scripts/landing-shots/`), captures with Playwright, encodes with
    Chromium's canvas, writes the sizes to `src/features/landing/shots.json` and removes what it
    seeded.
-5. **A session, abridged** (`h2`, `id="how"`): an intro line, "A session calls `next_card`, gets
-   the top card in Ready and holds a claim on it for 4 hours. Here is one, shortened.", then an
-   ordered list of five turns, each one or two
-   tool calls and the reply, drawn with the stock Trace part (`src/components/ui/trace.tsx`),
-   with a note beside it from `md` up and under it below. The calls are real tool names; the
-   replies are shortened; the refusal is the database's own message, in the destructive red.
-   1. `next_card`. "Rate limit the MCP endpoint. Claimed until 18:40. 3 criteria, 0 met." Note:
-      "Top of Ready. Nobody else gets it for 4 hours."
-   2. `update_checklist_item done: true, evidence: commit 9f2c1e4`. "1 of 3 met." Note: "The tick
-      carries its evidence: here, the commit."
-   3. `link_card github.com/acme/api/pull/42`. "#42 open, checks running." Note: "Live status
-      once the GitHub App is on the repo."
-   4. `move_card Done`, refused: "2 of 3 acceptance criteria are unmet; tick them with evidence,
-      or move the card with force to override." Note: "It can't skip the work by accident."
-   5. `update_checklist_item ×2, evidence: PR #42`, then `move_card Done`. "Moved." Note: "The
-      activity says "via Claude Code"."
-   Under the list, three lines: "A card can wait on up to 20 others. `next_card` skips it until
-   they're done or archived." "A claim lasts 15 minutes to 12 hours, and the holder's own writes
-   renew it." "A client
-   reaches only the workspaces and actions you tick for it."
+5. **How the session got there** (`h2`, `id="how"`): the session that left the card above. An
+   intro line, "A session asks `next_card` for work and gets the top card in Ready, claimed for 4
+   hours. This is the one that left the card above, shortened.", then one transcript panel, an
+   ordered list of seven turns drawn with the stock Trace part (`src/components/ui/trace.tsx`):
+   the call in monospace, its reply under it. The calls are real tool names; the replies are
+   shortened; the refusal is the server's own message in full. Three turns carry a note, beside
+   them from `md` up and under them below, behind a rule:
+   1. `next_card`. "Check GDO codes before the iris opens. Urgent, 3 criteria, 0 met. Claimed for 4
+      hours." Note: "Lock chevron 7 would come first, but it waits on the power fix, so it is skipped."
+   2. `move_card In progress`. "Moved."
+   3. `update_checklist_item` on "An unknown code keeps the iris shut", evidence commit `7f3a9c2`.
+      "1 of 3 met."
+   4. `update_checklist_item` on "A test covers a revoked code", evidence the pull request. "2 of 3
+      met."
+   5. `link_card github.com/sgc/dialing-computer/pull/214`. "#214 open, checks running."
+   6. `move_card Done`, refused, the turning point: its row is tinted and ruled in the destructive
+      colour. Note: "The database sends this to every client. Forcing the move is one argument
+      away, and the card would keep the unmet count."
+   7. `comment_on_card` with a handoff whose next step is the control room display. "Handoff
+      posted." Note: "Its next step is the criterion the move was refused for."
+   The turns match the card's activity in the section above, step for step, but for the refused
+   move, which writes nothing.
 6. **Connect your agent** (`h2`).
    - "Claude Code: install the plugin. It adds `/punaise:pickup` and `/punaise:handoff`." With the
      two `/plugin` lines in a copyable block.
@@ -133,8 +137,8 @@ reduced motion there are no segments and no button: the board shows the final st
 caption becomes the six steps as an ordered list.
 
 - **From `md` up**: three columns (Ready, In progress, Done), each stacking its cards from the
-  top: the demo card above "Import cards from a CSV" in Ready, "Write the privacy notice" in
-  Done with the demo card arriving under it. When the demo card moves, every card slides from
+  top: the demo card above "Dial from the DHD when the computer is down" in Ready, "Sound the
+  alarm on an unscheduled off-world activation" in Done with the demo card arriving under it. When the demo card moves, every card slides from
   where it was to where it now is by a transform (FLIP), inside a board of fixed height, so a step
   is not a layout shift. Nothing around it moves.
 - **Below `md` (the 375 px layout)**: the three columns do not fit. The board becomes a column

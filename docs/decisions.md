@@ -1856,7 +1856,7 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
 - **The subline states the problem first** (the owner, 2026-12-24: "Subhead: the problem first",
   then option C of three): "Handing work to a new session usually means pasting the old chat
   into it. With Punaise, the new session reads the card instead." The mechanics (`next_card`, the
-  Ready column, the 4-hour claim) open "A session, abridged", where the transcript shows them.
+  Ready column, the 4-hour claim) open "How the session got there", where the transcript shows them.
   Why: the review found the subline led with implementation.
 - **The page shows the real app, on a Stargate Command board** (the owner, 2026-12-24: "We can
   put a fixtured real board no ?", "Screenshot from the real app", then "use a pop culture
@@ -1942,9 +1942,11 @@ The owner approved `docs/plans/github-app.md` as written, with these rulings; th
   scrolls to the live board. Only the arrows move, and not under reduced motion. Why: the plain
   pair read as any page's buttons; the board is the page's best argument, so the second action
   points at it.
-- **"What a card holds" is "A session, abridged"** (the owner picked "6B", and "shadcn has
-  components for AI we could use here"): five tool calls with their replies and the real
-  refusal, a short note beside each, then three one-line facts. It is drawn with the stock Trace
+- **"How the session got there" is the transcript of the session behind the Stargate card** (the
+  owner picked "6B", "shadcn has components for AI we could use here", then on 2026-12-25 "the same
+  elbow grease"): its seven tool calls in one panel, the refused move to Done as the turning point, a
+  note only where it says something the call can't, and no list of facts under it. The hero's
+  demo runs on another card of the same board, so the page tells one story. It is drawn with the stock Trace
   part, which shadcn's AI Elements "Tool" pattern is built on. The pattern's other half, Code
   Block, is not installed: its registry entry brings `use-highlighted-code` and with it Shiki, a
   highlighter the transcript doesn't need, and Message is a chat bubble, not a transcript. Why:
