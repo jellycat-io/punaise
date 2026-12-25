@@ -103,7 +103,7 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
             // Emptied, the name drops its attempt: what is typed next is a new workspace.
             if (!e.target.value.trim()) attempts.settle();
           }}
-          placeholder="Marrow"
+          placeholder={t('newWorkspace.namePlaceholder')}
           required
           maxLength={WORKSPACE_NAME_MAX}
           aria-invalid={invalid('name')}

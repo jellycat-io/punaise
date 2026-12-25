@@ -19,6 +19,7 @@ export default {
     title: 'New workspace',
     description: 'It starts with four columns: Backlog, In progress, Review and Done.',
     name: 'Name',
+    namePlaceholder: 'My project',
     repository: 'GitHub repository <muted>(optional)</muted>',
     create: 'Create',
     created: 'Created {{name}}.',

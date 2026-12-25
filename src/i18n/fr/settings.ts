@@ -20,6 +20,7 @@ export default {
     title: 'Nouvel espace de travail',
     description: 'Il commence avec quatre colonnes\u00a0: À faire, En cours, En revue et Terminé.',
     name: 'Nom',
+    namePlaceholder: 'Mon projet',
     repository: 'Dépôt GitHub <muted>(facultatif)</muted>',
     create: 'Créer',
     created: '{{name}} créé.',
