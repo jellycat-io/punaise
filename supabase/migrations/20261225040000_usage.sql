@@ -49,7 +49,9 @@ create trigger claim_usage_forget_client before update of user_id on public.clai
 for each row execute function private.forget_usage_client();
 
 -- A claim made by an MCP client with the grant opens its row; `can` alone says yes to any member on
--- the web. A takeover, which only the web does, ends the old claim and measures nothing.
+-- the web. A takeover, which only the web does, ends the old claim and measures nothing. The person's
+-- earlier rows that ended with no report, and can take none any more, go: they would only say who
+-- claimed what when. `skip locked`, so this waits for no other lock.
 create function private.open_usage() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -58,6 +60,10 @@ begin
       update public.claim_usage u set ended_at = least(now(), old.expires_at) where u.claim_id = old.id;
     end if;
   elsif private.request_client() is not null and private.can(new.workspace_id, 'report_usage') then
+    delete from public.claim_usage u where u.claim_id in (
+      select o.claim_id from public.claim_usage o
+      where o.user_id = new.user_id and o.first_reported_at is null and o.ended_at < now() - interval '10 minutes'
+      for update skip locked);
     insert into public.claim_usage (claim_id, card_id, workspace_id, user_id, client_id, started_at)
     values (new.id, new.card_id, new.workspace_id, new.user_id, new.client_id, new.claimed_at);
   end if;
@@ -121,19 +127,23 @@ begin
   return true;
 end $$;
 
--- A claim's running totals, from the client that holds it: whether they were stored. Each count keeps
--- the larger of the stored and the given value, so a repeated, late or out-of-order report does no
--- harm. Taken until ten minutes after the claim ended, which for an expired claim is its expiry,
--- whoever deletes its row later. Any refusal gives the same `false`, so a caller learns nothing about
--- a claim that is not its own. Writes no activity and does not renew the claim.
-create function public.report_usage(claim uuid, usage jsonb) returns boolean
+-- A claim's running totals, from the client that holds it: `{stored}`. Each count keeps the larger of
+-- the stored and the given value, so a repeated, late or out-of-order report does no harm.
+-- Totals sent after the claim ended may hold work done since, so they are refused with
+-- `ended_ms_ago`: the session may not know that the claim was released or taken over on the web, or
+-- that it ran out. For ten minutes it can then send, `closing`, its totals as they stood at the end.
+-- An expired claim ended at its expiry, whoever deletes its row later. Every other refusal is the same
+-- `{stored: false}`, so a caller learns nothing about a claim that is not its own. Writes no activity
+-- and does not renew the claim.
+create function public.report_usage(claim uuid, usage jsonb, closing boolean default false) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
   held public.claim_usage;
   ended timestamptz;
+  refused constant jsonb := '{"stored": false}';
 begin
   if private.request_client() is null or not private.usage_valid(usage) then
-    return false;
+    return refused;
   end if;
   -- The one row lock taken here: a release waits for it, or this report waits for the release and
   -- then reads its `ended_at`. The claim itself is read without a lock.
@@ -141,19 +151,24 @@ begin
   where u.claim_id = report_usage.claim and u.user_id = auth.uid() and u.client_id = private.request_client()
   for no key update;
   if held.claim_id is null or not private.can(held.workspace_id, 'report_usage') then
-    return false;
+    return refused;
   end if;
   ended := coalesce(held.ended_at, (
     select k.expires_at from public.card_claims k where k.id = held.claim_id and k.expires_at <= now()
   ));
   if ended < now() - interval '10 minutes' then
-    return false;
+    return refused;
+  end if;
+  -- The clock, not the transaction's start: this report may have waited for the release.
+  if ended is not null and closing is not true then
+    return refused || jsonb_build_object(
+      'ended_ms_ago', ceil(extract(epoch from clock_timestamp() - ended) * 1000)::bigint);
   end if;
   if (select count(*) from (
         select m.model from public.claim_usage_models m where m.claim_id = held.claim_id
         union select item ->> 'model' from jsonb_array_elements(usage) as item
       ) as models) > 8 then
-    return false;
+    return refused;
   end if;
   insert into public.claim_usage_models as m
     (claim_id, model, input, output, cache_write_5m, cache_write_1h, cache_read)
@@ -166,10 +181,11 @@ begin
     cache_write_5m = greatest(m.cache_write_5m, excluded.cache_write_5m),
     cache_write_1h = greatest(m.cache_write_1h, excluded.cache_write_1h),
     cache_read = greatest(m.cache_read, excluded.cache_read);
+  -- Never later than the claim, so a last count can't pass for one of the claim that follows.
   update public.claim_usage u
-  set first_reported_at = coalesce(u.first_reported_at, now()), last_reported_at = now()
+  set first_reported_at = coalesce(u.first_reported_at, least(now(), ended)), last_reported_at = least(now(), ended)
   where u.claim_id = held.claim_id;
-  return true;
+  return '{"stored": true}';
 end $$;
 
 -- A workspace's token counts by card and model, archived cards included, for its members on the web:

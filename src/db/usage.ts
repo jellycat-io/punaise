@@ -31,11 +31,14 @@ export async function claimTakesUsage(db: Db, claimId: string): Promise<boolean>
   return data;
 }
 
-/** Stores a claim's running totals; false when they were refused, for whatever reason. */
-export async function reportUsage(db: Db, claimId: string, models: ModelUsage[]): Promise<boolean> {
-  const { data, error } = await db.rpc('report_usage', { claim: claimId, usage: models });
+/** `ended_ms_ago` comes only with a refusal for totals sent, not `closing`, after the claim ended. */
+export type Reported = { stored: boolean; ended_ms_ago?: number };
+
+/** Stores a claim's running totals; `closing` says they are those of a claim that ended, as it ended. */
+export async function reportUsage(db: Db, claimId: string, models: ModelUsage[], closing = false): Promise<Reported> {
+  const { data, error } = await db.rpc('report_usage', { claim: claimId, usage: models, closing });
   if (error) throw refusedBy('report usage', error.message);
-  return data;
+  return data as Reported;
 }
 
 /** Every measured card of a workspace, archived ones included, one row per card and model. */

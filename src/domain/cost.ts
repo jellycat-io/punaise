@@ -74,11 +74,11 @@ export function dollars(t: Words, billionths: number): string {
   });
 }
 
-/** A count of tokens: "118,400", and "18.6M" from a million on. */
+/** A count of tokens: "118,400", and "18.6M" from a million on, cut down like the amounts. */
 export const tokens = (t: Words, count: number): string =>
   new Intl.NumberFormat(
     t('dateLocale'),
-    count < 1_000_000 ? {} : { notation: 'compact', maximumFractionDigits: 1 },
+    count < 1_000_000 ? {} : { notation: 'compact', maximumFractionDigits: 1, roundingMode: 'floor' },
   ).format(count);
 
 /** "At least $9.41", or that no model has a price. */

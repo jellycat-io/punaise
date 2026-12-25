@@ -72,9 +72,16 @@ const endedAgo = (claimId: string, minutes: number) =>
     await tx`update public.claim_usage set ended_at = now() - make_interval(mins => ${minutes}) where claim_id = ${claimId}`;
   });
 
+/** Whether a report was stored; a refusal here says nothing more, as it must to anyone but the holder. */
+async function stored(...args: Parameters<typeof usage.reportUsage>): Promise<boolean> {
+  const said = await usage.reportUsage(...args);
+  expect(Object.keys(said)).toEqual(['stored']);
+  return said.stored;
+}
+
 /** A report of `input` tokens on a raw connection. */
 const reportOn = (tx: SQL, claimId: string, input: number) =>
-  tx`select public.report_usage(${claimId}::uuid, ${[counts('claude-opus-5-6', input)]}::jsonb) as stored`;
+  tx`select public.report_usage(${claimId}::uuid, ${[counts('claude-opus-5-6', input)]}::jsonb, true) as said`;
 
 /** A workspace with a card in its ready column, its done column marked, and a client that may report. */
 async function measured(user: User) {
@@ -96,7 +103,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const { ws, card, agent } = await measured(max);
     const claim = await board.claimCard(agent, card.id);
     expect(await usage.claimTakesUsage(agent, claim.id)).toBe(true);
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 10, 20)])).toBe(true);
+    expect(await stored(agent, claim.id, [counts('claude-opus-5-6', 10, 20)])).toBe(true);
     const [row, ...more] = await usage.listUsage(max.db, ws.id);
     expect(more).toEqual([]);
     expect(row).toMatchObject({
@@ -111,12 +118,12 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const plain = await grantedClient(max, ws.id, ['read', 'claim']);
     const silent = await board.claimCard(plain, card.id);
     expect(await usage.claimTakesUsage(plain, silent.id)).toBe(false);
-    expect(await usage.reportUsage(plain, silent.id, [counts('claude-opus-5-6', 99)])).toBe(false);
+    expect(await stored(plain, silent.id, [counts('claude-opus-5-6', 99)])).toBe(false);
     await board.releaseClaim(plain, card.id, silent.id);
 
     const web = await board.claimCard(max.db, card.id);
     expect(await usage.claimTakesUsage(max.db, web.id)).toBe(false);
-    expect(await usage.reportUsage(max.db, web.id, [counts('claude-opus-5-6', 99)])).toBe(false);
+    expect(await stored(max.db, web.id, [counts('claude-opus-5-6', 99)])).toBe(false);
     expect(await rowsOf(card.id)).toHaveLength(1);
   });
 
@@ -134,12 +141,12 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
       userClient(),
     ];
     const [hers, mine, web, anon] = others as [typeof agent, typeof agent, typeof agent, typeof agent];
-    expect(await usage.reportUsage(hers, claim.id, report)).toBe(false);
-    expect(await usage.reportUsage(mine, claim.id, report)).toBe(false);
-    expect(await usage.reportUsage(web, claim.id, report)).toBe(false);
-    expect(await usage.reportUsage(agent, crypto.randomUUID(), report)).toBe(false);
+    expect(await stored(hers, claim.id, report)).toBe(false);
+    expect(await stored(mine, claim.id, report)).toBe(false);
+    expect(await stored(web, claim.id, report)).toBe(false);
+    expect(await stored(agent, crypto.randomUUID(), report)).toBe(false);
     expect(await usage.claimTakesUsage(hers, claim.id)).toBe(false);
-    await expect(usage.reportUsage(anon, claim.id, report)).rejects.toThrow('permission denied');
+    await expect(stored(anon, claim.id, report)).rejects.toThrow('permission denied');
     expect(await usage.listUsage(max.db, ws.id)).toEqual([]);
   });
 
@@ -149,14 +156,14 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const grant = (actions: GrantAction[]) =>
       setClientGrants(max.db, { clientId, clientName: 'Claude Code', workspaceIds: [ws.id], actions });
     const claim = await board.claimCard(agent, card.id);
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 10)])).toBe(true);
+    expect(await stored(agent, claim.id, [counts('claude-opus-5-6', 10)])).toBe(true);
     await grant(['read', 'claim']);
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
+    expect(await stored(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
     await board.releaseClaim(agent, card.id, claim.id);
 
     const unticked = await board.claimCard(agent, card.id);
     await grant(REPORTER);
-    expect(await usage.reportUsage(agent, unticked.id, [counts('claude-opus-5-6', 20)])).toBe(false);
+    expect(await stored(agent, unticked.id, [counts('claude-opus-5-6', 20)])).toBe(false);
     expect((await usage.listUsage(max.db, ws.id)).map((r) => r.input)).toEqual([10]);
   });
 
@@ -164,12 +171,12 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const max = await testUser('max');
     const { ws, card, agent } = await measured(max);
     const first = await board.claimCard(agent, card.id);
-    await usage.reportUsage(agent, first.id, [counts('claude-opus-5-6', 100, 50)]);
-    await usage.reportUsage(agent, first.id, [counts('claude-opus-5-6', 100, 50)]);
-    await usage.reportUsage(agent, first.id, [counts('claude-opus-5-6', 40, 70), counts('claude-haiku-5-5', 5)]);
+    await stored(agent, first.id, [counts('claude-opus-5-6', 100, 50)]);
+    await stored(agent, first.id, [counts('claude-opus-5-6', 100, 50)]);
+    await stored(agent, first.id, [counts('claude-opus-5-6', 40, 70), counts('claude-haiku-5-5', 5)]);
     await board.releaseClaim(agent, card.id, first.id);
     const second = await board.claimCard(agent, card.id);
-    await usage.reportUsage(agent, second.id, [counts('claude-opus-5-6', 1, 2)]);
+    await stored(agent, second.id, [counts('claude-opus-5-6', 1, 2)]);
 
     const rows = await usage.listUsage(max.db, ws.id);
     expect(rows.map((r) => [r.model, r.input, r.output])).toEqual([
@@ -202,18 +209,18 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
       Array.from({ length: 9 }, (_x, i) => counts(`model-${i}`, 1)),
     ];
     for (const report of bad)
-      expect([report, await usage.reportUsage(agent, claim.id, report as usage.ModelUsage[])]).toEqual([report, false]);
+      expect([report, await stored(agent, claim.id, report as usage.ModelUsage[])]).toEqual([report, false]);
     expect(await usage.listUsage(max.db, ws.id)).toEqual([]);
 
     // Eight models in all, over every report: a ninth is refused, the eight still grow.
     const eight = Array.from({ length: 8 }, (_x, i) => counts(`model-${i}`, 5_000_000_000));
-    expect(await usage.reportUsage(agent, claim.id, eight)).toBe(true);
-    expect(await usage.reportUsage(agent, claim.id, [counts('model-8', 1)])).toBe(false);
-    expect(await usage.reportUsage(agent, claim.id, [counts('model-0', 2, 3)])).toBe(true);
+    expect(await stored(agent, claim.id, eight)).toBe(true);
+    expect(await stored(agent, claim.id, [counts('model-8', 1)])).toBe(false);
+    expect(await stored(agent, claim.id, [counts('model-0', 2, 3)])).toBe(true);
     expect((await usage.listUsage(max.db, ws.id)).map((r) => [r.input, r.output])[0]).toEqual([5_000_000_000, 3]);
   });
 
-  test('every ending of a claim leaves ten minutes for its last report', async () => {
+  test('whatever ends a claim, later totals are refused with the time since, and its last ones taken for ten minutes', async () => {
     const max = await testUser('max');
     const { ws, card, done, ready, agent } = await measured(max);
     const endings: [string, (claimId: string) => Promise<unknown>][] = [
@@ -223,39 +230,52 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
       ['done', () => board.moveCard(agent, card.id, done.id)],
       ['archived', () => board.archiveCard(agent, card.id)],
     ];
-    let n = 0;
+    let total = 0;
     for (const [name, end] of endings) {
       const claim = await board.claimCard(agent, card.id);
+      const send = (input: number, closing?: boolean) =>
+        usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', input)], closing);
+      expect([name, await send(1)]).toEqual([name, { stored: true }]);
       await end(claim.id);
-      n += 1;
-      const ended = (await rowsOf(card.id)).find((r) => r.claim_id === claim.id)?.ended_at;
-      expect([name, Math.abs(Date.now() - (ended?.getTime() ?? 0)) < 60_000]).toEqual([name, true]);
-      expect([name, await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 1)])]).toEqual([name, true]);
+      const late = await send(99);
+      expect([name, late.stored]).toEqual([name, false]);
+      expect(late.ended_ms_ago).toBeWithin(0, 60_000);
+      expect([name, await send(2, true)]).toEqual([name, { stored: true }]);
       await endedAgo(claim.id, 9);
-      expect([name, await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 1)])]).toEqual([name, true]);
+      expect((await send(99)).ended_ms_ago).toBeWithin(9 * 60_000, 10 * 60_000);
+      expect([name, await send(3, true)]).toEqual([name, { stored: true }]);
+      const row = (await rowsOf(card.id)).find((r) => r.claim_id === claim.id)!;
+      // A last count is never later than its claim, so it can't pass for one of the next claim.
+      expect([name, row.last_reported_at]).toEqual([name, row.ended_at]);
       await endedAgo(claim.id, 11);
-      expect([name, await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 9)])]).toEqual([name, false]);
+      expect([name, await send(99, true)]).toEqual([name, { stored: false }]);
+      expect([name, await send(99)]).toEqual([name, { stored: false }]);
+      total += 3;
       if (name === 'taken over') await board.releaseClaim(max.db, card.id);
       if (name === 'done') await board.moveCard(max.db, card.id, ready.id);
     }
     // The archived card keeps its counts, one per claim.
-    expect((await usage.listUsage(max.db, ws.id)).map((r) => r.input)).toEqual([n]);
+    expect((await usage.listUsage(max.db, ws.id)).map((r) => r.input)).toEqual([total]);
   });
 
   test('an expired claim ended at its expiry, whether or not its row was swept, and whenever it was', async () => {
     const max = await testUser('max');
     const { ws, card, agent } = await measured(max);
     const claim = await board.claimCard(agent, card.id);
+    const send = (input: number, closing?: boolean) =>
+      usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', input)], closing);
     await expire(card.id, 9);
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 1)])).toBe(true);
+    const late = await send(99);
+    expect([late.stored, Math.floor(late.ended_ms_ago! / 60_000)]).toEqual([false, 9]);
+    expect(await send(1, true)).toEqual({ stored: true });
     await expire(card.id, 11);
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 2)])).toBe(false);
+    expect(await send(2, true)).toEqual({ stored: false });
     // The next claim's sweep deletes the row: the end it writes is the expiry, not now.
     const next = await board.nextCard(agent, ws.id);
     expect(next?.cardId).toBe(card.id);
     const [old] = await rowsOf(card.id);
     expect(Date.now() - old!.ended_at!.getTime()).toBeGreaterThan(10 * 60_000);
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 2)])).toBe(false);
+    expect(await send(2, true)).toEqual({ stored: false });
     expect((await usage.listUsage(max.db, ws.id)).map((r) => r.input)).toEqual([1]);
   });
 
@@ -268,7 +288,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const milestone = await board.createMilestone(max.db, ws.id, { name: 'First mission' });
     await board.updateCard(max.db, card.id, { milestoneId: milestone.id });
     const claim = await board.claimCard(agent, card.id);
-    await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 10), counts('claude-haiku-5-5', 3)]);
+    await stored(agent, claim.id, [counts('claude-opus-5-6', 10), counts('claude-haiku-5-5', 3)]);
 
     const rows = await usage.listUsage(ana.db, ws.id);
     expect(rows).toHaveLength(2);
@@ -309,13 +329,13 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const { ws, card, agent } = await measured(max);
     for (const model of ['claude-opus-5-6', 'claude-haiku-5-5']) {
       const claim = await board.claimCard(agent, card.id);
-      await usage.reportUsage(agent, claim.id, [counts(model, 1)]);
+      await stored(agent, claim.id, [counts(model, 1)]);
       await board.releaseClaim(agent, card.id, claim.id);
     }
-    const stored = (await rowsOf(card.id)).map((r) => r.last_reported_at!.getTime());
-    expect(new Set(stored).size).toBe(2);
+    const times = (await rowsOf(card.id)).map((r) => r.last_reported_at!.getTime());
+    expect(new Set(times).size).toBe(2);
     const shown = (await usage.listUsage(max.db, ws.id)).map((r) => Date.parse(r.last_reported_at));
-    expect(shown).toEqual([Math.max(...stored), Math.max(...stored)]);
+    expect(shown).toEqual([Math.max(...times), Math.max(...times)]);
   });
 
   test('a report writes no activity and does not renew the claim', async () => {
@@ -325,9 +345,27 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const activity = async () =>
       (await max.db.from('activity').select('id', { count: 'exact', head: true }).eq('workspace_id', ws.id)).count;
     const before = await activity();
-    await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 10)]);
+    await stored(agent, claim.id, [counts('claude-opus-5-6', 10)]);
     expect(await activity()).toBe(before);
     expect((await board.listClaims(max.db, ws.id))[0]?.expires_at).toBe(claim.expires_at);
+  });
+
+  test("a claim that ended with no report leaves its row only until the person's next claim", async () => {
+    const max = await testUser('max');
+    const { card, agent } = await measured(max);
+    const claims: string[] = [];
+    for (const reports of [true, false, false]) {
+      const claim = await board.claimCard(agent, card.id);
+      if (reports) await stored(agent, claim.id, [counts('claude-opus-5-6', 1)]);
+      await board.releaseClaim(agent, card.id, claim.id);
+      claims.push(claim.id);
+    }
+    const [reported, silent, recent] = claims as [string, string, string];
+    await endedAgo(reported, 11);
+    await endedAgo(silent, 11);
+    const next = await board.claimCard(agent, card.id);
+    // The recent one may still send its last totals.
+    expect((await rowsOf(card.id)).map((r) => r.claim_id)).toEqual([reported, recent, next.id]);
   });
 
   test('deleting your counts takes yours off every card, and a claim still held stores nothing more', async () => {
@@ -339,8 +377,8 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const anas = await grantedClient(ana, ws.id, REPORTER);
     const claim = await board.claimCard(agent, card.id);
     const herClaim = await board.claimCard(anas, hers.id);
-    await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 10)]);
-    await usage.reportUsage(anas, herClaim.id, [counts('claude-opus-5-6', 7)]);
+    await stored(agent, claim.id, [counts('claude-opus-5-6', 10)]);
+    await stored(anas, herClaim.id, [counts('claude-opus-5-6', 7)]);
     expect(await usage.countMyMeasuredCards(max.db)).toBe(1);
     await expect(usage.countMyMeasuredCards(agent)).rejects.toThrow('read costs from the web app');
     await expect(usage.deleteMyUsage(agent)).rejects.toThrow('delete your counts from the web app');
@@ -348,12 +386,12 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     await usage.deleteMyUsage(max.db);
     expect(await usage.countMyMeasuredCards(max.db)).toBe(0);
     expect((await usage.listUsage(max.db, ws.id)).map((r) => r.card_id)).toEqual([hers.id]);
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
+    expect(await stored(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
     await board.releaseClaim(agent, card.id, claim.id);
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
+    expect(await stored(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
     // The next claim counts again.
     const next = await board.claimCard(agent, card.id);
-    expect(await usage.reportUsage(agent, next.id, [counts('claude-opus-5-6', 1)])).toBe(true);
+    expect(await stored(agent, next.id, [counts('claude-opus-5-6', 1)])).toBe(true);
   });
 
   test('leaving a workspace stops reports at once and keeps the counts, which their person can still delete', async () => {
@@ -363,12 +401,12 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     await join(ws.id, ana.id);
     const agent = await grantedClient(ana, ws.id, REPORTER);
     const claim = await board.claimCard(agent, card.id);
-    await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 10)]);
+    await stored(agent, claim.id, [counts('claude-opus-5-6', 10)]);
     // No page removes a member yet, so the admin key does.
     const left = await adminClient().from('memberships').delete().eq('workspace_id', ws.id).eq('user_id', ana.id);
     expect(left.error).toBeNull();
 
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
+    expect(await stored(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
     expect((await usage.listUsage(max.db, ws.id)).map((r) => r.input)).toEqual([10]);
     expect(await usage.countMyMeasuredCards(ana.db)).toBe(1);
     await usage.deleteMyUsage(ana.db);
@@ -379,10 +417,10 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const max = await testUser('max');
     const { card, agent } = await measured(max);
     const claim = await board.claimCard(agent, card.id);
-    await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 10)]);
+    await stored(agent, claim.id, [counts('claude-opus-5-6', 10)]);
     await board.deleteCard(max.db, card.id);
     expect(await rowsOf(card.id)).toEqual([]);
-    expect(await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
+    expect(await stored(agent, claim.id, [counts('claude-opus-5-6', 20)])).toBe(false);
   });
 
   test("deleting an account keeps a shared card's tokens and forgets the person and the client", async () => {
@@ -392,7 +430,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     await join(ws.id, ana.id);
     const agent = await grantedClient(ana, ws.id, REPORTER);
     const claim = await board.claimCard(agent, card.id);
-    await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 10)]);
+    await stored(agent, claim.id, [counts('claude-opus-5-6', 10)]);
 
     await deleteMyAccount(ana.db);
     expect((await usage.listUsage(max.db, ws.id)).map((r) => r.input)).toEqual([10]);
@@ -407,7 +445,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     const { ws, card, agent } = await measured(max);
     await join(ws.id, ana.id);
     const claim = await board.claimCard(agent, card.id);
-    await usage.reportUsage(agent, claim.id, [counts('claude-opus-5-6', 10)]);
+    await stored(agent, claim.id, [counts('claude-opus-5-6', 10)]);
 
     const mine = (await exportMyData(max.db)) as { token_counts: { claim_id: string; models: unknown[] }[] };
     const { model, ...tokens } = counts('claude-opus-5-6', 10);
@@ -417,7 +455,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
     expect(((await exportMyData(ana.db)) as { token_counts: unknown[] }).token_counts).toEqual([]);
   });
 
-  test('a report and a release at once wait for each other, whichever comes first, and both land', async () => {
+  test('a report and a release at once wait for each other, whichever comes first, and the last totals land', async () => {
     const max = await testUser('max');
     const { ws, card, agent, clientId } = await measured(max);
     const { sql, open } = await twoSessions(max, clientId);
@@ -440,7 +478,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('token counts', () => {
         await b`commit`;
         a.release();
         b.release();
-        expect(done[first === 'report' ? 0 : 1]).toEqual([{ stored: true }]);
+        expect(done[first === 'report' ? 0 : 1]).toEqual([{ said: { stored: true } }]);
         const row = (await rowsOf(card.id)).find((r) => r.claim_id === claim.id);
         expect(row?.ended_at).not.toBeNull();
         expect(row?.last_reported_at).not.toBeNull();

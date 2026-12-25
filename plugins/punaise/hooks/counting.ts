@@ -99,8 +99,29 @@ export const putBack = (
   ended: ReadonlySet<string>,
 ): Claim[] => claims.filter((c) => !ended.has(c.id)).map((c) => larger(c, latest.get(c.id) ?? c));
 
-/** What `report_usage` is sent for a claim: its id, model names and counts, nothing else. */
-export const report = (claim: Claim) => ({
+/** A claim as it stood at a moment, by this machine's clock. */
+export type Moment = { at: number; claim: Claim };
+
+/** How long Punaise takes the last totals of a claim that ended. */
+const LAST_TAKEN_MS = 10 * 60_000;
+
+/** A claim's moments with one more, less those too old for Punaise to take. */
+export const remembered = (moments: readonly Moment[], moment: Moment): Moment[] => [
+  // The newest of the old ones stays: it still stands at the start of the ten minutes.
+  ...moments.filter((_, i) => (moments[i + 1] ?? moment).at > moment.at - LAST_TAKEN_MS),
+  moment,
+];
+
+/** The claim as it stood at `at`; undefined when nothing that old is remembered. */
+export const asOf = (moments: readonly Moment[], at: number): Claim | undefined =>
+  moments.findLast((m) => m.at <= at)?.claim;
+
+/**
+ * What `report_usage` is sent for a claim: its id, model names and counts, and whether these are the
+ * totals of a claim that ended, nothing else.
+ */
+export const report = (claim: Claim, isClosing = false) => ({
   claim_id: claim.id,
   models: Object.entries(claim.totals).map(([model, count]) => ({ model, ...count })),
+  ...(isClosing ? { closing: true } : {}),
 });

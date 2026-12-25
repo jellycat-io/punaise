@@ -1182,12 +1182,13 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
             cache_read: tokens,
           }),
         ),
+        closing: z.boolean().optional().describe('The claim ended, and these are its totals as it ended.'),
       },
       _meta: { ui: { visibility: ['app'] } },
     },
-    run('report_usage', async (a: { claim_id: string; models: ModelUsage[] }) => ({
-      stored: await reportUsage(db, a.claim_id, a.models),
-    })),
+    run('report_usage', (a: { claim_id: string; models: ModelUsage[]; closing?: boolean | undefined }) =>
+      reportUsage(db, a.claim_id, a.models, a.closing),
+    ),
   );
 
   const workspaceMilestone = { workspace_id: z.string().uuid(), milestone: milestoneInput };

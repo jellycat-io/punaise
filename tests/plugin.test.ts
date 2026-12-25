@@ -2,13 +2,16 @@
 // reply's tokens add up, and what a report carries. Its hooks run in Claude Code: `bun run test:plugin`.
 import { describe, expect, test } from 'bun:test';
 import {
+  asOf,
   CLAIM_TOOLS,
   claimChange,
   closed,
   counted,
   opened,
   putBack,
+  remembered,
   report,
+  type Moment,
   type Usage,
 } from '../plugins/punaise/hooks/counting.ts';
 import type { Claim } from '../plugins/punaise/types/index.d.ts';
@@ -24,6 +27,9 @@ const reply = (model: string, more: Partial<Usage> = {}): Usage => ({
   cache_creation_input_tokens: 10,
   ...more,
 });
+/** The claim after so many input tokens. */
+const of = (input: number) =>
+  claim(C1, { m: { input, output: 0, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 } });
 
 describe('which calls start or end a claim', () => {
   test('a claim starts only with the flag, for the server that answered', () => {
@@ -102,11 +108,24 @@ describe('what is counted', () => {
     expect(putBack([older], new Map(), new Set())).toEqual([older]);
   });
 
+  test('a claim is found as it stood at a moment, up to ten minutes back', () => {
+    const minute = 60_000;
+    let moments: Moment[] = [];
+    for (const at of [1, 2, 9, 13]) moments = remembered(moments, { at: at * minute, claim: of(at) });
+    // The first is of no use any more; the second still stands at the start of the ten minutes.
+    expect(moments.map((m) => m.at / minute)).toEqual([2, 9, 13]);
+    expect(asOf(moments, 12 * minute)).toEqual(of(9));
+    expect(asOf(moments, 9 * minute)).toEqual(of(9));
+    expect(asOf(moments, 9 * minute - 1)).toEqual(of(2));
+    expect(asOf(moments, minute)).toBeUndefined();
+  });
+
   test('a report carries the claim id, model names and counts, and nothing else', () => {
     const [held] = counted([claim(C1)], C1, reply('claude-opus-5-6'));
     expect(report(held!)).toEqual({
       claim_id: C1,
       models: [{ model: 'claude-opus-5-6', input: 1, output: 2, cache_write_5m: 10, cache_write_1h: 0, cache_read: 3 }],
     });
+    expect(report(held!, true)).toEqual({ ...report(held!), closing: true });
   });
 });

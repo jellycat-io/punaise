@@ -5,10 +5,24 @@
 import { atom, read, update } from 'claude-code';
 import type { EngineInterface, Register } from 'claude-code';
 import type { Claim } from '../types/index.d.ts';
-import { CLAIM_TOOLS, claimChange, closed, counted, opened, putBack, report } from './counting.ts';
+import {
+  asOf,
+  CLAIM_TOOLS,
+  claimChange,
+  closed,
+  counted,
+  opened,
+  putBack,
+  remembered,
+  report,
+  type Moment,
+} from './counting.ts';
 
 /** While Claude works, one round of reports at most every minute: Punaise limits requests by address. */
 const EVERY_MS = 60_000;
+
+/** The longest a turn's end waits for its report, in a run no app shows. */
+const LAST_WAIT_MS = 3000;
 
 // Kept with the conversation, so resuming and a compaction carry it. The shape is changed with the
 // type: a value an earlier version stored is then dropped.
@@ -16,7 +30,9 @@ const held = atom({ plugin: 'punaise', key: 'claims' } as const, [], { shape: 'c
 
 /** This process's own memory of each claim, which a rewind of the conversation does not undo. */
 const latest = new Map<string, Claim>();
-/** The claims that ended, and those of them whose last totals are still to send. */
+/** How each claim stood after each reply of the last minutes: a claim can end without this session. */
+const moments = new Map<string, Moment[]>();
+/** The claims that ended, and the last totals of those that Punaise does not have yet. */
 const ended = new Set<string>();
 const ending = new Map<string, Claim>();
 /** The totals last taken by Punaise, by claim: a claim whose totals differ has something to send. */
@@ -27,10 +43,12 @@ let isPlanned = false;
 const change = async ($: EngineInterface, to: (claims: Claim[]) => Claim[]) => {
   const claims = await update($, held, to, { lasts: 'transcript' });
   for (const claim of claims) latest.set(claim.id, claim);
+  return claims;
 };
 
 async function send($: EngineInterface, claim: Claim): Promise<void> {
-  const body = report(claim);
+  const isClosing = ending.get(claim.id) === claim;
+  const body = report(claim, isClosing);
   const totals = JSON.stringify(body.models);
   // An answer to older totals leaves the last ones of a claim that ended still to send.
   const settle = () => {
@@ -41,17 +59,25 @@ async function send($: EngineInterface, claim: Claim): Promise<void> {
     return;
   }
   try {
+    const now = await $.clock.now();
     const { content, isError } = await $.mcp.call(claim.server, 'report_usage', body, { asApp: true });
     if (isError || content[0]?.type !== 'text') return;
-    const { stored } = JSON.parse(content[0].text ?? '{}') as { stored?: boolean };
-    if (stored === undefined) return;
-    taken.set(claim.id, totals);
+    const said = JSON.parse(content[0].text ?? '{}') as { stored?: boolean; ended_ms_ago?: number };
+    if (said.stored === undefined) return;
+    if (said.stored) taken.set(claim.id, totals);
     settle();
-    // Refused for good: the claim ended elsewhere, or the box was unticked.
-    if (!stored) {
-      ending.delete(claim.id);
-      ended.add(claim.id);
-      await change($, (claims) => closed(claims, claim.id));
+    // Already ended here: its last totals are on their way, or sent.
+    if (said.stored || ended.has(claim.id)) return;
+    // Refused for good: the box was unticked, or the claim ended elsewhere. The totals just sent may
+    // then hold work done since, and those it ended with go instead. The time is taken from before the
+    // call, so the wait for its answer can only leave work out.
+    ended.add(claim.id);
+    await change($, (claims) => closed(claims, claim.id));
+    const last =
+      said.ended_ms_ago === undefined ? undefined : asOf(moments.get(claim.id) ?? [], now - said.ended_ms_ago);
+    if (last) {
+      ending.set(claim.id, last);
+      await send($, last);
     }
   } catch {
     // The next round sends these totals again, or larger ones.
@@ -86,7 +112,7 @@ async function sendInTurn($: EngineInterface): Promise<void> {
   });
 }
 
-/** Runs `work` on its own: no turn waits for it, and a headless run ends once it has finished. */
+/** Runs `work` on its own: no turn waits for it. */
 const aside = ($: EngineInterface, work: Promise<void>) =>
   $.session.waitUntil(
     work.catch(() => undefined),
@@ -128,7 +154,9 @@ export const register: Register = (on) => {
       const { usage } = reply;
       if (id && usage) {
         const claim = id;
-        await change($, (claims) => counted(claims, claim, usage));
+        const after = (await change($, (claims) => counted(claims, claim, usage))).find((c) => c.id === claim);
+        const at = await $.clock.now();
+        if (after) moments.set(claim, remembered(moments.get(claim) ?? [], { at, claim: after }));
         aside($, sendInTurn($));
       }
     } catch {
@@ -141,7 +169,12 @@ export const register: Register = (on) => {
   on('turn.complete', async ($, e, next) => {
     const done = await next(e);
     try {
-      if (e.agentId === undefined) aside($, sendAll($));
+      if (e.agentId === undefined) {
+        const sent = sendAll($);
+        aside($, sent);
+        // A headless run may end with this turn, and then takes no more calls to a server.
+        if ((await $.session.surfaces()).length === 0) await Promise.race([sent, $.clock.sleep(LAST_WAIT_MS)]);
+      }
     } catch {
       // Not sent.
     }

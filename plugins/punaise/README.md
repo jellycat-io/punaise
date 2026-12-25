@@ -19,12 +19,14 @@ turn, and when the claim ends. The card then shows what it cost at least.
 - **It asks no permission each time.** The plugin makes this one call itself, so permission prompts,
   rules and auto mode do not apply to it. Claude cannot use the tool. After a compaction, Claude
   Code's summary can name it.
-- **It never gets in the way.** It changes none of Claude's calls, and no turn waits for its own. A
-  report that fails is silent, and the next round carries the same totals or larger ones.
+- **It never gets in the way.** It changes none of Claude's calls, and no turn waits for its own,
+  except in a run no app shows (`claude -p`), whose turns end up to three seconds later. A report
+  that fails is silent, and the next round carries the same totals or larger ones.
 - **It counts for the session that claimed the card**, everything that session does while it holds
   it. With two cards held, each reply counts once, for the last one claimed. After a rewind to
-  before the claim it stops counting. When the claim ends on the web, or by running out, what the
-  session does in the next ten minutes at most can still count.
+  before the claim it stops counting. When the claim ends on the web, or by running out, the work
+  done since is left out. The one thing after an end that can count is what a subagent finishes while
+  the answer to the session's own release is on its way.
 - **It needs** Claude Code 2.1.287, or 2.1.286 in the desktop app, and a server whose name contains
   `punaise`, as this plugin's own does: it listens to no other, and trusts one with that name. It
   does not run in a desktop WSL session, in an SSH session when installed only locally, or where an
@@ -38,6 +40,7 @@ what was sent. [Privacy](https://punaise.jellycat.fr/privacy).
 
 `hooks/counting.ts` holds the rules as plain functions, tested by the repository's
 `tests/plugin.test.ts`. `hooks/register.ts` connects them to Claude Code, and `bun run test:plugin`
-validates the plugin and runs `tests/` in the installed Claude Code: run it after each Claude Code
-update, since the hooks it relies on are young. The test kit cannot rewind: to check that by hand,
-claim a card, rewind to a point after the claim, go on, and see that the card's count never drops.
+validates the plugin and runs `tests/` in the installed Claude Code. CI runs it in a pinned version, so
+run it here after each Claude Code update, since the hooks it relies on are young. The test kit cannot
+rewind: to check that by hand, claim a card, rewind to a point after the claim, go on, and see that the
+card's count never drops.

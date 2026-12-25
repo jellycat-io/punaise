@@ -48,7 +48,7 @@ describe('card cost', () => {
   test('once one card is measured, another says it is not', async () => {
     backend.usage = [usageOf(docs.id, 'claude-opus-5-6')];
     await openCard(fix.id);
-    expect(await cost()).toHaveTextContent(/Not measured.*No session that reports its usage has claimed this card\./);
+    expect(await cost()).toHaveTextContent(/Not measured.*This card has no token counts\./);
   });
 
   test('the amount, then the tokens of each model behind a button worked by keyboard', async () => {
@@ -93,8 +93,9 @@ describe('card cost', () => {
     expect(section).toHaveTextContent('Still running. Last count 6 minutes ago.');
   });
 
-  test('a claim on the web is not running, even when an ended one reports after it began', async () => {
-    backend.usage = [usageOf(fix.id, 'claude-opus-5-6', { last_reported_at: at(1) })];
+  test('a claim taken over on the web is not running, though the one it ended counted until that moment', async () => {
+    const takenOver = at(5);
+    backend.usage = [usageOf(fix.id, 'claude-opus-5-6', { last_reported_at: takenOver })];
     backend.details.set(fix.id, {
       ...detailOf(fix),
       claim: {
@@ -104,7 +105,7 @@ describe('card cost', () => {
         holder: ME,
         client_id: null,
         client_name: null,
-        claimed_at: at(5),
+        claimed_at: takenOver,
         expires_at: new Date(Date.now() + 3_600_000).toISOString(),
       } as never,
     });

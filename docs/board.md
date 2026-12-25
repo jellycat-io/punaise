@@ -136,7 +136,8 @@ public API prices. Punaise can't check a count, so it feeds no limit, alert, ord
 
 **Counting.** The Claude Code plugin (`plugins/punaise/README.md`) counts what its session uses after a
 claim answered with `report_usage: true`, and sends running totals through the MCP tool of that name.
-The tool is hidden from the model.
+The tool is hidden from the model in the clients that honour its `visibility`, Claude Code included. In
+another one, a model with the grant could send made-up totals for its own claim.
 
 **Storing.** A claim made by a client with the `report_usage` grant opens a row in `claim_usage`; a
 claim on the web, or without the grant, opens none, so it stores nothing. `report_usage()` takes totals
@@ -144,9 +145,14 @@ from that claim's person and client only:
 
 - each count keeps the larger of the stored and the sent one, so a repeat, a late report or a rewound
   session does no harm;
-- it takes them until ten minutes after the claim ends, which for an expired claim is its expiry;
+- once the claim has ended, by its session, on the web or by running out, it refuses later totals and
+  says how long ago that was; for ten minutes it still takes the claim's last ones, sent as `closing`;
 - at most 8 models, and whole counts up to five billion;
-- every refusal is the same `false`, which says nothing about someone else's claim.
+- every other refusal is the same `false`, which says nothing about someone else's claim.
+
+When a claim ends without its session, the plugin sends its totals as they stood at that moment, so the
+only work after an end that can count is what a subagent finishes while the answer to the session's own
+release is on its way.
 
 A report writes no activity row and doesn't renew the claim: one a minute would bury the card's history.
 `delete_my_usage()` writes none either.

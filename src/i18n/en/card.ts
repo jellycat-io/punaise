@@ -222,7 +222,7 @@ export default {
     heading: 'Cost',
     soFar: '{{amount}} so far',
     running: 'Still running. Last count {{ago}}.',
-    notMeasuredWhy: 'No session that reports its usage has claimed this card.',
+    notMeasuredWhy: 'This card has no token counts.',
     byModel: 'Tokens by model',
     input: 'Input',
     output: 'Output',

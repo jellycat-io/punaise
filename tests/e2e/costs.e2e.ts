@@ -85,7 +85,7 @@ for (const theme of THEMES) {
         { model: 'claude-nova-6', input: 900, output: 12_600, ...counts },
       ],
     });
-    expect([report.error, report.data]).toEqual([null, true]);
+    expect([report.error, report.data]).toEqual([null, { stored: true }]);
 
     await page.reload();
     const cost = page.getByRole('region', { name: 'Cost' });

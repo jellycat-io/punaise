@@ -1301,7 +1301,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "report_usage":
-{ Args: { "claim": string,"usage": Json }; Returns: boolean
+{ Args: { "claim": string,"closing"?: boolean,"usage": Json }; Returns: Json
                            },
 "set_card_labels":
 { Args: { "add"?: (string)[],"card": string,"remove"?: (string)[] }; Returns: {

@@ -98,7 +98,12 @@ describe('words', () => {
   });
 
   test('tokens are whole up to a million', () => {
-    expect([3120, 118_400, 18_600_000].map((n) => tokens(en, n))).toEqual(['3,120', '118,400', '18.6M']);
+    expect([3120, 118_400, 18_600_000, 18_690_000].map((n) => tokens(en, n))).toEqual([
+      '3,120',
+      '118,400',
+      '18.6M',
+      '18.6M',
+    ]);
     expect([3120, 18_600_000].map((n) => tokens(fr, n))).toEqual(['3\u202f120', '18,6\u00a0M']);
   });
 

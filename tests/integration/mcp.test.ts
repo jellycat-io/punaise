@@ -568,8 +568,10 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
 
     type Claimed = { claim: { id: string }; report_usage?: boolean };
     const model = { model: 'claude-opus-5-6', output: 1, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 };
-    const report = async (c: Client, claim: string, input: number) =>
-      json(await call(c, 'report_usage', { claim_id: claim, models: [{ ...model, input }] }));
+    const report = async (c: Client, claim: string, input: number, closing = false) =>
+      json(
+        await call(c, 'report_usage', { claim_id: claim, models: [{ ...model, input }], ...(closing && { closing }) }),
+      );
 
     const unticked = json(await call(plain, 'claim_card', { card: card.id })) as Claimed;
     expect(unticked).not.toHaveProperty('report_usage');
@@ -589,7 +591,8 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(json(await call(agent, 'move_card', { card: card.id, column: done.id }))).toMatchObject({
       claim_released: claimed.claim.id,
     });
-    expect(await report(agent, claimed.claim.id, 12)).toEqual({ stored: true });
+    expect(await report(agent, claimed.claim.id, 99)).toEqual({ stored: false, ended_ms_ago: expect.any(Number) });
+    expect(await report(agent, claimed.claim.id, 12, true)).toEqual({ stored: true });
     expect(json(await call(agent, 'move_card', { card: card.id, column: ready.id }))).not.toHaveProperty(
       'claim_released',
     );

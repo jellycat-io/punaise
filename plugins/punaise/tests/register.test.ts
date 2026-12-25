@@ -6,8 +6,13 @@ import { expect, mock, test, type Engine } from 'claude-code/testing';
 type Sent = { server: string; tool: string; args: Record<string, unknown>; asApp?: boolean };
 
 /** Stands for Claude Code and Punaise: every claim tool answers `answers[tool]`, each reply costs 1 token. */
-function engine(on: On, answers: Record<string, unknown>, stored: () => unknown = () => ({ stored: true })) {
+function engine(
+  on: On,
+  answers: Record<string, unknown>,
+  stored: (args: Sent['args']) => unknown = () => ({ stored: true }),
+) {
   const sent: Sent[] = [];
+  const surfaces = ['terminal'];
   const clock = mock.clock(on, { now: 1_000_000 });
   on('tool.call', ($, e) => {
     const text = JSON.stringify(answers[e.tool?.split('__').at(-1) ?? ''] ?? {});
@@ -32,6 +37,7 @@ function engine(on: On, answers: Record<string, unknown>, stored: () => unknown 
     } as never;
   });
   on('turn.complete', () => ({ text: '' }));
+  on('session.surfaces', () => ({ value: surfaces }) as never);
   const awaited: string[] = [];
   on('session.waitUntil', () => {
     awaited.push('waited');
@@ -39,10 +45,10 @@ function engine(on: On, answers: Record<string, unknown>, stored: () => unknown 
   });
   on('mcp.call', async ($, e) => {
     sent.push(e);
-    const text = JSON.stringify(await stored());
+    const text = JSON.stringify(await stored(e.args as Sent['args']));
     return { value: { content: [{ type: 'text', text }], isError: false } } as never;
   });
-  return { sent, clock, awaited };
+  return { sent, clock, awaited, surfaces };
 }
 
 const tool = ($: Engine, name: string, args: object = {}) =>
@@ -84,6 +90,8 @@ test('counts from the claim on, and sends the total through the server that made
     tool: 'report_usage',
     asApp: true,
   });
+  // The session ended the claim itself: only the last report says so.
+  expect(sent.map((s) => s.args.closing)).toEqual([undefined, undefined, true]);
   await reply($);
   await turnEnds($);
   await clock.advance(120_000);
@@ -186,6 +194,33 @@ test('a headless run waits for the sends at the end of a turn and at a release',
   expect(awaited.length).toBe(2);
 });
 
+test('in a run no app shows, a turn ends once its report is in, or after three seconds', async ($, on) => {
+  const answer = Promise.withResolvers<unknown>();
+  let isSlow = false;
+  const { sent, clock, surfaces } = engine(on, { claim_card: claimed(C1) }, () =>
+    isSlow ? answer.promise : { stored: true },
+  );
+  surfaces.length = 0;
+  await tool($, 'claim_card');
+  await reply($);
+  await reply($);
+  await turnEnds($);
+  expect(inputs(sent).at(-1)).toEqual([C1, [2]]);
+  isSlow = true;
+  await reply($);
+  let isOver = false;
+  const end = turnEnds($).then(() => (isOver = true));
+  await clock.advance(2900);
+  expect(isOver).toBe(false);
+  await clock.advance(200);
+  await end;
+  // In the terminal or an app, it ends at once.
+  surfaces.push('desktop');
+  await reply($);
+  await turnEnds($);
+  answer.resolve({ stored: true });
+});
+
 test('a claim Punaise no longer takes is dropped', async ($, on) => {
   const { sent, clock } = engine(on, { claim_card: claimed(C1) }, () => ({ stored: false }));
   await tool($, 'claim_card');
@@ -195,4 +230,86 @@ test('a claim Punaise no longer takes is dropped', async ($, on) => {
   await turnEnds($);
   await clock.settle();
   expect(sent.length).toBe(1);
+});
+
+test('a claim that ended elsewhere sends its totals as they stood then, and nothing done since', async ($, on) => {
+  let endedAt = Infinity;
+  const { sent, clock } = engine(on, { claim_card: claimed(C1) }, ({ closing }) => {
+    const ago = now - endedAt;
+    return ago < 0 || closing ? { stored: true } : { stored: false, ended_ms_ago: ago };
+  });
+  let now = 0;
+  const pass = async (ms: number) => {
+    now += ms;
+    await clock.advance(ms);
+  };
+  await tool($, 'claim_card');
+  await reply($);
+  await clock.settle();
+  // Two replies before the end, not sent yet, then two after it that the session can't tell apart.
+  await pass(10_000);
+  await reply($);
+  await reply($);
+  await pass(10_000);
+  endedAt = now;
+  await pass(10_000);
+  await reply($);
+  await reply($);
+  await turnEnds($);
+  await clock.settle();
+  expect(inputs(sent)).toEqual([
+    [C1, [1]],
+    [C1, [5]],
+    [C1, [3]],
+  ]);
+  expect(sent.map((s) => s.args.closing)).toEqual([undefined, undefined, true]);
+  await reply($);
+  await turnEnds($);
+  await pass(120_000);
+  expect(sent.length).toBe(3);
+});
+
+test('the last totals of a claim that ended elsewhere go again when they fail, and never give way to later ones', async ($, on) => {
+  const answers = [{ stored: true }, { stored: false, ended_ms_ago: 5000 }, null, { stored: true }];
+  const { sent, clock } = engine(on, { claim_card: claimed(C1) }, () => {
+    const answer = answers.shift();
+    if (!answer) throw new Error('down');
+    return answer;
+  });
+  await tool($, 'claim_card');
+  await reply($);
+  await clock.settle();
+  await reply($);
+  await clock.advance(10_000);
+  await reply($);
+  await turnEnds($);
+  await clock.settle();
+  await reply($);
+  await turnEnds($);
+  await clock.settle();
+  expect(inputs(sent)).toEqual([
+    [C1, [1]],
+    [C1, [3]],
+    [C1, [2]],
+    [C1, [2]],
+  ]);
+});
+
+test("a report refused because the session's own release overtook it leaves the last totals whole", async ($, on) => {
+  const first = Promise.withResolvers<unknown>();
+  const { sent, clock } = engine(on, { claim_card: claimed(C1), release_card: released }, ({ closing }) =>
+    closing ? { stored: true } : first.promise,
+  );
+  await tool($, 'claim_card');
+  await reply($);
+  await reply($);
+  await tool($, 'release_card', { claim_id: C1 });
+  first.resolve({ stored: false, ended_ms_ago: 0 });
+  await clock.settle();
+  await turnEnds($);
+  await clock.settle();
+  expect(inputs(sent)).toEqual([
+    [C1, [1]],
+    [C1, [2]],
+  ]);
 });

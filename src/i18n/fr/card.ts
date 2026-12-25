@@ -225,7 +225,7 @@ export default {
     heading: 'Coût',
     soFar: '{{amount}} pour l’instant',
     running: 'Toujours en cours. Dernier relevé {{ago}}.',
-    notMeasuredWhy: 'Aucune session qui transmet sa consommation n’a pris cette carte en charge.',
+    notMeasuredWhy: 'Cette carte n’a aucun relevé de tokens.',
     byModel: 'Tokens par modèle',
     input: 'Entrée',
     output: 'Sortie',

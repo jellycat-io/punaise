@@ -28,9 +28,9 @@ export function CardCost({ card, costs }: { card: CardDetail; costs: Costs }) {
       </SheetSection>
     );
   const cost = sumCost(usage);
-  // Running only if the claim held now is one that reports: an agent's, with a count newer than its
-  // start. A claim on the web never reports, though an ended one's last count can come after it.
-  const running = !!card.claim?.client_id && Date.parse(lastCount) >= Date.parse(card.claim.claimed_at);
+  // Running only if the claim held now is one that reports: its count is newer than its start. The last
+  // count of an ended claim is no later than its end, which a takeover makes the next one's start.
+  const running = card.claim !== null && Date.parse(lastCount) > Date.parse(card.claim.claimed_at);
   const amount = atLeast(tw, cost.total);
   return (
     <SheetSection heading={t('cost.heading')}>
