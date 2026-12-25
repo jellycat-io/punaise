@@ -197,7 +197,7 @@ export function Landing() {
             {t('transcript.heading')}
           </h2>
           <p className="mt-3 max-w-2xl text-muted-foreground">
-            <Trans t={t} i18nKey="transcript.intro" components={{ code: <Code /> }} />
+            <Trans t={t} i18nKey="transcript.intro" components={{ code: <Code />, en: <span lang="en" /> }} />
           </p>
           <SessionTranscript />
         </section>

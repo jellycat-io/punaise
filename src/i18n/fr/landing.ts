@@ -14,27 +14,27 @@ export default {
   },
   demo: {
     columns: {
-      ready: 'Prêt',
-      inProgress: 'En cours',
-      done: 'Terminé',
+      ready: 'Ready',
+      inProgress: 'In progress',
+      done: 'Done',
     },
-    card: 'Limiter le débit de l’endpoint MCP',
+    card: 'Import the gate address database',
     criteria: {
-      limit: '429 après 60 appels par minute',
-      header: 'Un en-tête Retry-After',
-      test: 'Un test couvre la limite',
+      load: 'Every known address loads',
+      glyphs: 'An address with a wrong glyph is refused',
+      test: 'A test covers a duplicate address',
     },
     still: {
-      ready: 'Importer des cartes depuis un CSV',
-      done: 'Rédiger la politique de confidentialité',
+      ready: 'Dial from the DHD when the computer is down',
+      done: 'Sound the alarm on an unscheduled off-world activation',
     },
     captions: {
-      ready: 'Prêt\u00a0: Limiter le débit de l’endpoint MCP, 3 critères.',
-      claimed: 'Claude Code appelle <tool>next_card</tool> et la reçoit. Prise en charge pour 4\u00a0heures.',
-      started: '<tool>move_card</tool> vers En cours. Critère 1 rempli, avec un lien vers le commit.',
-      linked: 'Pull request #42 liée. Vérifications en cours.',
+      ready: '<en>Ready</en>\u00a0: <en>Import the gate address database</en>, 3\u00a0critères.',
+      claimed: 'Claude Code appelle <en>next_card</en> et la reçoit. Prise en charge pour 4\u00a0heures.',
+      started: '<en>move_card</en> vers <en>In progress</en>. Critère 1 rempli, avec un lien vers le commit.',
+      linked: 'Pull request #198 liée. Vérifications en cours.',
       passing: 'Vérifications réussies. Critères 2 et 3 remplis.',
-      done: 'Les 3 critères sont remplis, donc <tool>move_card</tool> vers Terminé est accepté.',
+      done: 'Les 3 critères sont remplis, donc <en>move_card</en> vers <en>Done</en> est accepté.',
     },
     checksPassing: 'Vérifications réussies',
     checksRunning: 'Vérifications en cours',
@@ -44,7 +44,7 @@ export default {
   shots: {
     heading: 'Là où la dernière session s’est arrêtée',
     board: {
-      alt: 'Le tableau Stargate Command dans Punaise, en quatre colonnes : Backlog, Ready, In progress et Done. Dans Ready, « Lock chevron 7 » attend 1 carte, « Fix the power draw when the seventh chevron engages », en cours. À côté, « Check GDO codes before the iris opens » est urgente, a 2 critères remplis sur 3 et la pull request #214, et est prise en charge via Claude Code.',
+      alt: 'Le tableau Stargate Command dans Punaise, en quatre colonnes : Backlog, Ready, In progress et Done. Dans Ready, « Lock chevron 7 », urgente, attend 1 carte, « Fix the power draw when the seventh chevron engages », en cours. À côté, « Check GDO codes before the iris opens » est urgente, a 2 critères remplis sur 3 et la pull request #214, et est prise en charge via Claude Code.',
     },
     sheet: {
       alt: 'La fiche de « Check GDO codes before the iris opens », ouverte sur le tableau : sa description et ses critères d’acceptation, 2 remplis sur 3.',
@@ -71,25 +71,17 @@ export default {
     },
   },
   transcript: {
-    heading: 'Une session, en abrégé',
+    heading: 'Comment la session en est arrivée là',
     intro:
-      'Une session appelle <code>next_card</code>, reçoit la première carte de la colonne Prêt et la prend en charge pendant 4\u00a0heures. En voici une, raccourcie.',
+      'Une session demande du travail à <code>next_card</code> et reçoit la première carte de la colonne <en>Ready</en>, prise en charge pendant 4\u00a0heures. Voici, raccourcie, celle qui a laissé la carte ci-dessus.',
     calls: 'Appelle',
     refused: 'Refus\u00a0:',
     reply: 'Réponse\u00a0:',
     notes: {
-      next: 'En tête de la colonne Prêt. Personne d’autre ne la reçoit pendant 4\u00a0heures.',
-      tick: 'La coche porte sa preuve\u00a0: ici, le commit.',
-      link: 'Statut en direct une fois l’application GitHub installée sur le dépôt.',
-      refused: 'Impossible de sauter le travail par mégarde.',
-      moved: 'L’activité indique «\u00a0via Claude Code\u00a0».',
-    },
-    facts: {
-      dependencies:
-        'Une carte peut attendre jusqu’à 20 autres cartes. <code>next_card</code> la saute tant qu’elles ne sont pas terminées ou archivées.',
-      claims:
-        'Une prise en charge dure de 15\u00a0minutes à 12\u00a0heures, et chaque écriture de son détenteur la renouvelle.',
-      grants: 'Un client n’accède qu’aux espaces de travail et aux actions que vous cochez pour lui.',
+      next: '<en>Lock chevron 7</en> passerait avant, mais elle attend la correction de l’alimentation\u00a0: elle est sautée.',
+      refused:
+        'La base de données renvoie ce refus à tout client. Forcer le déplacement ne tient qu’à un argument, et la carte garderait le nombre de critères non remplis.',
+      handoff: 'Son étape suivante est le critère qui a fait refuser le déplacement.',
     },
   },
   connect: {

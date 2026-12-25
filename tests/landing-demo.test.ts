@@ -49,17 +49,17 @@ test('the demo card is the top of Ready and goes last in each column it is moved
   }
 });
 
-// `<tool>` marks a tool name, read as English in either language; the words around it are the text.
-const words = (message: string) => message.replace(/<\/?tool>/g, '');
+// `<en>` marks English words (a tool name, the board's own words) in either language.
+const words = (message: string) => message.replace(/<\/?en>/g, '');
 
 test('the captions read the same in English as before, and in French', () => {
   const en = tFor('en', 'landing');
   const fr = tFor('fr', 'landing');
   expect(DEMO_STEPS.map((s) => words(en(`demo.captions.${s.caption}`)))).toEqual([
-    'Ready: Rate limit the MCP endpoint, 3 criteria.',
+    'Ready: Import the gate address database, 3 criteria.',
     'Claude Code calls next_card and gets it. Claimed for 4 hours.',
     'move_card to In progress. Criterion 1 met, with a link to the commit.',
-    'PR #42 linked. Checks running.',
+    'PR #198 linked. Checks running.',
     'Checks passing. Criteria 2 and 3 met.',
     'All 3 met, so move_card to Done goes through.',
   ]);

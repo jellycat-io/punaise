@@ -19,7 +19,7 @@ export type DemoStep = {
 export const COLUMNS = ['ready', 'inProgress', 'done'] as const;
 
 /** The demo card's criteria, `demo.criteria.<key>`, in order. */
-export const DEMO_CRITERIA = ['limit', 'header', 'test'] as const;
+export const DEMO_CRITERIA = ['load', 'glyphs', 'test'] as const;
 
 export const DEMO_STEPS: readonly DemoStep[] = [
   { column: 0, claimed: false, met: 0, pr: 'none', caption: 'ready' },

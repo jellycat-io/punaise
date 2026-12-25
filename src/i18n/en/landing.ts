@@ -17,23 +17,23 @@ export default {
       inProgress: 'In progress',
       done: 'Done',
     },
-    card: 'Rate limit the MCP endpoint',
+    card: 'Import the gate address database',
     criteria: {
-      limit: '429 after 60 calls a minute',
-      header: 'A Retry-After header',
-      test: 'A test covers the limit',
+      load: 'Every known address loads',
+      glyphs: 'An address with a wrong glyph is refused',
+      test: 'A test covers a duplicate address',
     },
     still: {
-      ready: 'Import cards from a CSV',
-      done: 'Write the privacy notice',
+      ready: 'Dial from the DHD when the computer is down',
+      done: 'Sound the alarm on an unscheduled off-world activation',
     },
     captions: {
-      ready: 'Ready: Rate limit the MCP endpoint, 3 criteria.',
-      claimed: 'Claude Code calls <tool>next_card</tool> and gets it. Claimed for 4 hours.',
-      started: '<tool>move_card</tool> to In progress. Criterion 1 met, with a link to the commit.',
-      linked: 'PR #42 linked. Checks running.',
+      ready: 'Ready: <en>Import the gate address database</en>, 3 criteria.',
+      claimed: 'Claude Code calls <en>next_card</en> and gets it. Claimed for 4 hours.',
+      started: '<en>move_card</en> to In progress. Criterion 1 met, with a link to the commit.',
+      linked: 'PR #198 linked. Checks running.',
       passing: 'Checks passing. Criteria 2 and 3 met.',
-      done: 'All 3 met, so <tool>move_card</tool> to Done goes through.',
+      done: 'All 3 met, so <en>move_card</en> to Done goes through.',
     },
     checksPassing: 'Checks passing',
     checksRunning: 'Checks running',
@@ -43,7 +43,7 @@ export default {
   shots: {
     heading: 'Where the last session left off',
     board: {
-      alt: 'The Stargate Command board in Punaise, in four columns: Backlog, Ready, In progress and Done. In Ready, “Lock chevron 7” waits on 1 card, “Fix the power draw when the seventh chevron engages”, which is in progress. In In progress, below that card, “Check GDO codes before the iris opens” is urgent, has 2 of 3 criteria met and pull request #214, and is claimed via Claude Code.',
+      alt: 'The Stargate Command board in Punaise, in four columns: Backlog, Ready, In progress and Done. In Ready, “Lock chevron 7”, urgent, waits on 1 card, “Fix the power draw when the seventh chevron engages”, which is in progress. In In progress, below that card, “Check GDO codes before the iris opens” is urgent, has 2 of 3 criteria met and pull request #214, and is claimed via Claude Code.',
     },
     sheet: {
       alt: 'The sheet of “Check GDO codes before the iris opens”, open over the board: its description, and its acceptance criteria with 2 of 3 met.',
@@ -70,24 +70,17 @@ export default {
     },
   },
   transcript: {
-    heading: 'A session, abridged',
+    heading: 'How the session got there',
     intro:
-      'A session calls <code>next_card</code>, gets the top card in Ready and holds a claim on it for 4 hours. Here is one, shortened.',
+      'A session asks <code>next_card</code> for work and gets the top card in <en>Ready</en>, claimed for 4 hours. This is the one that left the card above, shortened.',
     calls: 'Calls',
     refused: 'Refused:',
     reply: 'Reply:',
     notes: {
-      next: 'Top of Ready. Nobody else gets it for 4 hours.',
-      tick: 'The tick carries its evidence: here, the commit.',
-      link: 'Live status once the GitHub App is on the repo.',
-      refused: 'It can’t skip the work by accident.',
-      moved: 'The activity says “via Claude Code”.',
-    },
-    facts: {
-      dependencies:
-        'A card can wait on up to 20 others. <code>next_card</code> skips it until they’re done or archived.',
-      claims: 'A claim lasts 15 minutes to 12 hours, and the holder’s own writes renew it.',
-      grants: 'A client reaches only the workspaces and actions you tick for it.',
+      next: '<en>Lock chevron 7</en> would come first, but it waits on the power fix, so it is skipped.',
+      refused:
+        'The database sends this to every client. Forcing the move is one argument away, and the card would keep the unmet count.',
+      handoff: 'Its next step is the criterion the move was refused for.',
     },
   },
   connect: {

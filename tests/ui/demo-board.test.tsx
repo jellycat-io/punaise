@@ -29,7 +29,7 @@ const CARD = '<card>';
 function columns() {
   const board = decoration()[0]!.firstElementChild!;
   return [...board.children].map((col) =>
-    [...col.children].map((el) => (el.textContent?.startsWith('Rate limit') ? CARD : el.textContent)),
+    [...col.children].map((el) => (el.textContent?.startsWith('Import the gate') ? CARD : el.textContent)),
   );
 }
 
@@ -38,7 +38,7 @@ const caption = () => screen.getByRole('figure').querySelector('figcaption')!.te
 describe('landing demo board', () => {
   test('each step that ends moves the card on, says the step, and the last loops back to the first', () => {
     render(<DemoBoard />);
-    expect(caption()).toBe('The demo, step 1 of 6: Ready: Rate limit the MCP endpoint, 3 criteria.');
+    expect(caption()).toBe('The demo, step 1 of 6: Ready: Import the gate address database, 3 criteria.');
     endStep();
     expect(caption()).toContain('step 2 of 6');
     expect(caption()).toContain('Claimed for 4 hours.');
@@ -51,22 +51,22 @@ describe('landing demo board', () => {
   test('the card leaves no gap: each column holds exactly its cards at every step', () => {
     render(<DemoBoard />);
     expect(columns()).toEqual([
-      ['Ready', CARD, 'Import cards from a CSV'],
+      ['Ready', CARD, 'Dial from the DHD when the computer is down'],
       ['In progress'],
-      ['Done', 'Write the privacy notice'],
+      ['Done', 'Sound the alarm on an unscheduled off-world activation'],
     ]);
     endStep();
     endStep();
     expect(columns()).toEqual([
-      ['Ready', 'Import cards from a CSV'],
+      ['Ready', 'Dial from the DHD when the computer is down'],
       ['In progress', CARD],
-      ['Done', 'Write the privacy notice'],
+      ['Done', 'Sound the alarm on an unscheduled off-world activation'],
     ]);
     for (let i = 2; i < DEMO_STEPS.length - 1; i++) endStep();
     expect(columns()).toEqual([
-      ['Ready', 'Import cards from a CSV'],
+      ['Ready', 'Dial from the DHD when the computer is down'],
       ['In progress'],
-      ['Done', 'Write the privacy notice', CARD],
+      ['Done', 'Sound the alarm on an unscheduled off-world activation', CARD],
     ]);
   });
 
@@ -108,7 +108,7 @@ describe('landing demo board', () => {
     expect(screen.queryByRole('button', { name: 'Pause the demo' })).not.toBeInTheDocument();
     expect(runningSegment()).toBeNull();
     const steps = within(screen.getByRole('figure')).getAllByRole('listitem');
-    expect(steps.map((li) => li.textContent)).toContain('PR #42 linked. Checks running.');
-    expect(columns()[2]).toEqual(['Done', 'Write the privacy notice', CARD]);
+    expect(steps.map((li) => li.textContent)).toContain('PR #198 linked. Checks running.');
+    expect(columns()[2]).toEqual(['Done', 'Sound the alarm on an unscheduled off-world activation', CARD]);
   });
 });

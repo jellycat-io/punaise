@@ -21,7 +21,7 @@ import { cn } from '@/lib/utils.ts';
 /** A step's caption; the tool names in it are English inside a French sentence too. */
 function Caption({ step }: { step: DemoCaption }) {
   const { t } = useTranslation('landing');
-  return <Trans t={t} i18nKey={`demo.captions.${step}`} components={{ tool: <span lang="en" /> }} />;
+  return <Trans t={t} i18nKey={`demo.captions.${step}`} components={{ en: <span lang="en" /> }} />;
 }
 
 const LAST = DEMO_STEPS.length - 1;
@@ -39,7 +39,7 @@ function PrBadge({ pr }: { pr: DemoStep['pr'] }) {
       )}
     >
       <GitPullRequest className="size-3" />
-      #42
+      #198
       <Glyph className="size-3" />
       <span>{passing ? t('demo.checksPassing') : t('demo.checksRunning')}</span>
     </span>
@@ -65,7 +65,9 @@ function DemoCard({ step }: { step: DemoStep }) {
         step.claimed && 'ring-2 ring-primary',
       )}
     >
-      <p className="text-sm leading-snug font-medium">{t('demo.card')}</p>
+      <p lang="en" className="text-sm leading-snug font-medium">
+        {t('demo.card')}
+      </p>
       <ul className="mt-2 space-y-1">
         {DEMO_CRITERIA.map((criterion, i) => (
           <li key={criterion} className="flex items-start gap-1.5 text-xs leading-tight text-muted-foreground">
@@ -77,7 +79,9 @@ function DemoCard({ step }: { step: DemoStep }) {
             >
               {i < step.met && <Check className="size-2.5" strokeWidth={3} />}
             </span>
-            <span className={cn(i < step.met && 'text-foreground')}>{t(`demo.criteria.${criterion}`)}</span>
+            <span lang="en" className={cn(i < step.met && 'text-foreground')}>
+              {t(`demo.criteria.${criterion}`)}
+            </span>
           </li>
         ))}
       </ul>
@@ -152,15 +156,17 @@ function Columns({ step, still }: { step: DemoStep; still: boolean }) {
         <DemoCard step={step} />
       </div>
     ) : (
-      <p key={name} data-flip={name} className={STILL_CARD}>
+      <p key={name} lang="en" data-flip={name} className={STILL_CARD}>
         {t(`demo.still.${name}`)}
       </p>
     );
   return (
-    <div ref={board} className="relative grid h-72 grid-cols-3 gap-3 overflow-hidden max-md:hidden">
+    <div ref={board} className="relative grid h-[22rem] grid-cols-3 gap-3 overflow-hidden max-md:hidden">
       {columnCards(step).map((cards, i) => (
         <div key={COLUMNS[i]} className="flex flex-col gap-2 rounded-lg bg-column p-2">
-          <p className="px-1 text-xs font-semibold text-muted-foreground">{t(`demo.columns.${COLUMNS[i]!}`)}</p>
+          <p lang="en" className="px-1 text-xs font-semibold text-muted-foreground">
+            {t(`demo.columns.${COLUMNS[i]!}`)}
+          </p>
           {cards.map(card)}
         </div>
       ))}
@@ -173,7 +179,7 @@ function Rail({ step }: { step: DemoStep }) {
   const { t } = useTranslation('landing');
   return (
     <div className="h-64 md:hidden">
-      <div className="relative grid grid-cols-3 rounded-full bg-column p-1 text-center text-xs font-semibold">
+      <div lang="en" className="relative grid grid-cols-3 rounded-full bg-column p-1 text-center text-xs font-semibold">
         <span
           className="absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-full bg-primary transition-transform duration-500 ease-out"
           style={{ transform: `translateX(${step.column * 100}%)` }}

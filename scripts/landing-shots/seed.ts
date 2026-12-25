@@ -149,7 +149,12 @@ export async function seed(locale: Locale): Promise<Seeded> {
   // Oldest first, so each column reads top to bottom in this order.
   await card(c.cartouche, backlog, [labels.dialing.id]);
   await card(c.log, backlog, [], { priority: 'low' });
-  const chevron = await card(c.chevron, ready.id, [labels.dialing.id], { milestoneId: abydos.id });
+  // Urgent and due before the claimed card, so only its open blocker keeps next_card off it.
+  const chevron = await card(c.chevron, ready.id, [labels.dialing.id], {
+    priority: 'urgent',
+    milestoneId: abydos.id,
+    dueOn: new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10),
+  });
   await card(c.dhd, ready.id, [labels.hardware.id], { priority: 'high', milestoneId: abydos.id });
   const power = await card(c.power, progress, [labels.hardware.id], { milestoneId: abydos.id });
   // In Ready until Claude Code takes it, so its activity shows the move.
