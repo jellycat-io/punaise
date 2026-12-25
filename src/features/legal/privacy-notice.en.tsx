@@ -38,10 +38,11 @@ export function PrivacyNoticeEn() {
           </li>
           <li>
             Token counts, if you turn them on for a client: how many tokens it used while it held a card, by model, and
-            when. To show what a card cost at least. Members of the workspace see the card&apos;s total without your
-            name, but the card&apos;s activity shows who claimed it. Punaise receives no prompt, answer or file this
-            way. The counts are deleted with the card, or when you delete them on your account page. If you delete your
-            account, they stay on the card with no link to you. Same legal basis.
+            when. To show what a card cost at least. Members of the workspace see the card&apos;s tokens by model, its
+            estimated cost and when they were counted, without your name, but the card&apos;s activity shows who claimed
+            it. Punaise receives no prompt, answer or file this way. The counts are deleted with the card, or when you
+            delete them on your account page. If you delete your account, they stay on the card with no link to you.
+            Same legal basis.
           </li>
           <li>
             Your notifications: worked out from the activity log, plus which ones you have read. To show what others,

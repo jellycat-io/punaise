@@ -41,10 +41,11 @@ export function PrivacyNoticeFr() {
           <li>
             Les relevés de tokens, si vous les activez pour un client&nbsp;: le nombre de tokens qu’il a utilisés
             pendant qu’il avait une carte en charge, par modèle, et quand. Pour indiquer ce qu’une carte a coûté au
-            moins. Les membres de l’espace de travail voient le total de la carte sans votre nom, mais l’activité de la
-            carte indique qui l’a prise en charge. Punaise ne reçoit ainsi ni demande, ni réponse, ni fichier. Les
-            relevés sont supprimés avec la carte, ou quand vous les supprimez sur votre page de compte. Si vous
-            supprimez votre compte, ils restent sur la carte sans lien avec vous. Même base légale.
+            moins. Les membres de l’espace de travail voient les tokens de la carte par modèle, son coût estimé et les
+            dates des relevés, sans votre nom, mais l’activité de la carte indique qui l’a prise en charge. Punaise ne
+            reçoit ainsi ni demande, ni réponse, ni fichier. Les relevés sont supprimés avec la carte, ou quand vous les
+            supprimez sur votre page de compte. Si vous supprimez votre compte, ils restent sur la carte sans lien avec
+            vous. Même base légale.
           </li>
           <li>
             Vos notifications&nbsp;: déduites du journal d’activité, et l’indication de celles que vous avez lues. Pour

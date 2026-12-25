@@ -188,7 +188,7 @@ export default {
       },
       report_usage: {
         label: 'Transmettre la consommation de tokens',
-        hint: 'envoyer le nombre de tokens qu’une session utilise pendant qu’elle a une carte en charge, par modèle. Chaque membre voit le total de la carte, et son activité indique qui l’a prise en charge. Uniquement avec le plugin Claude Code',
+        hint: 'envoyer le nombre de tokens qu’une session utilise pendant qu’elle a une carte en charge, par modèle. Chaque membre voit les tokens de la carte par modèle, son coût estimé et la date du dernier relevé, et l’activité de la carte indique qui l’a prise en charge. Uniquement avec le plugin Claude Code',
       },
     },
   },

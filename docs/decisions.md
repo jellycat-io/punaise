@@ -300,8 +300,10 @@ that no longer holds is in git, not here.
   clients apart, shows on Connections, the consent page and in the activity. (2026-12-25)
 - **The plugin counts tokens and sends them by itself.** That one call skips permission prompts,
   permission rules and auto mode's check. It carries only the claim's id, model names and token counts,
-  and only with the box ticked. Why: a total passed through Claude would cost a prompt each time and
-  could be wrong. The exception covers this call and nothing else. (2026-12-25)
+  and only with the box ticked. Why: the other way, a total that Claude copies into its own calls, was
+  measured too. It was right 28 times out of 28 and asked no prompt in auto mode, but it cost about 3%
+  more tokens, read an undocumented file and missed the work after Claude's last call. The exception
+  covers this call and nothing else. (2026-12-25)
 - **The rule for the counting tool is that Claude can't use it**, not that Claude never sees its name:
   after a compaction, Claude Code's own summary can name it. (2026-12-25)
 - **A report, or deleting one's counts, writes no activity row**, the one exception to "every write

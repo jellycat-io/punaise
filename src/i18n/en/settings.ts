@@ -184,7 +184,7 @@ export default {
       },
       report_usage: {
         label: 'Report token usage',
-        hint: "send how many tokens a session uses while it holds a card, by model. Every member sees the card's total, and its activity shows who claimed it. Claude Code's plugin only",
+        hint: "send how many tokens a session uses while it holds a card, by model. Every member sees the card's tokens by model, its estimated cost and when the last count came, and its activity shows who claimed it. Claude Code's plugin only",
       },
     },
   },

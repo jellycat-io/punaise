@@ -26,7 +26,7 @@ Each request carries a token that names you and the client. The database lets it
 
 ## Token counts
 
-With **Report token usage** ticked, Claude Code’s plugin sends token counts by itself, so each card can show what it cost at least. Every member of the workspace sees the card’s total without your name, but the card’s activity shows who claimed it. Unticking the box stops the next report. What was already sent stays on the cards until you delete it, on your Account page.
+With **Report token usage** ticked, Claude Code’s plugin sends token counts by itself, so each card can show what it cost at least. Every member of the workspace sees the card’s tokens by model, its estimated cost and when the last count came, without your name, but the card’s activity shows who claimed it. Unticking the box stops the next report. What was already sent stays on the cards until you delete it, on your Account page.
 
 ## Changing and revoking
 

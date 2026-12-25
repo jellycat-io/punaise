@@ -26,7 +26,7 @@ Chaque requête porte un jeton qui vous nomme, vous et le client. La base de don
 
 ## Les relevés de tokens
 
-Quand **Transmettre la consommation de tokens** est cochée, le plugin Claude Code envoie de lui-même le nombre de tokens utilisés, et chaque carte peut indiquer ce qu’elle a coûté au moins. Tous les membres de l’espace de travail voient le total de la carte sans votre nom, mais l’activité de la carte indique qui l’a prise en charge. Décocher la case arrête l’envoi dès le relevé suivant. Ce qui a déjà été envoyé reste sur les cartes jusqu’à ce que vous le supprimiez, sur votre page de compte.
+Quand **Transmettre la consommation de tokens** est cochée, le plugin Claude Code envoie de lui-même le nombre de tokens utilisés, et chaque carte peut indiquer ce qu’elle a coûté au moins. Tous les membres de l’espace de travail voient les tokens de la carte par modèle, son coût estimé et la date du dernier relevé, sans votre nom, mais l’activité de la carte indique qui l’a prise en charge. Décocher la case arrête l’envoi dès le relevé suivant. Ce qui a déjà été envoyé reste sur les cartes jusqu’à ce que vous le supprimiez, sur votre page de compte.
 
 ## Modifier et révoquer
 
