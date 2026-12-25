@@ -70,35 +70,60 @@ export async function expectAccessible(page: Page, label: string): Promise<void>
   // later, and goes on until no finite animation runs (one may start as another ends). A paused
   // animation changes nothing and never finishes, so only running ones are awaited. A page that
   // keeps starting them (the landing demo, unpaused with motion on) fails here, naming them.
-  await page.evaluate(async () => {
-    const deadline = performance.now() + 5000;
-    await new Promise(requestAnimationFrame);
-    await new Promise(requestAnimationFrame);
-    for (;;) {
-      const running = document
-        .getAnimations()
-        .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity);
-      if (running.length === 0) return;
-      if (performance.now() > deadline)
-        throw new Error(
-          `animations still running after 5 s: ${running
-            .map(
-              (a) =>
-                `${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? a.id} on ${(a.effect as KeyframeEffect | null)?.target?.tagName ?? '?'}`,
-            )
-            .join(', ')}`,
-        );
-      await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
+  // A fade that starts after the wait (a toast's timer running out) may still be read mid-way: a
+  // scan during which anything moved is taken again, at rest, up to three times.
+  let results: Awaited<ReturnType<AxeBuilder['analyze']>>;
+  for (let scans = 1; ; scans += 1) {
+    await page.evaluate(async () => {
+      const deadline = performance.now() + 5000;
       await new Promise(requestAnimationFrame);
-    }
-  });
-  // Base UI's focus guards take role="button" with no name in WebKit on Apple platforms, for
-  // VoiceOver's cursor, and axe reports aria-command-name. Upstream, not ours:
-  // https://github.com/mui/base-ui/blob/v1.10.0/packages/react/src/utils/popups/focus/FocusGuard.tsx
-  const results = await new AxeBuilder({ page })
-    .exclude('[data-base-ui-focus-guard]')
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-    .analyze();
+      await new Promise(requestAnimationFrame);
+      for (;;) {
+        const running = document
+          .getAnimations()
+          .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity);
+        if (running.length === 0) return;
+        if (performance.now() > deadline)
+          throw new Error(
+            `animations still running after 5 s: ${running
+              .map(
+                (a) =>
+                  `${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? a.id} on ${(a.effect as KeyframeEffect | null)?.target?.tagName ?? '?'}`,
+              )
+              .join(', ')}`,
+          );
+        await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
+        await new Promise(requestAnimationFrame);
+      }
+    });
+    await page.evaluate(() => {
+      const moved = { count: 0, note: () => (moved.count += 1) };
+      document.addEventListener('transitionrun', moved.note, true);
+      document.addEventListener('animationstart', moved.note, true);
+      (globalThis as { axeMotion?: typeof moved }).axeMotion = moved;
+    });
+    // Base UI's focus guards take role="button" with no name in WebKit on Apple platforms, for
+    // VoiceOver's cursor, and axe reports aria-command-name. Upstream, not ours:
+    // https://github.com/mui/base-ui/blob/v1.10.0/packages/react/src/utils/popups/focus/FocusGuard.tsx
+    results = await new AxeBuilder({ page })
+      .exclude('[data-base-ui-focus-guard]')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .analyze();
+    const moved = await page.evaluate(() => {
+      const watch = (globalThis as { axeMotion?: { count: number; note: () => number } }).axeMotion;
+      if (watch) {
+        document.removeEventListener('transitionrun', watch.note, true);
+        document.removeEventListener('animationstart', watch.note, true);
+      }
+      return (
+        (watch?.count ?? 0) > 0 ||
+        document
+          .getAnimations()
+          .some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)
+      );
+    });
+    if (!moved || scans === 3) break;
+  }
   const found = results.violations.map((v) => ({
     rule: v.id,
     impact: v.impact,

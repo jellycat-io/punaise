@@ -26,6 +26,8 @@ async function pin(page: Page, title: string) {
   await page.getByRole('textbox', { name: 'New card in Backlog' }).fill(title);
   await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: title })).toBeVisible();
+  // Until the sheet takes the focus, Escape still reaches the new card's field, which it cancels.
+  await expect.poll(() => page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))).toBe(true);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
 }
