@@ -34,7 +34,7 @@ import { Landing } from './pages.ts';
 import { useSession } from './session.ts';
 import { useSidebarState } from './sidebar-state.ts';
 import { useTitle } from './title.ts';
-import { WorkspacesProvider } from './workspaces-provider.tsx';
+import { MeContext } from './me.ts';
 
 /** The sidebar's toggle: a button named "Sidebar" with aria-expanded, its shortcut in a tooltip. */
 function SidebarToggle() {
@@ -212,7 +212,7 @@ function Shell({ handedOver }: { handedOver: boolean }) {
             {t('shell.skip')}
           </a>
           {shell ? (
-            <WorkspacesProvider userId={shell.user.id}>
+            <MeContext value={shell.user.id}>
               <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
                 <AppSidebar
                   session={shell}
@@ -225,7 +225,7 @@ function Shell({ handedOver }: { handedOver: boolean }) {
               <GlobalKeys />
               <CommandPalette userId={shell.user.id} />
               <ShortcutsSheet />
-            </WorkspacesProvider>
+            </MeContext>
           ) : (
             <div className="flex min-h-dvh">{content}</div>
           )}

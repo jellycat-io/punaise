@@ -3,6 +3,7 @@
 // dialog asking for the name. The labels are any member's; the rest is a workspace owner's, and the
 // database refuses anyone else (docs/decisions.md).
 import { ArrowLeft } from 'lucide-react';
+import { useMutation } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import {
@@ -146,21 +147,20 @@ function RenameForm(props: {
   const { reload } = useWorkspaces();
   const [name, setName] = useState(workspace.name);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const renaming = useMutation({ mutationFn: (next: string) => renameWorkspace(supabase, workspace.id, next) });
   const ids = { heading: useId(), name: useId(), error: useId() };
 
   async function rename(event: FormEvent) {
     event.preventDefault();
     const next = name.trim();
-    if (busy) return;
+    if (renaming.isPending) return;
     if (!next) return setError(t('workspaceSettings.nameRequired'));
     if (next === workspace.name) {
       setName(next);
       return setError(null);
     }
-    setBusy(true);
     try {
-      const renamed = await renameWorkspace(supabase, workspace.id, next);
+      const renamed = await renaming.mutateAsync(next);
       setName(renamed.name);
       setError(null);
       onRenamed(renamed);
@@ -169,8 +169,6 @@ function RenameForm(props: {
     } catch (e) {
       if (e instanceof NotFoundError) props.onVanished();
       else setError(sayError(e));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -216,12 +214,14 @@ function RepositoryForm(props: {
   const { workspace, onSaved } = props;
   const [value, setValue] = useState(workspace.repository ?? '');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const saving = useMutation({
+    mutationFn: (repository: string | null) => setWorkspaceRepository(supabase, workspace.id, repository),
+  });
   const field = useRef<HTMLInputElement>(null);
   const ids = { heading: useId(), field: useId(), hint: useId(), error: useId() };
 
   async function save(next: string) {
-    if (busy) return;
+    if (saving.isPending) return;
     const parsed = next.trim() === '' ? null : parseGithubRepository(next);
     if (parsed && !parsed.ok) {
       setError(t('repository.invalid'));
@@ -233,9 +233,8 @@ function RepositoryForm(props: {
       setValue(repository ?? '');
       return setError(null);
     }
-    setBusy(true);
     try {
-      const saved = await setWorkspaceRepository(supabase, workspace.id, repository);
+      const saved = await saving.mutateAsync(repository);
       setValue(saved.repository ?? '');
       setError(null);
       onSaved(saved);
@@ -247,8 +246,6 @@ function RepositoryForm(props: {
     } catch (e) {
       if (e instanceof NotFoundError) props.onVanished();
       else setError(sayError(e));
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -321,7 +318,7 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const deleting = useMutation({ mutationFn: () => deleteWorkspace(supabase, workspace.id) });
   // Once the workspace is gone, the page it was on goes too: focus moves to the workspace `/` opens.
   const deleted = useRef(false);
   // The dialog asks for typing first; Delete stays harmless until the name matches.
@@ -330,14 +327,13 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
 
   async function confirm(event: FormEvent) {
     event.preventDefault();
-    if (busy) return;
+    if (deleting.isPending) return;
     if (typed.trim() !== workspace.name) {
       setError(t('danger.mismatch'));
       return;
     }
-    setBusy(true);
     try {
-      await deleteWorkspace(supabase, workspace.id);
+      await deleting.mutateAsync();
       deleted.current = true;
       setOpen(false);
       notifySuccess(t('danger.deleted', { name: workspace.name }));
@@ -351,8 +347,6 @@ function DangerZone({ workspace, onVanished }: { workspace: Workspace; onVanishe
         setOpen(false);
         onVanished();
       } else setError(sayError(e));
-    } finally {
-      setBusy(false);
     }
   }
 

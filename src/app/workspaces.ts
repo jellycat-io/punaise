@@ -1,20 +1,29 @@
-// The signed-in person's workspaces, loaded once for the shell (workspaces-provider.tsx): the
-// sidebar and a signed-in `/` read the same list, and a workspace created from either shows in both.
-import { createContext, useContext } from 'react';
-import type { Workspace } from '@/db/board.ts';
+// The signed-in person's workspaces, one query for the shell: the sidebar, a signed-in `/`, the
+// board, settings and the palette read the same list, and a workspace made from any of them shows
+// in all.
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useCallback } from 'react';
+import { listWorkspaces, type Workspace } from '@/db/board.ts';
+import { useErrorMessage } from '@/lib/errors.ts';
+import { supabase } from '@/lib/supabase.ts';
+import { keys } from '@/query/keys.ts';
+import { refetchAfter } from '@/query/refresh.ts';
+import { useMe } from './me.ts';
 
 export type Workspaces = {
   /** Null while the first load runs. */
   workspaces: Workspace[] | null;
+  /** The last load's failure, while it is the last; the list loaded before it stays. */
   error: string | null;
-  /** Settles once the latest load, this one or a later one, has applied its answer or error. */
+  /** Settles once a load started now has answered, with the list or an error. */
   reload: () => Promise<void>;
 };
 
-export const WorkspacesContext = createContext<Workspaces | null>(null);
-
 export function useWorkspaces(): Workspaces {
-  const context = useContext(WorkspacesContext);
-  if (!context) throw new Error('useWorkspaces needs a WorkspacesProvider');
-  return context;
+  const me = useMe();
+  const sayError = useErrorMessage();
+  const client = useQueryClient();
+  const query = useQuery({ queryKey: keys.workspaces(me), queryFn: () => listWorkspaces(supabase) });
+  const reload = useCallback(() => refetchAfter(client, keys.workspaces(me)), [client, me]);
+  return { workspaces: query.data ?? null, error: query.error ? sayError(query.error) : null, reload };
 }

@@ -3,12 +3,14 @@
 import { describe, expect, test } from 'bun:test';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { ME, WORKSPACE_ID } from './fake-backend.ts';
+import { backend, ME, WORKSPACE_ID } from './fake-backend.ts';
+import { testQueryClient } from './query-client.ts';
 import type { Workspace } from '@/db/board.ts';
 
 const { WithQuery } = await import('./query.tsx');
 const { Home } = await import('@/features/workspaces/home.tsx');
-const { WorkspacesContext } = await import('@/app/workspaces.ts');
+const { MeContext } = await import('@/app/me.ts');
+const { keys } = await import('@/query/keys.ts');
 const { rememberWorkspace } = await import('@/app/last-workspace.ts');
 
 const SIDE = '00000000-0000-4000-8000-0000000000a2';
@@ -20,12 +22,13 @@ const workspace = (id: string, name: string): Workspace => ({
   repository: null,
 });
 
-function renderHome(workspaces: Workspace[], forwarded: string[] = []) {
+function renderHome(workspaces: Workspace[], forwarded: string[] = [], client = testQueryClient()) {
+  backend.workspaces = workspaces;
   render(
-    <WithQuery>
-      <WorkspacesContext value={{ workspaces, error: null, reload: async () => {} }}>
+    <WithQuery client={client}>
+      <MeContext value={ME.id}>
         <Home userId={ME.id} onForward={(id) => forwarded.push(id)} />
-      </WorkspacesContext>
+      </MeContext>
     </WithQuery>,
   );
 }
@@ -57,5 +60,16 @@ describe('signed-in home', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  test('`/` never opens a workspace from a cached list that a fresh load drops', async () => {
+    rememberWorkspace(ME.id, SIDE);
+    const client = testQueryClient();
+    // Cached from before: Side has gone since, deleted in another tab.
+    client.setQueryData(keys.workspaces(ME.id), [workspace(WORKSPACE_ID, 'Marrow'), workspace(SIDE, 'Side')]);
+    const forwarded: string[] = [];
+    renderHome([workspace(WORKSPACE_ID, 'Marrow')], forwarded, client);
+    await waitFor(() => expect(location.pathname).toBe(`/w/${WORKSPACE_ID}`));
+    expect(forwarded).toEqual([WORKSPACE_ID]);
   });
 });

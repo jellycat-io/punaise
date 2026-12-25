@@ -1,5 +1,6 @@
 // Creating a workspace: one form for the dialogs of the sidebar and of an empty `/`, a name and an
 // optional GitHub repository. A new workspace joins the shell's list and its board opens.
+import { useMutation } from '@tanstack/react-query';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -23,7 +24,10 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
   const [name, setName] = useState('');
   const [repository, setRepository] = useState('');
   const [refusal, setRefusal] = useState<Refusal | null>(null);
-  const [busy, setBusy] = useState(false);
+  const creating = useMutation({
+    mutationFn: (fields: { name: string; repository: string }) =>
+      createWorkspace(supabase, fields.name, fields.repository, currentLocale()),
+  });
   const repositoryField = useRef<HTMLInputElement>(null);
   const ids = { name: useId(), repository: useId(), hint: useId(), error: useId() };
 
@@ -36,9 +40,8 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
         return;
       }
     }
-    setBusy(true);
     try {
-      const workspace = await createWorkspace(supabase, name.trim(), repository, currentLocale());
+      const workspace = await creating.mutateAsync({ name: name.trim(), repository });
       setName('');
       setRepository('');
       setRefusal(null);
@@ -49,8 +52,6 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
       navigate(`/w/${workspace.id}`, { replace: currentPath() === '/' });
     } catch (e) {
       setRefusal({ field: 'name', message: sayError(e) });
-    } finally {
-      setBusy(false);
     }
   }
 
@@ -106,7 +107,7 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
         </p>
         {error('repository')}
       </div>
-      <Button type="submit" disabled={busy}>
+      <Button type="submit" disabled={creating.isPending}>
         {t('newWorkspace.create')}
       </Button>
     </form>

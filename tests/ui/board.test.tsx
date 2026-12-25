@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { backend, card, column, seed, WORKSPACE_ID } from './fake-backend.ts';
+import { backend, card, column, ME, seed, WORKSPACE_ID } from './fake-backend.ts';
 import { channels } from './fake-supabase.ts';
 
 // After the fakes: a static import would bind the real client before its mock is registered.
@@ -11,7 +11,7 @@ const { WithQuery } = await import('./query.tsx');
 const { Board } = await import('@/features/board/board.tsx');
 const { Toaster } = await import('@/components/ui/sonner');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
-const { WorkspacesContext } = await import('@/app/workspaces.ts');
+const { MeContext } = await import('@/app/me.ts');
 const { refused } = await import('@/db/refusal.ts');
 const { realtimeTrouble } = await import('@/query/realtime.ts');
 
@@ -21,12 +21,12 @@ const doing = column('Doing', 2);
 function renderBoard() {
   render(
     <WithQuery>
-      <WorkspacesContext value={{ workspaces: backend.workspaces, error: null, reload: async () => {} }}>
+      <MeContext value={ME.id}>
         <TooltipProvider>
           <Board workspaceId={WORKSPACE_ID} cardId={null} />
         </TooltipProvider>
         <Toaster />
-      </WorkspacesContext>
+      </MeContext>
     </WithQuery>,
   );
 }
@@ -134,11 +134,11 @@ describe('board realtime', () => {
   test('a board that goes leaves no channel in trouble, even when its channel was', async () => {
     const { unmount } = render(
       <WithQuery>
-        <WorkspacesContext value={{ workspaces: backend.workspaces, error: null, reload: async () => {} }}>
+        <MeContext value={ME.id}>
           <TooltipProvider>
             <Board workspaceId={WORKSPACE_ID} cardId={null} />
           </TooltipProvider>
-        </WorkspacesContext>
+        </MeContext>
       </WithQuery>,
     );
     await screen.findByRole('heading', { name: 'Marrow' });
