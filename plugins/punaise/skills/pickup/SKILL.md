@@ -21,7 +21,8 @@ The card: $ARGUMENTS
    `list_workspaces`) is this session's repository (`git remote get-url origin`); with none or
    several, ask which workspace. Then ask the person before calling `next_card`, because it claims
    the card it returns: "Claim the next ready card in <workspace>?". On their yes, call it with the
-   `workspace_id` (and a `milestone`, `label` or `column` they named). Its `card` is the card in
+   `workspace_id` (and a `milestone`, `label` or `column` they named). It claims for this session, so
+   only call it when this session does the work itself. Its `card` is the card in
    full, as `read_card` returns it; keep `claim.id`, which renewing and releasing need, and say
    which column it took the card from (`column_rule`: named, marked, or by the name Ready). With
    `card: null`, say so with its `skipped` counts (blocked, claimed, waiting on other cards, assigned to others) and stop. A
@@ -57,7 +58,9 @@ The card: $ARGUMENTS
    whom, through which client and until when; with `mine: true` it is this client's own (picked by
    `next_card`, or by an earlier session), and its `id` is the one to keep. Claimed by someone else, say so and ask before
    going on; never take it over (that is done on the web). Unclaimed, offer to claim it with
-   `claim_card`, so another session leaves it alone; keep the claim id it returns. The person's
+   `claim_card`, so another session leaves it alone; keep the claim id it returns. The session that
+   does the work claims, not one that hands it out: if this session is going to pass the work to
+   another, leave the card unclaimed and tell that session to claim it. The person's
    own writes on the card through this client renew the claim; a claim nobody renews ends after
    its lease (4 hours unless `minutes` says otherwise).
 7. Then ask whether to start on that step. With open cards it waits on, say that work may depend

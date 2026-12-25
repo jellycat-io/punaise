@@ -7,4 +7,5 @@ exact = true
 [test]
 # Component tests need the DOM preload and run apart, in `bun run test:ui`, whose own
 # --path-ignore-patterns replaces this list (end-to-end files end in .e2e.ts, which bun never runs).
-pathIgnorePatterns = ["tests/ui/**"]
+# The plugin's own tests run inside Claude Code: `bun run test:plugin`.
+pathIgnorePatterns = ["tests/ui/**", "plugins/**"]

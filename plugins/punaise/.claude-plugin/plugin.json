@@ -1,11 +1,13 @@
 {
   "name": "punaise",
-  "version": "0.2.4",
+  "version": "0.3.0",
   "displayName": "Punaise",
   "icon": "./icon.png",
+  "types": "./types/index.d.ts",
   "description": "Connect to Punaise, a corkboard for software projects, and pick up or hand off its cards",
   "author": { "name": "jellycat-io", "url": "https://github.com/jellycat-io" },
   "homepage": "https://punaise.jellycat.fr",
+  "privacyPolicyUrl": "https://punaise.jellycat.fr/privacy",
   "repository": "https://github.com/jellycat-io/punaise",
   "keywords": ["punaise", "kanban", "handoff", "claim", "mcp"]
 }

@@ -56,7 +56,7 @@ for its link).
      each handoff, so it does not run out mid-work; the session's own writes on the card renew it
      too;
    - the work stops here: offer to release it with `release_card`, so another session may pick the
-     card up. Moving the card to the done column or archiving it releases the claim by itself.
+     card up. Release last, after the comment, the ticks and the other changes. Moving the card to the done column or archiving it releases the claim by itself.
    A refusal that the claim "is no longer yours" means it ran out or someone took it over on the
    web: say who holds it now, and do not claim it back without asking.
 8. Report what was posted and changed (the criteria ticked, with their evidence), the criteria left
