@@ -173,6 +173,10 @@ export default {
         label: 'Manage the board',
         hint: 'add, rename, reorder and delete empty columns, mark the done and ready columns, and edit labels and milestones',
       },
+      report_usage: {
+        label: 'Report token usage',
+        hint: "send how many tokens a session uses while it holds a card, by model. Every member sees the card's total, and its activity shows who claimed it. Claude Code's plugin only",
+      },
     },
   },
   consent: {

@@ -283,15 +283,16 @@ export function claims(jwt: string): Record<string, unknown> {
 }
 
 /**
- * Two raw connections acting as `user` on the web (RLS, triggers and `auth.uid()` as PostgREST
- * sets them), so a test decides how two transactions interleave.
+ * Two raw connections acting as `user`, on the web or through `clientId` (RLS, triggers and
+ * `auth.uid()` as PostgREST sets them), so a test decides how two transactions interleave.
  */
-export async function twoSessions(user: { id: string }) {
+export async function twoSessions(user: { id: string }, clientId?: string) {
   const sql = new SQL(DB_URL, { max: 2 });
+  const token = JSON.stringify({ sub: user.id, role: 'authenticated', ...(clientId ? { client_id: clientId } : {}) });
   const open = async () => {
     const tx = await sql.reserve();
     await tx`begin`;
-    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, role: 'authenticated' })}, true)`;
+    await tx`select set_config('request.jwt.claims', ${token}, true)`;
     await tx`set local role authenticated`;
     return tx;
   };

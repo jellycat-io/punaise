@@ -289,6 +289,58 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"claim_usage": {
+                  Row: {
+                    "card_id": string,"claim_id": string,"client_id": string | null,"ended_at": string | null,"first_reported_at": string | null,"last_reported_at": string | null,"started_at": string,"user_id": string | null,"workspace_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "card_id": string,"claim_id": string,"client_id"?: string | null,"ended_at"?: string | null,"first_reported_at"?: string | null,"last_reported_at"?: string | null,"started_at": string,"user_id"?: string | null,"workspace_id": string
+                  }
+                  Update: {
+                    "card_id"?: string,"claim_id"?: string,"client_id"?: string | null,"ended_at"?: string | null,"first_reported_at"?: string | null,"last_reported_at"?: string | null,"started_at"?: string,"user_id"?: string | null,"workspace_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "claim_usage_card_id_fkey"
+      columns: ["card_id"]
+isOneToOne: false
+      referencedRelation: "cards"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "claim_usage_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "claim_usage_workspace_id_fkey"
+      columns: ["workspace_id"]
+isOneToOne: false
+      referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"claim_usage_models": {
+                  Row: {
+                    "cache_read": number,"cache_write_1h": number,"cache_write_5m": number,"claim_id": string,"input": number,"model": string,"output": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cache_read": number,"cache_write_1h": number,"cache_write_5m": number,"claim_id": string,"input": number,"model": string,"output": number
+                  }
+                  Update: {
+                    "cache_read"?: number,"cache_write_1h"?: number,"cache_write_5m"?: number,"claim_id"?: string,"input"?: number,"model"?: string,"output"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "claim_usage_models_claim_id_fkey"
+      columns: ["claim_id"]
+isOneToOne: false
+      referencedRelation: "claim_usage"
+      referencedColumns: ["claim_id"]
+    }
+                  ]
                 },"client_use": {
                   Row: {
                     "client_id": string,"last_used_at": string,"user_id": string
@@ -908,6 +960,9 @@ isOneToOne: false
 "cancel_github_link":
 { Args: { "nonce": string }; Returns: undefined
                            },
+"card_costs":
+{ Args: { "ws": string }; Returns: Json
+                           },
 "claim_card":
 { Args: { "card": string,"minutes"?: number }; Returns: {
               "card_id": string,
@@ -926,6 +981,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"claim_takes_usage":
+{ Args: { "claim": string }; Returns: boolean
+                           },
 "connected_clients":
 { Args: Record<PropertyKey, never>; Returns: {
               "client_id": string,"connected_at": string,"last_used_at": string,"redirect_uris": string
@@ -1044,6 +1102,9 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "delete_my_account":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"delete_my_usage":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "edit_client_grants":
@@ -1186,6 +1247,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"my_measured_cards":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "next_card":
 { Args: { "col"?: string,"label"?: string,"milestone"?: string,"mine"?: boolean,"minutes"?: number,"ws": string }; Returns: {
               "card_id": string,"claim_id": string,"column_id": string,"column_rule": string,"expires_at": string
@@ -1236,6 +1300,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"report_usage":
+{ Args: { "claim": string,"usage": Json }; Returns: boolean
+                           },
 "set_card_labels":
 { Args: { "add"?: (string)[],"card": string,"remove"?: (string)[] }; Returns: {
               "card_id": string,
@@ -1344,7 +1411,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "activity_source": "github","card_priority": "none"|"low"|"medium"|"high"|"urgent","checklist_kind": "task"|"criterion","checks_state": "passing"|"failing"|"running"|"none","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board"|"claim","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member","pr_state": "open"|"draft"|"merged"|"closed"
+            "activity_source": "github","card_priority": "none"|"low"|"medium"|"high"|"urgent","checklist_kind": "task"|"criterion","checks_state": "passing"|"failing"|"running"|"none","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board"|"claim"|"report_usage","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member","pr_state": "open"|"draft"|"merged"|"closed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1464,7 +1531,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "activity_source": ["github"],"card_priority": ["none", "low", "medium", "high", "urgent"],"checklist_kind": ["task", "criterion"],"checks_state": ["passing", "failing", "running", "none"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board", "claim"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"],"pr_state": ["open", "draft", "merged", "closed"]
+            "activity_source": ["github"],"card_priority": ["none", "low", "medium", "high", "urgent"],"checklist_kind": ["task", "criterion"],"checks_state": ["passing", "failing", "running", "none"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board", "claim", "report_usage"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"],"pr_state": ["open", "draft", "merged", "closed"]
           }
         }
 } as const

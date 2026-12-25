@@ -177,6 +177,10 @@ export default {
         label: 'Gérer le tableau',
         hint: 'ajouter, renommer, réordonner et supprimer les colonnes vides, désigner la colonne des cartes terminées et celle des cartes prêtes, et modifier les étiquettes et les jalons',
       },
+      report_usage: {
+        label: 'Transmettre la consommation de tokens',
+        hint: 'envoyer le nombre de tokens qu’une session utilise pendant qu’elle a une carte en charge, par modèle. Chaque membre voit le total de la carte, et son activité indique qui l’a prise en charge. Uniquement avec le plugin Claude Code',
+      },
     },
   },
   consent: {
