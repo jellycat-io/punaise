@@ -424,12 +424,10 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const cardById = (id: string) => data.cards.find((c) => c.id === id);
   const canDelete = (card: Pick<Card, 'created_by'>) => data.me.owner || card.created_by === data.me.id;
 
-  /**
-   * Gone from the board: focus moves to the Archived button, where it can be found again. Leaving
-   * the card's URL fetches the board, so no reload here.
-   */
+  /** Gone from the board: focus moves to the Archived button, where it can be found again. */
   function archived(card: Card) {
     navigate(board);
+    void reload();
     // Not focusCard: the tile is still drawn until the reload lands, and focus would drop with it.
     requestAnimationFrame(() => document.getElementById(archivedButtonId)?.focus());
     notifySuccess(t('board.cardArchived'), {
@@ -696,9 +694,10 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           }}
           onArchived={archived}
           // The deleted card's entry leaves the history, so Back does not land on a copy of the board.
-          onDeleted={() =>
-            leaveCard(board, () => requestAnimationFrame(() => document.getElementById(headingId)?.focus()))
-          }
+          onDeleted={() => {
+            leaveCard(board, () => requestAnimationFrame(() => document.getElementById(headingId)?.focus()));
+            void reload();
+          }}
         />
       )}
     </div>

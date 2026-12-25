@@ -18,12 +18,12 @@ const { realtimeTrouble } = await import('@/query/realtime.ts');
 const backlog = column('Backlog', 1);
 const doing = column('Doing', 2);
 
-function renderBoard() {
+function renderBoard(cardId: string | null = null) {
   render(
     <WithQuery>
       <MeContext value={ME.id}>
         <TooltipProvider>
-          <Board workspaceId={WORKSPACE_ID} cardId={null} />
+          <Board workspaceId={WORKSPACE_ID} cardId={cardId} />
         </TooltipProvider>
         <Toaster />
       </MeContext>
@@ -147,5 +147,18 @@ describe('board realtime', () => {
     // The CLOSED the removal reports comes after the board has gone.
     await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
     expect(realtimeTrouble.get().size).toBe(0);
+  });
+});
+
+describe('a workspace that went', () => {
+  test('with a card open, the page leaves for `/` and says the workspace went, not the card', async () => {
+    const [first] = backend.cards;
+    history.replaceState(null, '', `/w/${WORKSPACE_ID}/c/${first?.id}`);
+    // The person is no longer a member: the workspace and its cards are out of reach.
+    backend.workspaces = [];
+    renderBoard(first?.id ?? null);
+    await waitFor(() => expect(location.pathname).toBe('/'));
+    expect(await screen.findByText('That workspace was deleted, or you are no longer a member.')).toBeInTheDocument();
+    expect(screen.queryByText('That card was deleted, or you can no longer see it.')).not.toBeInTheDocument();
   });
 });
