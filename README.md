@@ -55,7 +55,7 @@ or its link.
 | `claim` | `next_card`, `claim_card`, `renew_claim`, `release_card` |
 | `manage_cards` | `update_card`, `move_card`, `archive_card`, `add_checklist_item`, `update_checklist_item`, `remove_checklist_item`, `add_dependency`, `remove_dependency` |
 | `manage_board` | `create_column`, `update_column`, `move_column`, `delete_column`, `create_label`, `update_label`, `delete_label`, `create_milestone`, `update_milestone` |
-| `report_usage` | `report_usage`, which Claude Code's plugin calls by itself and the model can't |
+| `report_usage` | `report_usage`, for Claude Code's plugin alone: clients that honour the tool's visibility, Claude Code included, hide it from the model |
 
 Every tool also needs `read`, except `claim_card`, `renew_claim`, `release_card` and `report_usage`. No tool deletes a
 card or touches a workspace itself.
@@ -102,7 +102,8 @@ in Safari a click doesn't give a button the focus, but WebKit on Linux does give
 only when the WebKit run happens on a Mac.
 
 After a migration, `bun run db:types` regenerates the database types. The plugin is validated and
-tested in the installed Claude Code by hand: `bun run test:plugin`.
+tested in Claude Code, which CI pins: `bun run test:plugin` uses the installed one, so run it by hand
+after a Claude Code update.
 
 **What the first version proved.** A person creates a card in the browser. Claude Code reads it through
 MCP and records what changed, what was decided and the next step. A fresh Codex session, given only the

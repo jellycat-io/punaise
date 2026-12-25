@@ -22,6 +22,26 @@ jobs:
         env:
           VITE_SUPABASE_URL: http://127.0.0.1:54321
           VITE_SUPABASE_PUBLISHABLE_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+  plugin:
+    # The Claude Code plugin's own tests, in Claude Code's test kit, which needs no login. Dependabot
+    # does not see the version pinned here: raise it by hand.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.5
+      # Claude Code's Linux binary, from its npm package, which runs no install script. In a folder of
+      # its own, so the project's dependencies stay what the lockfile says, under the same release-age guard.
+      - run: |
+          mkdir "$RUNNER_TEMP/claude-code" && cp bunfig.toml "$RUNNER_TEMP/claude-code" && cd "$RUNNER_TEMP/claude-code" && echo '{}' > package.json
+          bun add --exact @anthropic-ai/claude-code-linux-x64@2.1.358
+          echo "$PWD/node_modules/@anthropic-ai/claude-code-linux-x64" >> "$GITHUB_PATH"
+      - run: test "$(claude --version)" = "2.1.358 (Claude Code)"
+      - run: bun run test:plugin
   database:
     # The access rules, the MCP flow and the end-to-end suite against a real local Supabase.
     runs-on: ubuntu-latest
