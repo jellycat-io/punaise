@@ -9,7 +9,7 @@ map is `README.md`, the rulings are in `docs/decisions.md`, the auth model is `d
 
 Everything technical is in English (code, comments, test names, messages, keys, enum values, file
 names, docs). The app's own text is English and French: catalogues in `src/i18n/`, the public
-pages' French under `/fr`, the app's pages in the reader's chosen language (`docs/plans/i18n.md`). Both are short, plain, no exclamation marks, with "vous" and French
+pages' French under `/fr`, the app's pages in the reader's chosen language (`docs/web.md`). Both are short, plain, no exclamation marks, with "vous" and French
 typography in French. The MCP text agents read stays English.
 
 Project rules:
@@ -25,7 +25,7 @@ Project rules:
   token, never taken from a request body, and every write leaves an activity row.
 - A schema change is a new migration, then `bun run db:types`; a migration already committed is
   never edited once it has run anywhere but this machine.
-- V1 was the handoff loop; the README's acceptance test records what it proved. Every feature
+- V1 was the handoff loop; the README's "What the first version proved" says what it showed. Every feature
   after it is the owner's call when it comes up.
 - Decisions are the owner's. Where the brief is silent or unclear, a session reports what it found
   and the options; the owner rules, and the ruling goes into `docs/decisions.md` with its date and
