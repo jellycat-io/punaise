@@ -8,6 +8,7 @@ import { z } from 'zod';
 import app from '../package.json' with { type: 'json' };
 import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
+import { claimTakesUsage, reportUsage, type ModelUsage } from '../src/db/usage.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
 import { DUES, EMPTY_VIEW, PRIORITY_ORDER, SORTS, type CardView } from '../src/domain/card-filter.ts';
 import { isEvidenceUrl, unmetCriteria } from '../src/domain/criteria.ts';
@@ -357,6 +358,9 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           until: k.expires_at,
           ...(ownClaim(k) ? { id: k.id, mine: true } : {}),
         };
+  /** The caller's own claim, by id, that finishing its card has just released. */
+  const releasedClaim = (k: board.Claim | null): { claim_released?: string } =>
+    k !== null && ownClaim(k) ? { claim_released: k.id } : {};
   /** A card's milestone as `{id, name}`, or null. */
   const namedMilestone = async (c: board.Card, look: Lookup) => {
     if (!c.milestone_id) return null;
@@ -721,7 +725,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         'Moves a card to another column of its workspace, last in it. Moving a card into the done column while any ' +
         'of its acceptance criteria is unmet is refused, with the unmet ones named: tick each with evidence first ' +
         '(update_checklist_item). `force: true` moves it anyway, and the card records how many were unmet; use it only ' +
-        'when the person asked for it. Needs the manage_cards grant.',
+        'when the person asked for it. The done column also releases your claim on the card (`claim_released`). ' +
+        'Needs the manage_cards grant.',
       inputSchema: {
         card: cardInput,
         column: columnInput,
@@ -730,16 +735,19 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     },
     run('move_card', async ({ card, column, force }: { card: string; column: string; force?: boolean | undefined }) => {
       const current = await board.readCard(db, cardRef(card));
-      const target = await columnByName(db, current.workspace_id, column);
+      const target = findColumn(await board.listColumns(db, current.workspace_id), column);
       try {
         const moved = await board.moveCardBetween(
           db,
           current.id,
-          target,
+          target.id,
           { above: null, below: null },
           { force: force === true },
         );
-        return summary(moved);
+        return {
+          ...summary(moved),
+          ...(target.done && current.column_id !== target.id ? releasedClaim(current.claim) : {}),
+        };
       } catch (e) {
         const unmet = unmetCriteria(current.criteria);
         if (
@@ -1002,6 +1010,19 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     ),
   );
 
+  /**
+   * `report_usage: true` when a new claim takes token counts: what tells the Claude Code plugin to
+   * count. The claim is made by then, so a failed lookup leaves the flag out rather than fail the call.
+   */
+  const usageFlag = async (claimId: string): Promise<{ report_usage?: true }> => {
+    try {
+      return (await claimTakesUsage(db, claimId)) ? { report_usage: true } : {};
+    } catch (error) {
+      config.log?.(`usage flag failed ${quote(String(error))}`);
+      return {};
+    }
+  };
+
   const minutesInput = z
     .number()
     .int()
@@ -1021,7 +1042,8 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         'by_name), the top card by priority, then due date, then the board order, skipping blocked cards, claimed ' +
         "cards (this client's own included), cards waiting on an open blocker (one outside the done column and not " +
         "archived) and cards assigned to someone else (with `assignee: me`, only the caller's own). Optional " +
-        '`milestone` and `label` narrow it. Keep the returned claim id: renew_claim and release_card need it. With no ' +
+        '`milestone` and `label` narrow it. Claim from the session that does the work, not from one that hands it ' +
+        'out. Keep the returned claim id: renew_claim and release_card need it. With no ' +
         'card left, `card` is null and `skipped` counts why, each card once, in the order blocked, claimed, waiting, ' +
         'assigned_to_others (with `assignee: me`, `unassigned` too). Needs the read and claim grants.',
       inputSchema: {
@@ -1061,6 +1083,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
           return {
             card: await cardOut(picked.cardId),
             claim: { id: picked.claimId, until: picked.expiresAt },
+            ...(await usageFlag(picked.claimId)),
             column: { id: column.id, name: column.name },
             column_rule: picked.columnRule,
           };
@@ -1100,12 +1123,14 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       description:
         'Claims a card so other sessions leave it alone, for `minutes` (4 hours by default). Refused, naming the ' +
         "holder, when the card is claimed, this client's own claims included. Returns the claim id, which " +
-        'renew_claim and release_card need. Your own writes on the card renew the claim too. Needs the claim grant.',
+        'renew_claim and release_card need. Claim from the session that does the work, not from one that hands it ' +
+        'out. Your own writes on the card renew the claim too. Needs the claim grant.',
       inputSchema: { card: cardInput, minutes: minutesInput.optional() },
     },
-    run('claim_card', async (a: { card: string; minutes?: number | undefined }) =>
-      claimResult(await board.claimCard(db, cardRef(a.card), a.minutes)),
-    ),
+    run('claim_card', async (a: { card: string; minutes?: number | undefined }) => {
+      const claim = await board.claimCard(db, cardRef(a.card), a.minutes);
+      return { ...claimResult(claim), ...(await usageFlag(claim.id)) };
+    }),
   );
 
   server.registerTool(
@@ -1133,6 +1158,36 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       await board.releaseClaim(db, cardRef(a.card), a.claim_id);
       return { released: true };
     }),
+  );
+
+  // For the Claude Code plugin's own code, which counts while the session holds a claim. `visibility`
+  // keeps it out of the model's tools in the clients that honour it; elsewhere it lists, and a call
+  // stores nothing without the grant. The bounds are the database's (`private.usage_valid`), so a
+  // report out of them answers `stored: false` like any other refusal.
+  const tokens = z.number();
+  server.registerTool(
+    'report_usage',
+    {
+      description:
+        "Called by Punaise's Claude Code plugin itself, not by the model: a claim's running token totals, by model.",
+      inputSchema: {
+        claim_id: claimIdInput,
+        models: z.array(
+          z.object({
+            model: z.string(),
+            input: tokens,
+            output: tokens,
+            cache_write_5m: tokens,
+            cache_write_1h: tokens,
+            cache_read: tokens,
+          }),
+        ),
+      },
+      _meta: { ui: { visibility: ['app'] } },
+    },
+    run('report_usage', async (a: { claim_id: string; models: ModelUsage[] }) => ({
+      stored: await reportUsage(db, a.claim_id, a.models),
+    })),
   );
 
   const workspaceMilestone = { workspace_id: z.string().uuid(), milestone: milestoneInput };
@@ -1412,10 +1467,14 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'Archives a card: it leaves the board and search, keeps its comments and links, and a person can restore ' +
-        'it from the web app. Needs the manage_cards grant. There is no tool to delete a card.',
+        'it from the web app. Archiving releases your claim on it (`claim_released`). Needs the manage_cards grant. ' +
+        'There is no tool to delete a card.',
       inputSchema: { card: cardInput },
     },
-    run('archive_card', async ({ card }: { card: string }) => summary(await board.archiveCard(db, cardRef(card)))),
+    run('archive_card', async ({ card }: { card: string }) => {
+      const { id, claim } = await board.readCard(db, cardRef(card));
+      return { ...summary(await board.archiveCard(db, id)), ...releasedClaim(claim) };
+    }),
   );
 }
 

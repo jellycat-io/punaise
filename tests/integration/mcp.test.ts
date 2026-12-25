@@ -7,6 +7,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import app from '../../package.json' with { type: 'json' };
 import * as board from '../../src/db/board.ts';
+import { listUsage } from '../../src/db/usage.ts';
 import { EMPTY_VIEW } from '../../src/domain/card-filter.ts';
 import { cardLink } from '../../src/domain/card-ref.ts';
 import { createMcpHandler } from '../../server/mcp.ts';
@@ -545,6 +546,68 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
         await call(planner, 'update_column', { workspace_id: marrow.id, column: doing.name, done: true, ready: false }),
       ),
     ).toMatchObject({ id: doing.id, done: true, ready: false });
+  });
+
+  test('token counts over MCP: the flag on a claim, the report hidden from the model, and refusals that say nothing', async () => {
+    const max = await testUser('max');
+    const ws = await board.createWorkspace(max.db, 'Stargate Command');
+    const [, ready, , done] = await board.listColumns(max.db, ws.id);
+    if (!ready || !done) throw new Error('a new workspace has four columns');
+    await board.setReadyColumn(max.db, ws.id, ready.id);
+    await board.setDoneColumn(max.db, ws.id, done.id);
+    const card = await board.createCard(max.db, { workspaceId: ws.id, title: 'Dial Abydos', columnId: ready.id });
+    const agent = await connect(
+      (await grantedClient(max, 'Claude Code', ws.id, ['read', 'claim', 'manage_cards', 'report_usage'])).token,
+    );
+    const plain = await connect((await grantedClient(max, 'Codex', ws.id, ['read', 'claim'])).token);
+
+    const { tools } = await plain.listTools();
+    expect(tools.filter((t) => '_meta' in t).map(({ name, ...t }) => [name, t['_meta']])).toEqual([
+      ['report_usage', { ui: { visibility: ['app'] } }],
+    ]);
+
+    type Claimed = { claim: { id: string }; report_usage?: boolean };
+    const model = { model: 'claude-opus-5-6', output: 1, cache_write_5m: 0, cache_write_1h: 0, cache_read: 0 };
+    const report = async (c: Client, claim: string, input: number) =>
+      json(await call(c, 'report_usage', { claim_id: claim, models: [{ ...model, input }] }));
+
+    const unticked = json(await call(plain, 'claim_card', { card: card.id })) as Claimed;
+    expect(unticked).not.toHaveProperty('report_usage');
+    expect(await report(plain, unticked.claim.id, 5)).toEqual({ stored: false });
+    await call(plain, 'release_card', { card: card.id, claim_id: unticked.claim.id });
+
+    const claimed = json(await call(agent, 'claim_card', { card: card.id })) as Claimed;
+    expect(claimed.report_usage).toBe(true);
+    expect(await report(agent, claimed.claim.id, 10)).toEqual({ stored: true });
+    // Another client, an unknown claim and a count out of bounds all read the same.
+    expect(await report(plain, claimed.claim.id, 99)).toEqual({ stored: false });
+    expect(await report(agent, crypto.randomUUID(), 99)).toEqual({ stored: false });
+    expect(await report(agent, claimed.claim.id, -1)).toEqual({ stored: false });
+    expect(await report(agent, claimed.claim.id, 1.5)).toEqual({ stored: false });
+
+    // Finishing or archiving the card says which claim it released, so the plugin stops counting.
+    expect(json(await call(agent, 'move_card', { card: card.id, column: done.id }))).toMatchObject({
+      claim_released: claimed.claim.id,
+    });
+    expect(await report(agent, claimed.claim.id, 12)).toEqual({ stored: true });
+    expect(json(await call(agent, 'move_card', { card: card.id, column: ready.id }))).not.toHaveProperty(
+      'claim_released',
+    );
+    const picked = json(await call(agent, 'next_card', { workspace_id: ws.id })) as Claimed;
+    expect(picked.report_usage).toBe(true);
+    // A card claimed while it sits in the done column keeps its claim when moved within it.
+    const finished = await board.createCard(max.db, { workspaceId: ws.id, title: 'Done', columnId: done.id });
+    await call(agent, 'claim_card', { card: finished.id });
+    expect(json(await call(agent, 'move_card', { card: finished.id, column: done.id }))).not.toHaveProperty(
+      'claim_released',
+    );
+    expect((await board.listClaims(max.db, ws.id)).map((k) => k.card_id)).toContain(finished.id);
+    expect(json(await call(agent, 'archive_card', { card: card.id }))).toMatchObject({
+      claim_released: picked.claim.id,
+    });
+    expect((await listUsage(max.db, ws.id)).map((r) => [r.model, r.input, r.output])).toEqual([
+      ['claude-opus-5-6', 12, 1],
+    ]);
   });
 
   test('dependencies over MCP: added by link, read back both ways, a loop refused in words, waiting skipped and counted', async () => {
