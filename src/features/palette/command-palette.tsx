@@ -2,6 +2,7 @@
 // the open card, filter and sort the board, switch the theme. Commands come from
 // `src/domain/commands.ts`; each runs through the board's own handlers or `src/db/board.ts`.
 import { FileText } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -39,6 +40,7 @@ import { setTheme, useTheme } from '@/features/theme-store.ts';
 import { announceSuccess, notifyError } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { keys } from '@/query/keys.ts';
 
 /** How long typing pauses before cards are searched, and before the count is said. */
 const SEARCH_DELAY = 250;
@@ -67,7 +69,7 @@ const MOVES_FOCUS = new Set<CommandAction['type']>([
   'open-notifications',
 ]);
 
-type Found = { query: string; cards: (BoardCard & { workspace: string })[] };
+type Found = (BoardCard & { workspace: string })[];
 
 export function CommandPalette({ userId }: { userId: string }) {
   const sayError = useErrorMessage();
@@ -81,14 +83,15 @@ export function CommandPalette({ userId }: { userId: string }) {
   const { workspaces } = useWorkspaces();
   const today = useToday();
   const [query, setQuery] = useState('');
-  const [found, setFound] = useState<Found | null>(null);
+  // The term typing last paused on: the search waits for it.
+  const [settledTerm, setSettledTerm] = useState('');
   // A closed palette starts empty next time.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
     if (!open) {
       setQuery('');
-      setFound(null);
+      setSettledTerm('');
     }
   }
   // Whether closing gives focus back to where the palette opened; a command that opens something
@@ -121,38 +124,36 @@ export function CommandPalette({ userId }: { userId: string }) {
     },
   };
 
-  // Cards are searched across every workspace once typing pauses; a stale answer is dropped.
+  // Cards are searched across every workspace once typing pauses; an answer for an older term is
+  // another key's, so it never shows for this one.
   const term = query.trim();
   useEffect(() => {
-    if (!open || term.length < 2) return;
-    let current = true;
-    const timer = setTimeout(() => {
-      searchCards(supabase, term, { me: userId, today }).then(
-        (cards) =>
-          current &&
-          setFound({
-            query: term,
-            cards: cards.map((c) => ({
-              ...c,
-              workspace: workspaces?.find((w) => w.id === c.workspace_id)?.name ?? '',
-            })),
-          }),
-        (e: unknown) => {
-          if (!current) return;
-          // A failed search ends like an empty one, so the list stops waiting for it.
-          setFound({ query: term, cards: [] });
-          notifyError(sayError(e));
-        },
-      );
-    }, SEARCH_DELAY);
-    return () => {
-      current = false;
-      clearTimeout(timer);
-    };
-  }, [open, term, userId, today, workspaces, sayError]);
-
-  const cards = found?.query === term && term.length >= 2 ? found.cards : [];
-  const searching = open && term.length >= 2 && found?.query !== term;
+    const timer = setTimeout(() => setSettledTerm(term), SEARCH_DELAY);
+    return () => clearTimeout(timer);
+  }, [term]);
+  const searched = useQuery({
+    queryKey: keys.search(userId, term, today),
+    queryFn: () => searchCards(supabase, term, { me: userId, today }),
+    enabled: open && term.length >= 2 && settledTerm === term,
+    retry: false,
+    staleTime: 0,
+  });
+  // A failed search ends like an empty one, so the list stops waiting for it, and says so once:
+  // when it fails, not again when its term comes back from the cache.
+  const told = useRef(0);
+  const { error: failed, errorUpdatedAt } = searched;
+  useEffect(() => {
+    // A cached failure is older than the last one said, so it is never said twice.
+    if (!failed || errorUpdatedAt <= told.current) return;
+    told.current = errorUpdatedAt;
+    notifyError(sayError(failed));
+  }, [failed, errorUpdatedAt, sayError]);
+  const cards: Found =
+    open && term.length >= 2 && searched.data
+      ? searched.data.map((c) => ({ ...c, workspace: workspaces?.find((w) => w.id === c.workspace_id)?.name ?? '' }))
+      : [];
+  const searching =
+    open && term.length >= 2 && (settledTerm !== term || searched.isFetching || (!searched.data && !searched.error));
   const create = createCardCommand(context, query, t);
   // Best match first; the groups follow, each where its best command ranks, and Create comes last
   // so Enter never pins a card when a command matches.

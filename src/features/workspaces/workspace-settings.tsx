@@ -3,8 +3,8 @@
 // dialog asking for the name. The labels are any member's; the rest is a workspace owner's, and the
 // database refuses anyone else (docs/decisions.md).
 import { ArrowLeft } from 'lucide-react';
-import { useMutation } from '@tanstack/react-query';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import {
   AlertDialog,
@@ -39,6 +39,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { GithubAppSettings } from './github-app-settings.tsx';
 import { useLeaveGoneWorkspace } from './gone.ts';
 import { LabelSettings } from './label-settings.tsx';
+import { keys } from '@/query/keys.ts';
 import { ShownError, useErrorMessage } from '@/lib/errors.ts';
 
 type Loaded = { workspace: Workspace | null; owner: boolean };
@@ -51,34 +52,28 @@ type Loaded = { workspace: Workspace | null; owner: boolean };
 function useWorkspace(workspaceId: string) {
   const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
-  const [state, setState] = useState<{ id: string; loaded: Loaded | null; error: string | null }>({
-    id: workspaceId,
-    loaded: null,
-    error: null,
-  });
-  useEffect(() => {
-    let live = true;
-    void (async (): Promise<Loaded> => {
+  const client = useQueryClient();
+  const queryKey = keys.settings(workspaceId);
+  const query = useQuery({
+    queryKey,
+    queryFn: async (): Promise<Loaded> => {
       const { data } = await supabase.auth.getSession();
       const userId = data.session?.user.id;
       if (!userId) throw new ShownError(t('workspaceSettings.signedOut'));
       const [workspaces, role] = await Promise.all([listWorkspaces(supabase), myRole(supabase, workspaceId, userId)]);
       return { workspace: workspaces.find((w) => w.id === workspaceId) ?? null, owner: role === 'owner' };
-    })().then(
-      (loaded) => live && setState({ id: workspaceId, loaded, error: null }),
-      (e: unknown) => live && setState({ id: workspaceId, loaded: null, error: sayError(e) }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [workspaceId, t, sayError]);
-  const current = state.id === workspaceId ? state : { loaded: null, error: null };
+    },
+  });
+  const set = (workspace: Workspace | null) =>
+    client.setQueryData<Loaded>(queryKey, (loaded) => (loaded ? { ...loaded, workspace } : loaded));
   return {
-    ...current,
+    loaded: query.data ?? null,
+    // A failed refetch keeps the page and its forms; only a page with nothing loaded says so.
+    error: query.error && !query.data ? sayError(query.error) : null,
     /** The name or repository a form saved, without a second load. */
-    renamed: (workspace: Workspace) => setState((s) => (s.loaded ? { ...s, loaded: { ...s.loaded, workspace } } : s)),
+    renamed: (workspace: Workspace) => set(workspace),
     /** A write found the workspace gone, or no longer the person's to change: the page leaves. */
-    vanished: () => setState((s) => (s.loaded ? { ...s, loaded: { ...s.loaded, workspace: null } } : s)),
+    vanished: () => set(null),
   };
 }
 

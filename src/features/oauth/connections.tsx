@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bone, Loading } from '@/components/loading';
 import { ClientIcon } from '@/components/client-badge.tsx';
@@ -12,40 +13,39 @@ import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { GrantEditor } from './grant-editor.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { useMe } from '@/app/me.ts';
+import { keys } from '@/query/keys.ts';
 
 /** The MCP clients this user authorized, per workspace, and the way to cut them off. */
 export function Connections() {
   const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { t: tw } = useTranslation('words');
-  const [grants, setGrants] = useState<Grant[] | null>(null);
-  const [uses, setUses] = useState<Map<string, ClientUse>>(new Map());
-  const [error, setError] = useState<string | null>(null);
+  const client = useQueryClient();
+  const userId = useMe();
+  const query = useQuery({
+    queryKey: keys.connections(userId),
+    queryFn: async () => {
+      const [grants, uses] = await Promise.all([
+        listGrants(supabase),
+        // The dates only tell clients apart: without them the list and Revoke still work.
+        listClientUse(supabase).catch((): ClientUse[] => []),
+      ]);
+      return { grants, uses: new Map(uses.map((c) => [c.client_id, c])) };
+    },
+  });
+  const grants: Grant[] | null = query.data?.grants ?? null;
+  const uses = query.data?.uses ?? new Map<string, ClientUse>();
+  const [failure, setError] = useState<string | null>(null);
+  const error = failure ?? (query.error ? sayError(query.error) : null);
   const [editing, setEditing] = useState<string | null>(null);
   // The client whose Change access button takes focus when it next mounts: once its editor
   // closes, saved or cancelled, keyboard and screen-reader users stay where they were.
   const focusAfter = useRef<string | null>(null);
   useTitle(t('connections.title'));
 
-  const load = useCallback(
-    () =>
-      Promise.all([
-        listGrants(supabase),
-        // The dates only tell clients apart: without them the list and Revoke still work.
-        listClientUse(supabase).catch((): ClientUse[] => []),
-      ]).then(
-        ([g, u]) => {
-          setUses(new Map(u.map((c) => [c.client_id, c])));
-          setGrants(g);
-        },
-        (e: unknown) => setError(sayError(e)),
-      ),
-    [sayError],
-  );
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+  /** Reads the grants again after a change. */
+  const load = () => client.refetchQueries({ queryKey: keys.connections(userId) });
 
   async function revoke(clientId: string, name: string) {
     try {

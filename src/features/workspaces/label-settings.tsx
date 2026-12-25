@@ -1,7 +1,8 @@
 // The workspace settings' Labels section: the palette, each label renamed, recoloured or deleted
 // in place, and a form for a new one. Any member may change it on the web (board management);
 // deleting asks first and names how many cards carry the label.
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   AlertDialog,
@@ -30,33 +31,20 @@ import { ColorMenu, NewLabelForm } from '@/features/board/label-form.tsx';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { useWorkspaceWrite } from '@/query/board.ts';
+import { keys } from '@/query/keys.ts';
 
 export function LabelSettings({ workspaceId }: { workspaceId: string }) {
   const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
-  const [labels, setLabels] = useState<LabelRow[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Under the workspace's key: every write's refresh reads it again, from the board's tab too.
+  const query = useQuery({ queryKey: keys.labels(workspaceId), queryFn: () => listLabels(supabase, workspaceId) });
+  const labels = query.data ?? null;
+  const [failure, setError] = useState<string | null>(null);
+  const error = failure ?? (query.error ? sayError(query.error) : null);
   const heading = useId();
   // Where focus goes once a deleted label's row has gone.
   const newName = useRef<HTMLInputElement>(null);
-
-  const reload = useCallback(
-    () =>
-      listLabels(supabase, workspaceId).then(setLabels, (e: unknown) => {
-        setError(sayError(e));
-      }),
-    [workspaceId, sayError],
-  );
-  useEffect(() => {
-    let live = true;
-    listLabels(supabase, workspaceId).then(
-      (found) => live && setLabels(found),
-      (e: unknown) => live && setError(sayError(e)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [workspaceId, sayError]);
 
   return (
     <section aria-labelledby={heading} className="space-y-3">
@@ -85,10 +73,9 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
             <LabelRowItem
               key={label.id}
               label={label}
-              onChanged={async (said) => {
+              onChanged={(said) => {
                 setError(null);
                 announceSuccess(said);
-                await reload();
               }}
               onError={setError}
               onDeleted={() => requestAnimationFrame(() => newName.current?.focus())}
@@ -100,10 +87,7 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
       <NewLabelForm
         workspaceId={workspaceId}
         nameRef={newName}
-        onCreated={async (label) => {
-          announceSuccess(t('labels.created', { name: label.name }));
-          await reload();
-        }}
+        onCreated={(label) => announceSuccess(t('labels.created', { name: label.name }))}
       />
     </section>
   );
@@ -111,7 +95,8 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
 
 function LabelRowItem(props: {
   label: LabelRow;
-  onChanged: (said: string) => Promise<void>;
+  /** Called once a change is written, before the list reads it back. */
+  onChanged: (said: string) => void;
   onError: (message: string) => void;
   onDeleted: () => void;
 }) {
@@ -128,6 +113,7 @@ function LabelRowItem(props: {
   const deleted = useRef(false);
   const field = useRef<HTMLInputElement>(null);
   const ids = { field: useId(), error: useId() };
+  const { write } = useWorkspaceWrite(label.workspace_id);
 
   async function rename(event: FormEvent) {
     event.preventDefault();
@@ -135,9 +121,11 @@ function LabelRowItem(props: {
     if (!next) return setRenameError(t('labels.nameRequired'));
     if (next === label.name) return stopRenaming();
     try {
-      await updateLabel(supabase, label.id, { name: next });
-      stopRenaming();
-      await props.onChanged(t('labels.renamed', { name: label.name, next }));
+      await write(async () => {
+        await updateLabel(supabase, label.id, { name: next });
+        stopRenaming();
+        props.onChanged(t('labels.renamed', { name: label.name, next }));
+      });
     } catch (e) {
       setRenameError(sayError(e));
     }
@@ -151,8 +139,10 @@ function LabelRowItem(props: {
 
   async function recolour(color: LabelColor) {
     try {
-      await updateLabel(supabase, label.id, { color });
-      await props.onChanged(t('labels.recoloured', { name: label.name, color: t(`labels.colors.${color}`) }));
+      await write(async () => {
+        await updateLabel(supabase, label.id, { color });
+        props.onChanged(t('labels.recoloured', { name: label.name, color: t(`labels.colors.${color}`) }));
+      });
     } catch (e) {
       props.onError(sayError(e));
     }
@@ -264,10 +254,12 @@ function LabelRowItem(props: {
               onClick={() => {
                 void (async () => {
                   try {
-                    await deleteLabel(supabase, label.id);
-                    deleted.current = true;
-                    setDeleting(false);
-                    await props.onChanged(t('labels.deleted', { name: label.name }));
+                    await write(async () => {
+                      await deleteLabel(supabase, label.id);
+                      deleted.current = true;
+                      setDeleting(false);
+                      props.onChanged(t('labels.deleted', { name: label.name }));
+                    });
                     props.onDeleted();
                   } catch (e) {
                     setDeleting(false);

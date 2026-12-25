@@ -3,7 +3,8 @@
 // server routes and the database decide who may link what (docs/plans/github-app.md).
 import { ExternalLink } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { MultiSelect } from '@/components/multi-select';
@@ -24,6 +25,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { askGithubRefresh, GITHUB_APP_SLUG, sessionToken } from '@/lib/github-app.ts';
 import { ShownError, useErrorMessage } from '@/lib/errors.ts';
 import { refusedBy } from '@/db/refusal.ts';
+import { keys } from '@/query/keys.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -56,31 +58,21 @@ export function GithubAppSettings({ workspaceId, repository }: { workspaceId: st
   const query = new URLSearchParams(search);
   const nonce = query.get('github');
   const choosing = nonce !== null && UUID.test(nonce);
-  const [links, setLinks] = useState<GithubInstallationLink[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const client = useQueryClient();
+  const linksQuery = useQuery({
+    queryKey: keys.github(workspaceId),
+    queryFn: () => listGithubInstallations(supabase, workspaceId),
+    enabled: !!GITHUB_APP_SLUG,
+  });
+  const links: GithubInstallationLink[] | null = linksQuery.data ?? null;
+  const [failure, setError] = useState<string | null>(null);
+  const error = failure ?? (linksQuery.error ? sayError(linksQuery.error) : null);
   const [busy, setBusy] = useState(false);
   // Where focus goes when what held it leaves: the picked installations, a disconnected one.
   const heading = useRef<HTMLHeadingElement>(null);
 
   /** Reads the links again after a change. */
-  const load = useCallback(
-    () =>
-      listGithubInstallations(supabase, workspaceId).then(setLinks, (e: unknown) => {
-        setError(sayError(e));
-      }),
-    [workspaceId, sayError],
-  );
-  useEffect(() => {
-    if (!GITHUB_APP_SLUG) return;
-    let live = true;
-    listGithubInstallations(supabase, workspaceId).then(
-      (found) => live && setLinks(found),
-      (e: unknown) => live && setError(sayError(e)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [workspaceId, sayError]);
+  const load = () => client.refetchQueries({ queryKey: keys.github(workspaceId) });
 
   async function run(work: () => Promise<void>) {
     if (busy) return;
@@ -225,9 +217,36 @@ function Choices(props: {
   const { nonce, repository, onLinked, onClose } = props;
   const ids = { heading: useId(), hint: useId(), error: useId(), why: useId(), drop: useId() };
   const heading = useRef<HTMLHeadingElement>(null);
+  // Read once per return from GitHub: the nonce names that return, and the panel then keeps its own
+  // copy, which a save trims.
+  const choicesQuery = useQuery({
+    queryKey: keys.githubChoices(nonce),
+    queryFn: () => githubLinkChoices(supabase, nonce),
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
   const [choices, setChoices] = useState<GithubLinkChoice[] | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadError = choicesQuery.error ? sayError(choicesQuery.error) : null;
+  if (choices === null && choicesQuery.data) {
+    const found = choicesQuery.data;
+    const own = repository?.toLowerCase();
+    setChoices(found);
+    // The workspace's own repository starts picked only where picking it changes nothing else: an
+    // installation not linked yet. In a linked one, what it covers is the start.
+    setPicked(
+      new Set(
+        found.flatMap((c) =>
+          c.repos
+            .filter((r) => r.covered || (!c.linked && `${r.owner}/${r.name}`.toLowerCase() === own))
+            .map((r) => keyOf(c.installationId, r.id)),
+        ),
+      ),
+    );
+  }
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -235,32 +254,6 @@ function Choices(props: {
   useEffect(() => {
     heading.current?.focus();
   }, []);
-
-  useEffect(() => {
-    let live = true;
-    const own = repository?.toLowerCase();
-    githubLinkChoices(supabase, nonce).then(
-      (found) => {
-        if (!live) return;
-        setChoices(found);
-        // The workspace's own repository starts picked only where picking it changes nothing else:
-        // an installation not linked yet. In a linked one, what it covers is the start.
-        setPicked(
-          new Set(
-            found.flatMap((c) =>
-              c.repos
-                .filter((r) => r.covered || (!c.linked && `${r.owner}/${r.name}`.toLowerCase() === own))
-                .map((r) => keyOf(c.installationId, r.id)),
-            ),
-          ),
-        );
-      },
-      (e: unknown) => live && setLoadError(sayError(e)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [nonce, repository, sayError]);
 
   const picksIn = (c: GithubLinkChoice) => c.repos.filter((r) => picked.has(keyOf(c.installationId, r.id)));
   // An installation is sent when its picks change what the workspace covers there: one not linked

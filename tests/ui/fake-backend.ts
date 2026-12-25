@@ -70,6 +70,8 @@ export const backend = {
   notificationPages: [] as (number | undefined)[],
   /** The next mark-read write is refused with this error, once. */
   refuseRead: null as Error | null,
+  /** While true, reading the workspaces fails. */
+  failWorkspaces: false,
   /** While set, a mark-read write waits for it. */
   readGate: null as Promise<void> | null,
   /** While set, a page of notifications waits for it before answering. */
@@ -105,6 +107,7 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.notificationPages = [];
   backend.refuseRead = null;
   backend.readGate = null;
+  backend.failWorkspaces = false;
   backend.pageGate = null;
   held.length = 0;
   backend.onLoad = null;
@@ -162,7 +165,10 @@ function moveTo(cardId: string, columnId: string, position: number): Card {
 
 mock.module('@/db/board.ts', () => ({
   ...actual,
-  listWorkspaces: async () => structuredClone(backend.workspaces),
+  listWorkspaces: async () => {
+    if (backend.failWorkspaces) throw new Error('network');
+    return structuredClone(backend.workspaces);
+  },
   myRole: async () => 'owner',
   listColumns: async () => structuredClone(backend.columns).toSorted((a, b) => a.position - b.position),
   listCards: async () => {

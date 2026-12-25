@@ -1,4 +1,5 @@
 import { Mail } from 'lucide-react';
+import { useQuery } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
@@ -16,6 +17,7 @@ import {
   signUpsClosed,
   withoutSignInError,
 } from './sign-ups.ts';
+import { keys } from '@/query/keys.ts';
 
 function GitHubMark() {
   return (
@@ -36,7 +38,13 @@ export function SignIn({ reason }: { reason?: string }) {
   // A refusal Supabase sent back from GitHub: its own alert, not tied to the email field.
   const [returned] = useState(() => signInErrorFromUrl(location.href));
   const returnedRef = useRef<HTMLParagraphElement>(null);
-  const [closed, setClosed] = useState(false);
+  // Supabase Auth's public settings: until they answer, sign-ups read as open.
+  const closed =
+    useQuery({
+      queryKey: keys.signUpsClosed,
+      queryFn: () => signUpsClosed(supabaseUrl, supabaseKey),
+      staleTime: Infinity,
+    }).data === true;
   const errorId = useId();
   const failed = typeof state === 'object';
   useTitle(t('signIn.title'));
@@ -47,14 +55,6 @@ export function SignIn({ reason }: { reason?: string }) {
     history.replaceState(history.state, '', withoutSignInError(location.href));
     returnedRef.current?.focus();
   }, [returned]);
-
-  useEffect(() => {
-    let live = true;
-    void signUpsClosed(supabaseUrl, supabaseKey).then((value) => live && setClosed(value === true));
-    return () => {
-      live = false;
-    };
-  }, []);
 
   async function magicLink(event: FormEvent) {
     event.preventDefault();

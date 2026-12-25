@@ -1,17 +1,19 @@
 import { Plug } from 'lucide-react';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Bone, BoneLines, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { MultiSelect } from '@/components/multi-select';
 import { useTitle } from '@/app/title.ts';
-import { listWorkspaces, type Workspace } from '@/db/board.ts';
 import { setClientGrants, type GrantAction } from '@/db/grants.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { toggle } from '@/lib/toggle.ts';
 import { ActionCheckboxes } from './action-checkboxes.tsx';
 import { DEFAULT_ACTIONS } from './actions.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { keys } from '@/query/keys.ts';
+import { listWorkspaces } from '@/db/board.ts';
 
 type Details = { authorizationId: string; clientId: string; clientName: string; redirectUri: string };
 
@@ -23,48 +25,58 @@ type Details = { authorizationId: string; clientId: string; clientName: string; 
  */
 export function Consent({ authorizationId }: { authorizationId: string | null }) {
   const sayError = useErrorMessage();
-  // Read when the request answers, so a language switch does not ask for the authorization again.
-  const say = useRef(sayError);
-  useEffect(() => {
-    say.current = sayError;
-  }, [sayError]);
   const { t } = useTranslation('settings');
-  const [details, setDetails] = useState<Details | null>(null);
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
-  const [actions, setActions] = useState<Set<GrantAction>>(new Set(DEFAULT_ACTIONS));
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const id = useId();
   useTitle(t('consent.title'));
 
-  useEffect(() => {
-    if (!authorizationId) return;
-    void (async () => {
-      // Reading the details also binds this authorization to the signed-in user.
-      const { data, error: e } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId);
-      if (e) return setError(say.current(e));
+  // Read once: reading the details also binds this authorization to the signed-in user.
+  const query = useQuery({
+    queryKey: keys.consent(authorizationId ?? ''),
+    queryFn: async () => {
+      const { data, error: e } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId ?? '');
+      if (e) throw e;
       // Already consented earlier: Supabase hands back the client's redirect straight away.
-      if (!('client' in data)) {
-        location.assign(data.redirect_url);
-        return;
-      }
-      setDetails({
-        authorizationId,
+      if (!('client' in data)) return { redirect: data.redirect_url } as const;
+      const details: Details = {
+        authorizationId: authorizationId ?? '',
         clientId: data.client.id,
         clientName: data.client.name,
         redirectUri: data.redirect_uri,
-      });
-      let ws: Workspace[];
-      try {
-        ws = await listWorkspaces(supabase);
-      } catch (failure) {
-        return setError(say.current(failure));
-      }
-      setWorkspaces(ws);
-      if (ws.length === 1 && ws[0]) setChosen(new Set([ws[0].id]));
-    })();
-  }, [authorizationId]);
+      };
+      return { details } as const;
+    },
+    enabled: !!authorizationId,
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const redirect = query.data && 'redirect' in query.data ? query.data.redirect : null;
+  useEffect(() => {
+    if (redirect) location.assign(redirect);
+  }, [redirect]);
+  const loaded = query.data && 'details' in query.data ? query.data : null;
+  const details = loaded?.details ?? null;
+  // Read once the details are in; a failure shows beside them, not instead of them. The page sits
+  // outside the shell, so it reads the list itself.
+  const listed = useQuery({
+    queryKey: keys.consentWorkspaces(authorizationId ?? ''),
+    queryFn: () => listWorkspaces(supabase),
+    enabled: details !== null,
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const workspaces = listed.data ?? [];
+  const [picked, setChosen] = useState<Set<string> | null>(null);
+  // The one workspace there is starts chosen.
+  const chosen = picked ?? new Set(workspaces.length === 1 && workspaces[0] ? [workspaces[0].id] : []);
+  const [actions, setActions] = useState<Set<GrantAction>>(new Set(DEFAULT_ACTIONS));
+  const [failure, setError] = useState<string | null>(null);
+  const error =
+    failure ?? (query.error ? sayError(query.error) : null) ?? (listed.error ? sayError(listed.error) : null);
+  const [busy, setBusy] = useState(false);
 
   if (!authorizationId)
     return (
@@ -166,7 +178,8 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
           {t('consent.workspaces')}
         </label>
         {workspaces.length === 0 ? (
-          !error && <p className="text-sm text-muted-foreground">{t('consent.noWorkspace')}</p>
+          // Said only once the list is in: not while it loads, nor when it failed.
+          listed.data && <p className="text-sm text-muted-foreground">{t('consent.noWorkspace')}</p>
         ) : (
           <MultiSelect
             id={`${id}-ws`}

@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bone, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
-import { listWorkspaces, type Workspace } from '@/db/board.ts';
+import { useWorkspaces } from '@/app/workspaces.ts';
 import { editClientGrants, type Grant, type GrantAction } from '@/db/grants.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { toggle } from '@/lib/toggle.ts';
@@ -27,31 +27,36 @@ export function GrantEditor({
 }) {
   const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
-  const [workspaces, setWorkspaces] = useState<Workspace[] | null>(null);
+  const listed = useWorkspaces();
+  const workspaces = listed.workspaces;
   const [chosen, setChosen] = useState<Map<string, Set<GrantAction>>>(
     () => new Map(grants.map((g) => [g.workspace_id, new Set(g.actions)])),
   );
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setError] = useState<string | null>(null);
+  // The shell's list failing matters here only while nothing of it is listed.
+  const error = failure ?? (workspaces === null ? listed.error : null);
   const [busy, setBusy] = useState(false);
   const id = useId();
   const cancel = useRef<HTMLButtonElement>(null);
 
   // Without the workspaces there is nothing to tick, so focus goes to Cancel.
+  const unlisted = workspaces === null && listed.error !== null;
   useEffect(() => {
-    listWorkspaces(supabase).then(setWorkspaces, (e: unknown) => {
-      setError(sayError(e));
-      cancel.current?.focus();
-    });
-  }, [sayError]);
+    if (unlisted) cancel.current?.focus();
+  }, [unlisted]);
 
   // Opening the editor moves focus to its first checkbox once the workspaces are there, or to
   // Cancel when there are none.
+  // Once only: the shell's list may refetch while the person works in the editor.
   const first = workspaces?.[0]?.id;
+  const listedYet = workspaces !== null;
+  const focused = useRef(false);
   useEffect(() => {
-    if (workspaces === null) return;
+    if (!listedYet || focused.current) return;
+    focused.current = true;
     if (first) document.getElementById(`${id}-${first}-action-${ACTIONS[0]}`)?.focus();
     else cancel.current?.focus();
-  }, [workspaces, first, id]);
+  }, [listedYet, first, id]);
 
   const kept = (workspaces ?? [])
     .map((w) => ({ workspaceId: w.id, actions: [...(chosen.get(w.id) ?? [])] }))
