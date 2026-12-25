@@ -5,8 +5,20 @@ import { mock } from 'bun:test';
 import { ME_ID } from './fake-supabase.ts';
 import * as real from '@/db/board.ts';
 import * as realNotifications from '@/db/notifications.ts';
+import { refused } from '@/db/refusal.ts';
 import type { Notification } from '@/db/notifications.ts';
-import type { BoardCard, Card, CardDetail, ChecklistItem, Column, Profile, Workspace } from '@/db/board.ts';
+import type {
+  BoardCard,
+  Card,
+  CardDetail,
+  ChecklistItem,
+  Column,
+  Label,
+  LabelColor,
+  MilestoneWithProgress,
+  Profile,
+  Workspace,
+} from '@/db/board.ts';
 
 const actual = { ...real };
 const notificationsActual = { ...realNotifications };
@@ -63,6 +75,10 @@ export const backend = {
   cards: [] as BoardCard[],
   /** The next write is refused with this error, once. */
   refuseNext: null as Error | null,
+  /** The next write by the query function `fn` is refused with `error`, once. */
+  refuseNextOf: null as { fn: string; error: Error } | null,
+  labels: [] as Label[],
+  milestones: [] as MilestoneWithProgress[],
   /** The person's unread notifications, and how often the count was loaded. */
   unread: 0,
   notificationLoads: 0,
@@ -105,6 +121,9 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.columns = columns;
   backend.cards = boardCards;
   backend.refuseNext = null;
+  backend.refuseNextOf = null;
+  backend.labels = [];
+  backend.milestones = [];
   backend.holdWrites = false;
   backend.loseNextAnswer = false;
   backend.unread = 0;
@@ -190,7 +209,9 @@ export async function releaseNext(): Promise<void> {
 
 function write<T>(fn: string, args: unknown[], apply: () => T): Promise<T> {
   backend.writes.push({ fn, args });
-  const refusal = backend.refuseNext;
+  const ofThis = !backend.refuseNext && backend.refuseNextOf?.fn === fn ? backend.refuseNextOf.error : null;
+  if (ofThis) backend.refuseNextOf = null;
+  const refusal = backend.refuseNext ?? ofThis;
   backend.refuseNext = null;
   const lost = backend.loseNextAnswer;
   backend.loseNextAnswer = false;
@@ -201,6 +222,21 @@ function write<T>(fn: string, args: unknown[], apply: () => T): Promise<T> {
   };
   if (!backend.holdWrites) return land();
   return new Promise<void>((resolve) => held.push(resolve)).then(land);
+}
+
+/**
+ * The row of `id` the caller made in `workspaceId`, as a retry finds it; an id taken by a row
+ * elsewhere is refused, as the database refuses it.
+ */
+function mine<T extends { id: string; workspace_id: string }>(
+  rows: T[],
+  id: string | undefined,
+  workspaceId: string,
+  what: string,
+): T | undefined {
+  const found = rows.find((r) => r.id === id);
+  if (found && found.workspace_id !== workspaceId) throw refused(what, 'idTaken');
+  return found;
 }
 
 const positionOf = (id: string | null) => backend.cards.find((c) => c.id === id)?.position;
@@ -220,18 +256,105 @@ mock.module('@/db/board.ts', () => ({
     return structuredClone(backend.workspaces);
   },
   myRole: async () => 'owner',
-  listColumns: async () => structuredClone(backend.columns).toSorted((a, b) => a.position - b.position),
-  listCards: async () => {
+  listColumns: async (_db: unknown, workspaceId: string) =>
+    structuredClone(backend.columns.filter((c) => c.workspace_id === workspaceId)).toSorted(
+      (a, b) => a.position - b.position,
+    ),
+  listCards: async (_db: unknown, workspaceId: string) => {
     backend.loads += 1;
     if (backend.holdReads) await new Promise<void>((resolve) => heldReads.push(resolve));
     const onLoad = backend.onLoad;
     backend.onLoad = null;
     onLoad?.();
-    return structuredClone(sorted(backend.cards));
+    return structuredClone(sorted(backend.cards.filter((c) => c.workspace_id === workspaceId)));
   },
   listMembers: async () => [ME],
-  listLabels: async () => [],
-  listMilestones: async () => [],
+  listLabels: async (_db: unknown, workspaceId: string) =>
+    structuredClone(backend.labels.filter((l) => l.workspace_id === workspaceId)),
+  listMilestones: async (_db: unknown, workspaceId: string) =>
+    structuredClone(backend.milestones.filter((m) => m.workspace_id === workspaceId)),
+  createLabel: (_db: unknown, workspaceId: string, made: { name: string; color: LabelColor; id?: string }) =>
+    write('createLabel', [workspaceId, made], () => {
+      const found = mine(backend.labels, made.id, workspaceId, 'create label');
+      if (found) return structuredClone(found);
+      const added: Label = {
+        id: made.id ?? crypto.randomUUID(),
+        workspace_id: workspaceId,
+        name: made.name,
+        color: made.color,
+        created_by: ME_ID,
+        client_id: null,
+        client_name: null,
+        created_at: iso,
+      };
+      backend.labels.push(added);
+      return structuredClone(added);
+    }),
+  updateLabel: (_db: unknown, labelId: string, change: { name?: string; color?: LabelColor }) =>
+    write('updateLabel', [labelId, change], () => {
+      const found = backend.labels.find((l) => l.id === labelId);
+      if (!found) throw new real.NotFoundError('update label');
+      Object.assign(found, change);
+      return structuredClone(found);
+    }),
+  createMilestone: (_db: unknown, workspaceId: string, made: { name: string; dueOn?: string | null; id?: string }) =>
+    write('createMilestone', [workspaceId, made], () => {
+      const found = mine(backend.milestones, made.id, workspaceId, 'create milestone');
+      if (found) return structuredClone(found);
+      const added: MilestoneWithProgress = {
+        id: made.id ?? crypto.randomUUID(),
+        workspace_id: workspaceId,
+        name: made.name,
+        due_on: made.dueOn ?? null,
+        position: backend.milestones.length + 1,
+        closed_at: null,
+        created_by: ME_ID,
+        client_id: null,
+        client_name: null,
+        created_at: iso,
+        updated_at: iso,
+        done: 0,
+        total: 0,
+      };
+      backend.milestones.push(added);
+      return structuredClone(added);
+    }),
+  updateMilestone: (_db: unknown, milestoneId: string, change: { name?: string; dueOn?: string | null }) =>
+    write('updateMilestone', [milestoneId, change], () => {
+      const found = backend.milestones.find((m) => m.id === milestoneId);
+      if (!found) throw new real.NotFoundError('update milestone');
+      if (change.name !== undefined) found.name = change.name;
+      if (change.dueOn !== undefined) found.due_on = change.dueOn;
+      return structuredClone(found);
+    }),
+  createWorkspace: (_db: unknown, name: string, repository?: string | null, _language?: string, id?: string) =>
+    write('createWorkspace', [name, repository, id], () => {
+      const found = backend.workspaces.find((w) => w.id === id);
+      if (found) return structuredClone(found);
+      const added: Workspace = {
+        id: id ?? crypto.randomUUID(),
+        name,
+        created_by: ME_ID,
+        created_at: iso,
+        repository: repository ?? null,
+      };
+      backend.workspaces.push(added);
+      return structuredClone(added);
+    }),
+  renameWorkspace: (_db: unknown, workspaceId: string, name: string) =>
+    write('renameWorkspace', [workspaceId, name], () => {
+      const found = backend.workspaces.find((w) => w.id === workspaceId);
+      if (!found) throw new real.NotFoundError('rename workspace');
+      found.name = name;
+      return structuredClone(found);
+    }),
+  setWorkspaceRepository: (_db: unknown, workspaceId: string, repository: string | null) =>
+    write('setWorkspaceRepository', [workspaceId, repository], () => {
+      const found = backend.workspaces.find((w) => w.id === workspaceId);
+      if (!found) throw new real.NotFoundError('set the repository');
+      found.repository = repository;
+      return structuredClone(found);
+    }),
   listClaims: async () => [],
   listArchivedCards: async () => structuredClone(backend.archived),
   restoreCard: (_db: unknown, cardId: string, columnId?: string) =>
@@ -248,10 +371,14 @@ mock.module('@/db/board.ts', () => ({
     }),
   createCard: (_db: unknown, made: { workspaceId: string; title: string; columnId?: string; id?: string }) =>
     write('createCard', [made], () => {
-      const found = backend.cards.find((c) => c.id === made.id);
+      const found = mine(backend.cards, made.id, made.workspaceId, 'create card');
       if (found) return structuredClone(found);
-      const columnId = made.columnId ?? backend.columns[0]?.id ?? '';
-      const added = { ...card(made.title, columnId, Date.now() / 1000), ...(made.id ? { id: made.id } : {}) };
+      const columnId = made.columnId ?? backend.columns.find((c) => c.workspace_id === made.workspaceId)?.id ?? '';
+      const added = {
+        ...card(made.title, columnId, Date.now() / 1000),
+        workspace_id: made.workspaceId,
+        ...(made.id ? { id: made.id } : {}),
+      };
       backend.cards.push(added);
       backend.details.set(added.id, detailOf(added));
       return structuredClone(added);
@@ -306,11 +433,14 @@ mock.module('@/db/board.ts', () => ({
       detail.comments.push(comment);
       return structuredClone(comment);
     }),
-  createColumn: (_db: unknown, _workspaceId: string, name: string, _after: unknown, id?: string) =>
+  createColumn: (_db: unknown, workspaceId: string, name: string, _after: unknown, id?: string) =>
     write('createColumn', [name, id], () => {
-      const found = backend.columns.find((c) => c.id === id);
+      const found = mine(backend.columns, id, workspaceId, 'create column');
       if (found) return structuredClone(found);
-      const added = { ...column(name, backend.columns.length + 1), ...(id ? { id } : {}) };
+      const added = {
+        ...column(name, backend.columns.length + 1, { workspace_id: workspaceId }),
+        ...(id ? { id } : {}),
+      };
       backend.columns.push(added);
       return structuredClone(added);
     }),
