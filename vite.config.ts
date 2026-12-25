@@ -4,6 +4,7 @@ import { fileURLToPath, URL } from 'node:url';
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { withContentSecurityPolicy } from './build/csp.ts';
 import { requirePublisherInProduction } from './build/publisher.ts';
+import { docModule } from './build/docs.ts';
 import { buildRevision } from './build/revision.ts';
 import { BUILT_PAGES, withSocialTags } from './build/social.ts';
 import { version } from './package.json' with { type: 'json' };
@@ -22,7 +23,7 @@ function contentSecurityPolicy(supabaseUrl: string | undefined): Plugin {
 
 /**
  * Writes the landing page's title and preview tags into index.html, and emits the French landing
- * page and the plain pages for every other path (build/social.ts), which vercel.json serves: link
+ * page, the docs pages' heads and the plain pages for every other path (build/social.ts), which vercel.json serves: link
  * previews read the HTML, not the script.
  */
 function socialPreview(): Plugin {
@@ -34,10 +35,22 @@ function socialPreview(): Plugin {
       order: 'post',
       handler(_, bundle) {
         const index = bundle['index.html'];
-        if (index?.type !== 'asset') throw new Error('no built index.html to write fr.html from');
+        if (index?.type !== 'asset') throw new Error('no built index.html to write the other pages from');
         for (const { file, locale, page } of BUILT_PAGES)
           this.emitFile({ type: 'asset', fileName: file, source: withSocialTags(String(index.source), locale, page) });
       },
+    },
+  };
+}
+
+/** Renders a docs page's markdown at build time: a `.md` import is its title, description and HTML. */
+function docsMarkdown(): Plugin {
+  return {
+    name: 'punaise:docs',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!id.replace(/\?.*$/, '').endsWith('.md')) return null;
+      return { code: docModule(code), map: null };
     },
   };
 }
@@ -63,6 +76,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      docsMarkdown(),
       contentSecurityPolicy(env.VITE_SUPABASE_URL),
       socialPreview(),
       publisherRequired(env),

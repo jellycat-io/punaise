@@ -1,0 +1,38 @@
+<!-- description: Les autorisations de chaque agent sur Punaise, leur contrôle à chaque requête, et pourquoi un lien de pull request ne demande aucun accès GitHub. -->
+
+# Autorisations
+
+Se connecter, autoriser un agent et lier une pull request sont trois choses distinctes. Aucune ne donne accès par le biais des autres.
+
+## La page de consentement
+
+Un agent obtient son accès sur la page de consentement de Punaise, la première fois qu’il se connecte. Vous vous connectez, puis vous cochez, pour ce client, les espaces de travail qu’il peut atteindre parmi les vôtres et les actions qu’il peut y faire :
+
+| Action | Ce qu’elle couvre |
+| --- | --- |
+| Lire | Lire les cartes, les colonnes, les étiquettes et les jalons. |
+| Commenter | Les commentaires et les passations, ajouter des liens de pull request, et retirer ceux qu’il a ajoutés. |
+| Prendre en charge des cartes | Prendre une carte en charge, `next_card` (avec Lire), et renouveler ou libérer sa propre prise en charge. |
+| Gérer les cartes | Déplacer, archiver et modifier les cartes, leurs listes de contrôle et leurs critères d’acceptation, et les dépendances entre elles. |
+| Créer | Créer des cartes, avec leurs étiquettes, leur liste de contrôle et leurs critères d’acceptation dans le même appel. |
+| Gérer le tableau | Les colonnes, les étiquettes et les jalons. |
+
+La page coche d’abord Lire, Commenter, Prendre en charge des cartes et Gérer les cartes, et laisse Créer et Gérer le tableau décochées. Aucun client ne restaure ni ne supprime une carte. Reprendre la prise en charge de quelqu’un d’autre se fait sur le web uniquement.
+
+## Chaque requête vérifie les deux
+
+Chaque requête porte un jeton qui vous nomme, vous et le client. La base de données ne la laisse passer que si vous êtes membre de l’espace de travail et que ce client détient l’autorisation pour cette action dans cet espace. Claude Code et Codex ont chacun leurs propres autorisations.
+
+## Modifier et révoquer
+
+La page Connexions liste chaque client, avec la date de sa connexion et de sa dernière utilisation. **Modifier l’accès** change ses espaces de travail et ses actions sur place. **Révoquer** supprime ses autorisations et met fin à sa connexion : il doit redemander votre consentement. Les deux prennent effet à la requête suivante du client, quels que soient les jetons qu’il détient encore. Chaque autorisation accordée, modifiée ou retirée est inscrite dans un journal que vous êtes la seule personne à pouvoir lire.
+
+## Qui a fait quoi
+
+La base de données attribue chaque écriture à la personne et au client nommés dans le jeton, jamais à ce que dit la requête, et chaque écriture laisse une ligne dans l’activité de la carte. Un agent ne peut pas écrire sous un autre nom. Le serveur MCP refuse le jeton d’une session web : toute modification faite par lui nomme un client.
+
+## Pull requests et GitHub
+
+Coller le lien d’une pull request sur une carte, sur le web ou avec `link_card`, ne demande aucune permission GitHub : Punaise enregistre le propriétaire, le dépôt et le numéro, et n’appelle aucune API GitHub pour cela. Se connecter avec GitHub ne demande pas non plus d’accès aux dépôts.
+
+Le statut d’un lien (ouvert, fusionné, ses vérifications) vient de l’application GitHub de Punaise, qu’un propriétaire d’espace de travail installe à part, sur les dépôts de son choix. Elle lit les pull requests, les vérifications et les métadonnées, en lecture seule ; elle n’a aucune permission d’écriture à accorder. Chaque lecture utilise un jeton créé pour cette seule requête et ce seul dépôt, jamais conservé. Sans l’application, les liens fonctionnent, sans statut.

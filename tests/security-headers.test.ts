@@ -50,12 +50,24 @@ test('the GitHub App’s routes reach their function before the site’s catch-a
   expect(github).toBeLessThan(sources.findIndex((s) => s.startsWith('/((?!api/')));
 });
 
-test('search engines index the landing page and the two notices, and nothing else', () => {
+test('search engines index the landing page, the two notices and the docs pages, and nothing else', () => {
   const rule = vercel.headers.find((h) => h.headers.some((x) => x.key === 'X-Robots-Tag'));
   expect(rule?.headers).toEqual([{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]);
   // Vercel matches a source against the whole path.
   const hidden = (path: string) => new RegExp(`^${rule!.source}$`).test(path);
-  for (const path of ['/', '/privacy', '/legal', '/fr', '/fr/privacy', '/fr/legal']) expect(hidden(path)).toBe(false);
+  for (const path of [
+    '/',
+    '/privacy',
+    '/legal',
+    '/docs/setup',
+    '/docs/permissions',
+    '/fr',
+    '/fr/privacy',
+    '/fr/legal',
+    '/fr/docs/setup',
+    '/fr/docs/permissions',
+  ])
+    expect(hidden(path)).toBe(false);
   for (const path of [
     '/sign-in',
     '/oauth/consent',
@@ -68,6 +80,8 @@ test('search engines index the landing page and the two notices, and nothing els
     '/fr/oauth/consent',
     '/fr/w/abc',
     '/france',
+    '/docs',
+    '/docs/setup/x',
   ])
     expect(hidden(path)).toBe(true);
 });
@@ -79,6 +93,8 @@ test('each indexed page names itself canonical, and its English, French and defa
     ['/', '/fr'],
     ['/legal', '/fr/legal'],
     ['/privacy', '/fr/privacy'],
+    ['/docs/setup', '/fr/docs/setup'],
+    ['/docs/permissions', '/fr/docs/permissions'],
   ] as const) {
     const site = 'https://punaise.jellycat.fr';
     const expected = `<${site}${en}>; rel="alternate"; hreflang="en", <${site}${fr}>; rel="alternate"; hreflang="fr", <${site}${en}>; rel="alternate"; hreflang="x-default"`;
@@ -91,10 +107,12 @@ test('each indexed page names itself canonical, and its English, French and defa
 const destination = (path: string) =>
   vercel.rewrites.find((r) => new RegExp(`^${r.source.replace(':path*', '.*')}$`).test(path))?.destination;
 
-test('the French landing page, the French paths and every other path each get their own HTML', () => {
+test('the French landing page, the docs pages, the French paths and every other path each get their own HTML', () => {
   expect(destination('/')).toBe('/index.html');
   expect(destination('/fr')).toBe('/fr.html');
   expect(destination('/fr/legal')).toBe('/app-fr.html');
+  expect(destination('/docs/setup')).toBe('/docs-setup.html');
+  expect(destination('/fr/docs/permissions')).toBe('/docs-permissions-fr.html');
   expect(destination('/privacy')).toBe('/app.html');
   expect(destination('/w/abc')).toBe('/app.html');
   expect(destination('/assets/x.js')).toBeUndefined();

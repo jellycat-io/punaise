@@ -23,7 +23,7 @@ export async function switchLocale(locale: Locale): Promise<void> {
 }
 
 /** The routes search engines index (vercel.json lets them through). */
-const INDEXED = new Set<Route['name']>(['home', 'legal', 'privacy']);
+const INDEXED = new Set<Route['name']>(['home', 'legal', 'privacy', 'doc']);
 
 /** `<link rel="alternate" hreflang>` for an indexed page in each language, plus x-default (English). */
 export function useAlternates(route: Route): void {

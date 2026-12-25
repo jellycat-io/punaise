@@ -1,5 +1,7 @@
 // The app's routes, matched from the path alone so a card link opens the card directly. A board's
 // query string is its filter and sort, kept as the board opens and closes its cards.
+import { DOC_SLUGS, type DocSlug } from '@/features/docs/slugs.ts';
+
 export type Route =
   | { name: 'home' }
   | { name: 'sign-in' }
@@ -10,6 +12,7 @@ export type Route =
   | { name: 'account' }
   | { name: 'privacy' }
   | { name: 'legal' }
+  | { name: 'doc'; slug: DocSlug }
   | { name: 'not-found' };
 
 const query = (search: string) => (search.replace(/^\?/, '') ? `?${search.replace(/^\?/, '')}` : '');
@@ -31,6 +34,8 @@ export function matchRoute(pathname: string, search = ''): Route {
   if (path === '/account') return { name: 'account' };
   if (path === '/privacy') return { name: 'privacy' };
   if (path === '/legal') return { name: 'legal' };
+  const doc = DOC_SLUGS.find((slug) => path === `/docs/${slug}`);
+  if (doc) return { name: 'doc', slug: doc };
   const settings = /^\/w\/([0-9a-f-]{36})\/settings$/i.exec(path);
   if (settings?.[1]) return { name: 'workspace-settings', workspaceId: settings[1] };
   const board = /^\/w\/([0-9a-f-]{36})(?:\/c\/([0-9a-f-]{36}))?$/i.exec(path);

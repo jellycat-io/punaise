@@ -127,8 +127,8 @@ export default {
     codexLabel: 'la configuration Codex',
     clients:
       'Claude Code et Codex sont les clients vérifiés. Punaise ne fait tourner aucun modèle\u00a0: vos agents gardent l’abonnement Claude ou ChatGPT que vous avez déjà.',
-    setup: 'L’installation en détail (en anglais)',
-    permissions: 'Le fonctionnement des autorisations (en anglais)',
+    setup: 'L’installation en détail',
+    permissions: 'Le fonctionnement des autorisations',
   },
   closing: {
     heading: 'Mettez votre prochaine tâche sur une carte',

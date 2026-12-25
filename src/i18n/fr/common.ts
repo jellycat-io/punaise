@@ -11,7 +11,8 @@ export default {
     notFoundText: 'Cette adresse ne correspond à aucune page.',
   },
   footer: {
-    nav: 'Mentions et code source',
+    nav: 'Documentation, mentions et code source',
+    docs: 'Documentation',
     privacy: 'Confidentialité',
     legal: 'Mentions légales',
     source: 'Code source',
@@ -40,7 +41,13 @@ export default {
     failed: 'Une erreur est survenue. Réessayez.',
     someone: 'quelqu’un',
   },
+  docs: {
+    nav: 'Pages de documentation',
+    setup: 'Installation',
+    permissions: 'Autorisations',
+  },
   signIn: {
+    link: 'Se connecter',
     title: 'Connexion',
     heading: 'Se connecter à Punaise',
     consentReason: 'Un client MCP demande l’accès à votre tableau.',

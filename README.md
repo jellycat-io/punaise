@@ -23,38 +23,14 @@ http://127.0.0.1:54324.
 
 ## Connect your agent
 
-Punaise's MCP server is `https://punaise.jellycat.fr/mcp`. The first call opens Punaise's consent
-page in the browser: sign in, then tick the workspaces and actions this client gets.
+The site's docs pages say how to connect Claude Code or Codex and what each grant covers:
+[Connect your agent](https://punaise.jellycat.fr/docs/setup) and
+[Permissions](https://punaise.jellycat.fr/docs/permissions), in French under `/fr/docs/`. Their
+source is the Markdown in `src/features/docs/`, rendered at build time by `build/docs.ts` in
+shadcn's Typeset styles.
 
-1. **The plugin, for Claude Code.** It connects the server and adds two skills,
-   `/punaise:pickup <card link or id>` (read the card, say what done means and where to start) and
-   `/punaise:handoff` (tick the acceptance criteria the work meets, with evidence, post a handoff,
-   and update the checklist and fields the grants allow):
-
-   ```text
-   /plugin marketplace add jellycat-io/punaise
-   /plugin install punaise@punaise
-   ```
-
-   Then run `/mcp`, pick `plugin:punaise:punaise` and sign in. Claude Code keeps one server per
-   URL: when a `punaise` server is already added by hand at the same address, that one is used and
-   the plugin's copy is skipped, and the skills work with either.
-
-2. **The server alone, for Claude Code**, without the skills:
-
-   ```bash
-   claude mcp add --transport http punaise https://punaise.jellycat.fr/mcp
-   ```
-
-3. **Codex**, in `~/.codex/config.toml`, then `codex mcp login punaise`:
-
-   ```toml
-   [mcp_servers.punaise]
-   url = "https://punaise.jellycat.fr/mcp"
-   ```
-
-4. **Claude.ai and Claude Desktop**, as a custom connector added by its URL,
-   `https://punaise.jellycat.fr/mcp`. Not verified: no one has connected Punaise this way yet.
+Claude.ai and Claude Desktop take the server as a custom connector added by its URL,
+`https://punaise.jellycat.fr/mcp`. Not verified: no one has connected Punaise this way yet.
 
 The plugin is `plugins/punaise/` (the `pickup` and `handoff` skills and the server's `.mcp.json`),
 listed by the marketplace in `.claude-plugin/marketplace.json`. It holds Markdown, JSON and one PNG icon,

@@ -56,7 +56,24 @@ test('every other page is plain: the name as its title, no description and no pr
   expect(plain).toContain('<title>Punaise</title>');
   expect(plain).not.toContain('og:');
   expect(plain).not.toContain('name="description"');
-  expect(BUILT_PAGES.map((p) => p.file).toSorted()).toEqual(['app-fr.html', 'app.html', 'fr.html']);
+  expect(BUILT_PAGES.map((p) => p.file).toSorted()).toEqual([
+    'app-fr.html',
+    'app.html',
+    'docs-permissions-fr.html',
+    'docs-permissions.html',
+    'docs-setup-fr.html',
+    'docs-setup.html',
+    'fr.html',
+  ]);
+});
+
+test('a docs page gets its own title and description in its language, and no preview', () => {
+  const page = withSocialTags(PAGE, 'fr', 'permissions');
+  expect(page).toContain('<html lang="fr">');
+  expect(page).toContain('<title>Autorisations · Punaise</title>');
+  expect(page).toMatch(/<meta name="description" content="Les autorisations [^"]+" \/>/);
+  expect(page).not.toContain('og:');
+  expect(socialTags('en', 'setup')).toContain('<title>Connect your agent · Punaise</title>');
 });
 
 test('a page without the mark is refused, so the tags never go missing unnoticed', () => {

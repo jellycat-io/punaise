@@ -9,7 +9,8 @@ export default {
     notFoundText: 'This address matches no page.',
   },
   footer: {
-    nav: 'Legal and source',
+    nav: 'Docs, legal and source',
+    docs: 'Docs',
     privacy: 'Privacy',
     legal: 'Legal notice',
     source: 'Source',
@@ -38,7 +39,13 @@ export default {
     failed: 'Something went wrong. Try again.',
     someone: 'someone',
   },
+  docs: {
+    nav: 'Docs pages',
+    setup: 'Setup',
+    permissions: 'Permissions',
+  },
   signIn: {
+    link: 'Sign in',
     title: 'Sign in',
     heading: 'Sign in to Punaise',
     consentReason: 'An MCP client is asking for access to your board.',

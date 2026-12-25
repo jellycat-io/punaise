@@ -1,6 +1,8 @@
-// Which language a page is in. The public pages (home, sign-in, legal, privacy) carry it in the
+// Which language a page is in. The public pages (home, sign-in, legal, privacy, docs) carry it in the
 // path, English unprefixed and French under `/fr`; app pages carry none and follow the stored
 // choice, else the browser. Pure, apart from the stored choice, so the routing is testable.
+
+import { DOC_SLUGS, docPath } from '@/features/docs/slugs.ts';
 
 export const LOCALES = ['en', 'fr'] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -11,7 +13,7 @@ export const LOCALE_KEY = 'punaise.lang';
 const PREFIX = /^\/fr(?=[/?#]|$)/;
 
 /** The pages with a French twin under `/fr`; every other path has no language prefix. */
-const PUBLIC_PATHS = new Set(['/', '/sign-in', '/legal', '/privacy']);
+const PUBLIC_PATHS = new Set(['/', '/sign-in', '/legal', '/privacy', ...DOC_SLUGS.map(docPath)]);
 
 /** Whether an unprefixed path (query string allowed) is a public page. */
 export const isPublic = (path: string): boolean =>

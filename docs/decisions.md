@@ -2066,3 +2066,29 @@ Four layers, as the owner ruled ("Tests: UI, e2e, axe, DB guards"):
   end-to-end tests in all three engines against a fresh local stack (the owner: "All three"),
   with Playwright's browsers cached by version and the report uploaded when the run fails. Why:
   Actions minutes cost nothing on a public repository, and Safari's focus rules differ. Every action is pinned by SHA.
+
+## 2026-12-25 · Docs pages
+
+- **Two public docs pages, from Markdown in the repository** (the owner, 2026-12-25: "or we could
+  make pages for the setup instead of linking to markdown"): `/docs/setup` and
+  `/docs/permissions`, with their French under `/fr/docs/`. Their source is
+  `src/features/docs/<slug>.<locale>.md`. The landing page, the footer and the README link to
+  them, and the README no longer repeats the setup. Why: a visitor who reads the landing page in
+  French gets the details in French, on the site, not on GitHub.
+- **Rendered at build time by Bun's own Markdown parser** (`build/docs.ts`, `Bun.markdown.html`).
+  A `.md` import becomes the page's title, description and HTML, so no Markdown library joins
+  the dependencies and none runs in the browser. Why: Bun ships a parser that handles tables and
+  fenced code, and the build already runs on Bun.
+- **Styled with shadcn's Typeset** (the owner's pointer: "You can even use the current mardown via
+  the Typeset feature of shadcn"). Typeset is one CSS file, with no package and no Markdown
+  renderer, so it is vendored unchanged as `src/features/docs/typeset.css` with its MIT credit.
+  It reads the theme's tokens, so both themes follow the app. It loads with the app's chunk and
+  never with the landing page's.
+- **Routed with the legal pages**: public, inside the app, indexed, with canonical and `hreflang`
+  `Link` headers in `vercel.json`. Each page gets its own built HTML (`docs-<slug>.html`) with its
+  title and description, so a search result or a shared link reads right before any script runs.
+  A code block takes focus (`tabindex="0"`), so the keyboard can scroll a long command at 320 px.
+- **A signed-out reader gets the landing page's header, and a switch between the pages** (the
+  owner, 2026-12-25: "Commit, add page nav"). Sign in and both languages sit beside the theme, so
+  the logo is not the only way out, and a two-link switch above each page marks the current one
+  with `aria-current`. Signed in, the pages sit in the app's shell, with its sidebar.

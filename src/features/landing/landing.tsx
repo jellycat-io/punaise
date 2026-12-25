@@ -11,6 +11,7 @@ import { AppLink } from '@/app/link.tsx';
 import { hasNavigated, openFrom } from '@/app/navigation.ts';
 import { useTitle } from '@/app/title.ts';
 import { signUpsClosed } from '@/features/auth/sign-ups.ts';
+import { docPath } from '@/features/docs/slugs.ts';
 import { ThemeControl } from '@/features/theme.tsx';
 import { AgentBadge } from './agent-badge.tsx';
 import { AppShots } from './app-shots.tsx';
@@ -130,9 +131,6 @@ const DOC_LINK =
   'inline-flex items-center gap-1 rounded-sm font-medium underline underline-offset-4 hover:text-foreground';
 
 const PLUGIN = '/plugin marketplace add jellycat-io/punaise\n/plugin install punaise@punaise';
-/** The detailed setup and the permissions, on GitHub, in English. */
-const SETUP = `${REPOSITORY}#connect-your-agent`;
-const PERMISSIONS = `${REPOSITORY}/blob/main/docs/auth.md`;
 const CODEX = '[mcp_servers.punaise]\nurl = "https://punaise.jellycat.fr/mcp"';
 
 export function Landing() {
@@ -276,15 +274,14 @@ export function Landing() {
           <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
             {(
               [
-                [SETUP, 'connect.setup'],
-                [PERMISSIONS, 'connect.permissions'],
+                ['setup', 'connect.setup'],
+                ['permissions', 'connect.permissions'],
               ] as const
-            ).map(([href, key]) => (
+            ).map(([slug, key]) => (
               <li key={key}>
-                <a href={href} hrefLang="en" className={DOC_LINK}>
+                <AppLink to={docPath(slug)} className={DOC_LINK}>
                   {t(key)}
-                  <ExternalLink aria-hidden="true" className="size-3.5" />
-                </a>
+                </AppLink>
               </li>
             ))}
           </ul>

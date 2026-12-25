@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { docPath } from '@/features/docs/slugs.ts';
 import { Fact } from '@/features/legal/legal-page.tsx';
 import { PUBLISHER } from '@/features/legal/publisher.ts';
 import { isPublic, withLocale, type Locale } from '@/i18n/locale.ts';
@@ -73,7 +74,7 @@ function LanguageLink({ locale }: { locale: Locale }) {
 }
 
 /**
- * The site footer, one quiet line on every page, signed in or not: the legal notices, the source
+ * The site footer, one quiet line on every page, signed in or not: the docs, the legal notices, the source
  * and the other language first, then the publisher, which truncates on a narrow screen, and the
  * version, shown from `sm` up. Where the links don't fit on one line (French at 320 px), it
  * wraps instead of cutting a link off. Navigation lives in the sidebar. Its height is published as
@@ -105,6 +106,11 @@ export function Footer({ route }: { route: Route }) {
     >
       <nav aria-label={t('footer.nav')} className="min-w-0">
         <ul className="flex flex-wrap gap-x-3">
+          <li>
+            <FooterLink to={docPath('setup')} current={route.name === 'doc' && route.slug === 'setup'}>
+              {t('footer.docs')}
+            </FooterLink>
+          </li>
           <li>
             <FooterLink to="/privacy" current={route.name === 'privacy'}>
               {t('footer.privacy')}

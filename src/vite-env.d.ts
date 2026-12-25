@@ -16,3 +16,9 @@ interface ImportMetaEnv {
   readonly VITE_PUBLISHER_PHONE?: string;
   readonly VITE_PUBLICATION_DIRECTOR?: string;
 }
+
+/** A docs page's markdown, rendered at build time by vite.config.ts (build/docs.ts). */
+declare module '*.md' {
+  const doc: { title: string; description: string; html: string };
+  export default doc;
+}

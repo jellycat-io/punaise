@@ -11,6 +11,7 @@ import { Board } from '@/features/board/board.tsx';
 import { Connections } from '@/features/oauth/connections.tsx';
 import { Consent } from '@/features/oauth/consent.tsx';
 import { Notifications } from '@/features/notifications/notifications.tsx';
+import { DocPage } from '@/features/docs/doc-page.tsx';
 import { LegalNotice } from '@/features/legal/legal-notice.tsx';
 import { PrivacyNotice } from '@/features/legal/privacy-notice.tsx';
 import { CommandPalette } from '@/features/palette/command-palette.tsx';
@@ -20,6 +21,8 @@ import { Home } from '@/features/workspaces/home.tsx';
 import { WorkspaceSettings } from '@/features/workspaces/workspace-settings.tsx';
 import { cn } from '@/lib/utils.ts';
 import { AppSidebar } from './app-sidebar.tsx';
+import { buttonVariants } from '@/components/ui/button';
+import { LanguageControl } from './language-control.tsx';
 import { Footer } from './footer.tsx';
 import { AppLink } from './link.tsx';
 import { exitTo, navigate, useRoute } from './navigation.ts';
@@ -113,6 +116,9 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
   // back to `/` with an error, which the sign-in page says. While the session loads, the shell.
   const landing = route.name === 'home' && session === null && !signInErrorFromUrl(location.href);
 
+  // A signed-out reader of a docs page gets the landing page's header: Sign in and both languages.
+  const visitor = session === null && route.name === 'doc';
+
   const content = (
     <div className={cn('flex min-w-0 flex-1 flex-col', board ? 'h-dvh' : 'min-h-dvh')}>
       {/* One line down to 320 px: tighter padding and gaps below sm. */}
@@ -125,10 +131,23 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
         >
           <span className="sr-only forced-colors:not-sr-only">{t('shell.home')}</span>
         </AppLink>
-        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-          {shell && <Notifications userId={shell.user.id} />}
-          <ThemeControl />
-        </div>
+        {visitor ? (
+          // Where they do not fit beside Sign in, the language and theme controls wrap below it.
+          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
+            <AppLink to="/sign-in" className={buttonVariants({ size: 'sm', variant: 'ghost' })}>
+              {t('signIn.link')}
+            </AppLink>
+            <div className="flex items-center gap-2 sm:gap-3">
+              <LanguageControl />
+              <ThemeControl />
+            </div>
+          </div>
+        ) : (
+          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+            {shell && <Notifications userId={shell.user.id} />}
+            <ThemeControl />
+          </div>
+        )}
       </header>
       <main
         id="main"
@@ -136,11 +155,13 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
         tabIndex={-1}
         className={cn('flex flex-1 flex-col outline-none', board ? 'min-h-0' : 'pb-(--toast-clearance)')}
       >
-        {/* The notices are public: anyone may read them before signing in. */}
+        {/* The notices and the docs are public: anyone may read them before signing in. */}
         {route.name === 'privacy' ? (
           <PrivacyNotice />
         ) : route.name === 'legal' ? (
           <LegalNotice />
+        ) : route.name === 'doc' ? (
+          <DocPage slug={route.slug} />
         ) : session === undefined ? null : session === null ? (
           <SignIn {...(route.name === 'consent' ? { reason: t('signIn.consentReason') } : {})} />
         ) : route.name === 'sign-in' ? null : route.name === 'home' ? (

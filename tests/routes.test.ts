@@ -25,6 +25,13 @@ test('the account page and the two notices have their own paths', () => {
   expect(matchRoute('/account')).toEqual({ name: 'account' });
 });
 
+test('each docs page has its own path under /docs, and nothing else there does', () => {
+  expect(matchRoute('/docs/setup')).toEqual({ name: 'doc', slug: 'setup' });
+  expect(matchRoute('/docs/permissions/')).toEqual({ name: 'doc', slug: 'permissions' });
+  expect(matchRoute('/docs')).toEqual({ name: 'not-found' });
+  expect(matchRoute('/docs/auth')).toEqual({ name: 'not-found' });
+});
+
 test('signing in has its own path', () => {
   expect(matchRoute('/sign-in')).toEqual({ name: 'sign-in' });
   expect(matchRoute('/sign-in/', '?code=abc')).toEqual({ name: 'sign-in' });

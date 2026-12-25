@@ -29,6 +29,22 @@
       "destination": "/fr.html"
     },
     {
+      "source": "/docs/setup",
+      "destination": "/docs-setup.html"
+    },
+    {
+      "source": "/fr/docs/setup",
+      "destination": "/docs-setup-fr.html"
+    },
+    {
+      "source": "/docs/permissions",
+      "destination": "/docs-permissions.html"
+    },
+    {
+      "source": "/fr/docs/permissions",
+      "destination": "/docs-permissions-fr.html"
+    },
+    {
       "source": "/fr/((?!api/|assets/).*)",
       "destination": "/app-fr.html"
     },
@@ -93,7 +109,43 @@
       ]
     },
     {
-      "source": "/((?!privacy$|legal$|fr$|fr/privacy$|fr/legal$).+)",
+      "source": "/docs/setup",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://punaise.jellycat.fr/docs/setup>; rel=\"canonical\", <https://punaise.jellycat.fr/docs/setup>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/docs/setup>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/docs/setup>; rel=\"alternate\"; hreflang=\"x-default\""
+        }
+      ]
+    },
+    {
+      "source": "/fr/docs/setup",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://punaise.jellycat.fr/fr/docs/setup>; rel=\"canonical\", <https://punaise.jellycat.fr/docs/setup>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/docs/setup>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/docs/setup>; rel=\"alternate\"; hreflang=\"x-default\""
+        }
+      ]
+    },
+    {
+      "source": "/docs/permissions",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://punaise.jellycat.fr/docs/permissions>; rel=\"canonical\", <https://punaise.jellycat.fr/docs/permissions>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/docs/permissions>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/docs/permissions>; rel=\"alternate\"; hreflang=\"x-default\""
+        }
+      ]
+    },
+    {
+      "source": "/fr/docs/permissions",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "<https://punaise.jellycat.fr/fr/docs/permissions>; rel=\"canonical\", <https://punaise.jellycat.fr/docs/permissions>; rel=\"alternate\"; hreflang=\"en\", <https://punaise.jellycat.fr/fr/docs/permissions>; rel=\"alternate\"; hreflang=\"fr\", <https://punaise.jellycat.fr/docs/permissions>; rel=\"alternate\"; hreflang=\"x-default\""
+        }
+      ]
+    },
+    {
+      "source": "/((?!privacy$|legal$|docs/setup$|docs/permissions$|fr$|fr/privacy$|fr/legal$|fr/docs/setup$|fr/docs/permissions$).+)",
       "headers": [
         {
           "key": "X-Robots-Tag",

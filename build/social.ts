@@ -1,10 +1,12 @@
 // What a link shows before any script runs. The landing page gets its title, description and social
 // preview (Open Graph and Twitter's card) from the landing catalogues: index.html in English, and
-// fr.html, which vercel.json serves at /fr. Every other path gets a plain page, the name as its title
-// and no preview, so a shared /privacy never shows the landing's card: app.html, and app-fr.html
-// for the paths under /fr.
+// fr.html, which vercel.json serves at /fr. A docs page gets its own title and description. Every
+// other path gets a plain page, the name as its title and no preview, so a shared /privacy never
+// shows the landing's card: app.html, and app-fr.html for the paths under /fr.
+import { DOC_SLUGS, type DocSlug } from '../src/features/docs/slugs.ts';
 import en from '../src/i18n/en/landing.ts';
 import fr from '../src/i18n/fr/landing.ts';
+import { docSource, renderDoc } from './docs.ts';
 
 export const SITE = 'https://punaise.jellycat.fr';
 
@@ -22,12 +24,22 @@ export const escape = (text: string) =>
 /** The page title as `useTitle` builds it: the heading without its full stop, then the name. */
 export const socialTitle = (locale: SocialLocale) => `${WORDS[locale].heading.replace(/\.$/, '')} · Punaise`;
 
-/** What a built page is: the landing page with its preview, or any other page, plain. */
-export type SocialPage = 'landing' | 'plain';
+/** What a built page is: the landing page with its preview, a docs page, or any other page, plain. */
+export type SocialPage = 'landing' | 'plain' | DocSlug;
 
-/** The head's title, and for the landing page its description and preview tags, in `locale`. */
+/**
+ * The head's title, in `locale`: for the landing page with its description and preview tags, for a
+ * docs page with its description.
+ */
 export function socialTags(locale: SocialLocale, page: SocialPage = 'landing'): string {
   if (page === 'plain') return '<title>Punaise</title>';
+  if (page !== 'landing') {
+    const doc = renderDoc(docSource(page, locale));
+    return [
+      `<title>${escape(doc.title)} · Punaise</title>`,
+      `<meta name="description" content="${escape(doc.description)}" />`,
+    ].join('\n    ');
+  }
   const words = WORDS[locale];
   const other: SocialLocale = locale === 'en' ? 'fr' : 'en';
   const title = escape(socialTitle(locale));
@@ -73,9 +85,18 @@ export function withSocialTags(html: string, locale: SocialLocale, page: SocialP
   );
 }
 
-/** The pages the build writes besides index.html, the English landing page: file, language and kind. */
-export const BUILT_PAGES = [
+type BuiltPage = { file: string; locale: SocialLocale; page: SocialPage };
+
+/**
+ * The pages the build writes besides index.html, the English landing page: file, language and kind.
+ * A docs page is `docs-<slug>.html`, and `docs-<slug>-fr.html` in French.
+ */
+export const BUILT_PAGES: readonly BuiltPage[] = [
   { file: 'fr.html', locale: 'fr', page: 'landing' },
   { file: 'app.html', locale: 'en', page: 'plain' },
   { file: 'app-fr.html', locale: 'fr', page: 'plain' },
-] as const satisfies readonly { file: string; locale: SocialLocale; page: SocialPage }[];
+  ...DOC_SLUGS.flatMap((slug): BuiltPage[] => [
+    { file: `docs-${slug}.html`, locale: 'en', page: slug },
+    { file: `docs-${slug}-fr.html`, locale: 'fr', page: slug },
+  ]),
+];

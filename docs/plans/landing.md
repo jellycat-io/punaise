@@ -78,8 +78,9 @@ main à la session suivante. Inutile de recoller la conversation précédente. �
    Claude Code or Codex and tick its grants on the consent page, give it a card link or ask for the
    next card), the plugin's lines and Codex's config in copyable blocks, one line naming Claude
    Code and Codex as the verified clients and saying Punaise runs no model, so the agents keep the
-   Claude or ChatGPT subscription the person has, and links to the setup in detail and to how
-   permissions work.
+   Claude or ChatGPT subscription the person has, and links to the site's two docs pages, the
+   setup in detail (`/docs/setup`) and how permissions work (`/docs/permissions`), in the page's
+   language.
 7. **Closing** (`h2`): "Put your next task on a card", Sign in and "Source on GitHub", the
    sign-ups-closed sentence while they are closed, and "Built and used by Jellycat Studio", linking
    to jellycat.fr.

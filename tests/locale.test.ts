@@ -6,11 +6,21 @@ test('a /fr prefix names French: /fr and below are French, the rest English', ()
   for (const path of ['/', '/legal', '/france', '/frx', '/w/fr']) expect(localeOf(path)).toBe('en');
 });
 
-test('only the home, sign-in, legal and privacy pages are public', () => {
-  for (const path of ['/', '/sign-in', '/legal', '/privacy', '/?code=1', '/sign-in/', '/legal#editor']) {
+test('only the home, sign-in, legal, privacy and docs pages are public', () => {
+  for (const path of [
+    '/',
+    '/sign-in',
+    '/legal',
+    '/privacy',
+    '/docs/setup',
+    '/docs/permissions',
+    '/?code=1',
+    '/sign-in/',
+    '/legal#editor',
+  ]) {
     expect(isPublic(path)).toBe(true);
   }
-  for (const path of ['/w/a', '/oauth/consent', '/account', '/connections', '/legalese'])
+  for (const path of ['/w/a', '/oauth/consent', '/account', '/connections', '/legalese', '/docs', '/docs/x'])
     expect(isPublic(path)).toBe(false);
 });
 
