@@ -58,7 +58,7 @@ Tokens stay in `.cache/mcp-client.json`; `bun scripts/mcp-client.ts reset` start
 | `401 token refused by Supabase Auth` | MCP log | Expired token or ended session (revoked consent). The client should refresh or re-authorize. |
 | `401 not an OAuth client token` | MCP log | A web-session JWT was used. Authorize the client through the flow. |
 | `tool … error "…: not found, or not granted"` | MCP log | RLS hid the row: no grant for this workspace, or not a member. |
-| `tool … error "…violates row-level security"` | MCP log | The grant lacks this action (comment, manage_cards, create). |
+| `tool … error "…: not granted"` | MCP log | The grant lacks this action (comment, manage_cards, create). |
 | `authorization not found` on approve | browser console | The consent page approved without first reading the details. |
 
 Decode a token's claims (no secret needed) to see `sub`, `client_id` and `exp`:
