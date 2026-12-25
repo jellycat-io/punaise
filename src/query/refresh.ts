@@ -11,8 +11,13 @@ export async function refetchAfter(
   queryKey: QueryKey,
   { activeOnly = false, still }: { activeOnly?: boolean; still?: () => boolean } = {},
 ): Promise<void> {
-  const running = client.getQueryCache().findAll({ queryKey, fetchStatus: 'fetching' });
-  await Promise.all(running.map((q) => q.promise?.catch(() => undefined)));
+  await settled(client, queryKey);
   if (still && !still()) return;
   await (activeOnly ? client.invalidateQueries({ queryKey }) : client.refetchQueries({ queryKey }));
+}
+
+/** Waits for every fetch already running under `queryKey` to answer, whatever it answers. */
+export async function settled(client: QueryClient, queryKey: QueryKey): Promise<void> {
+  const running = client.getQueryCache().findAll({ queryKey, fetchStatus: 'fetching' });
+  await Promise.all(running.map((q) => q.promise?.catch(() => undefined)));
 }

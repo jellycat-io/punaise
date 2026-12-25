@@ -5,6 +5,7 @@ import { mock } from 'bun:test';
 import { ME_ID } from './fake-supabase.ts';
 import * as real from '@/db/board.ts';
 import * as realNotifications from '@/db/notifications.ts';
+import type { Notification } from '@/db/notifications.ts';
 import type { BoardCard, Card, CardDetail, Column, Profile, Workspace } from '@/db/board.ts';
 
 const actual = { ...real };
@@ -64,6 +65,15 @@ export const backend = {
   /** The person's unread notifications, and how often the count was loaded. */
   unread: 0,
   notificationLoads: 0,
+  /** The person's notifications, newest first, and the pages of them read. */
+  notifications: [] as Notification[],
+  notificationPages: [] as (number | undefined)[],
+  /** The next mark-read write is refused with this error, once. */
+  refuseRead: null as Error | null,
+  /** While set, a mark-read write waits for it. */
+  readGate: null as Promise<void> | null,
+  /** While set, a page of notifications waits for it before answering. */
+  pageGate: null as Promise<void> | null,
   /** While true, writes wait until `release()`; each lands in the order it was asked for. */
   holdWrites: false,
   /** The workspace's archived cards. */
@@ -91,6 +101,11 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.holdWrites = false;
   backend.unread = 0;
   backend.notificationLoads = 0;
+  backend.notifications = [];
+  backend.notificationPages = [];
+  backend.refuseRead = null;
+  backend.readGate = null;
+  backend.pageGate = null;
   held.length = 0;
   backend.onLoad = null;
   backend.loads = 0;
@@ -200,16 +215,53 @@ mock.module('@/db/board.ts', () => ({
 
 export { auth } from './fake-supabase.ts';
 
+async function takeRefusedRead(): Promise<void> {
+  if (backend.readGate) await backend.readGate;
+  const refusal = backend.refuseRead;
+  backend.refuseRead = null;
+  if (refusal) throw refusal;
+}
+
+/** A notification about a card, unread unless said. */
+export function notification(id: number, extra: Partial<Notification> = {}): Notification {
+  return {
+    id,
+    workspace_id: WORKSPACE_ID,
+    workspace_name: 'Marrow',
+    card_id: `card-${id}`,
+    card_title: `Card ${id}`,
+    actor_id: null,
+    actor_name: 'Ada',
+    actor_avatar: null,
+    client_id: null,
+    client_name: null,
+    kind: 'card.updated',
+    data: {},
+    column_name: null,
+    created_at: iso,
+    unread: true,
+    ...extra,
+  };
+}
+
 mock.module('@/db/notifications.ts', () => ({
   ...notificationsActual,
-  listNotifications: async () => [],
+  listNotifications: async (_db: unknown, before?: number) => {
+    backend.notificationPages.push(before);
+    if (backend.pageGate) await backend.pageGate;
+    return structuredClone(
+      backend.notifications
+        .filter((n) => before === undefined || n.id < before)
+        .slice(0, notificationsActual.NOTIFICATIONS_PAGE),
+    );
+  },
   unreadNotificationCount: async () => {
     backend.notificationLoads += 1;
     return backend.unread;
   },
-  readCardNotifications: async () => {},
-  readNotifications: async () => {},
-  readAllNotifications: async () => {},
+  readCardNotifications: async () => takeRefusedRead(),
+  readNotifications: async () => takeRefusedRead(),
+  readAllNotifications: async () => takeRefusedRead(),
 }));
 
 mock.module('@/db/profile.ts', () => ({ myProfile: async () => ME }));

@@ -18,7 +18,7 @@ import { useToday } from '@/features/board/use-today.ts';
 import { notifyError } from '@/lib/notify.ts';
 import { cn } from '@/lib/utils.ts';
 import { bellName, notificationPhrase, shownCount } from './notification-words.ts';
-import { useNotifications } from './use-notifications.ts';
+import { useNotifications } from '@/query/notifications.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
 
 function Item({ item, today, onOpen }: { item: Notification; today: string; onOpen: (item: Notification) => void }) {
