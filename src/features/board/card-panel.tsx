@@ -48,15 +48,20 @@ import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
 import { SheetSection } from './sheet-section.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { attempts } from '@/lib/attempt.ts';
 
 /**
  * Unsent comments, per card, for this tab: closing the card keeps its draft, and the box shows it
  * again when the card reopens.
  */
 const drafts = new Map<string, string>();
+/** Each card's comment attempt, kept with its draft, by card id. */
+const commentAttempts = attempts<string>();
 // The next person on this tab never sees the last one's words.
 supabase.auth.onAuthStateChange((event) => {
-  if (event === 'SIGNED_OUT') drafts.clear();
+  if (event !== 'SIGNED_OUT') return;
+  drafts.clear();
+  commentAttempts.clear();
 });
 
 /** Blurring first runs the description's save-on-blur before the panel goes. */
@@ -153,8 +158,10 @@ export function CardPanel(props: {
 
   function setComment(value: string) {
     setCommentState(value);
-    if (value.trim()) drafts.set(props.cardId, value);
-    else drafts.delete(props.cardId);
+    if (value.trim()) return void drafts.set(props.cardId, value);
+    drafts.delete(props.cardId);
+    // Emptied, the box drops its attempt: what is typed next is a new comment.
+    commentAttempts.settle(props.cardId);
   }
 
   // Focus goes to the title once the card has loaded, so a screen reader reads the card's name;
@@ -168,10 +175,15 @@ export function CardPanel(props: {
     event.preventDefault();
     if (!card || !comment.trim()) return;
     const body = comment.trim();
+    const attempt = commentAttempts.take(body, card.id);
     await write(async () => {
-      await addComment(supabase, card.id, body);
-      setComment('');
+      const posted = await addComment(supabase, card.id, body, attempt.id);
+      commentAttempts.settle(card.id);
       setError(null);
+      // A retry found the first try posted before its text was edited: a comment has no edit, so
+      // the edited text stays in the box, to post as a comment of its own or not.
+      if (posted.body !== body) return notifySuccess(t('comments.earlierPosted'));
+      setComment('');
       notifySuccess(t('comments.posted'));
       // The emptied box disables the button that had focus: focus stays in the form instead.
       commentBox.current?.focus();

@@ -36,6 +36,7 @@ export default {
     placeholder: 'Write a comment',
     submit: 'Comment',
     posted: 'Comment posted.',
+    earlierPosted: 'Your earlier version was posted. This one is still in the box.',
     deletedUser: 'a deleted user',
     handoff: 'Handoff',
     changed: 'Changed',

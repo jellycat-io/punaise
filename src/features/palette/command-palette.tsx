@@ -19,7 +19,7 @@ import { navigate, openCard } from '@/app/navigation.ts';
 import { boardPath, cardPath } from '@/app/routes.ts';
 import { closeOverlay, openOverlay, overlay, overlayReturn } from '@/app/shortcuts.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
-import { claimCard, releaseClaim, searchCards, updateCard, type BoardCard, type CardFields } from '@/db/board.ts';
+import { claimCardOnWeb, releaseClaim, searchCards, updateCard, type BoardCard, type CardFields } from '@/db/board.ts';
 import {
   buildCommands,
   createCardCommand,
@@ -265,7 +265,7 @@ export function CommandPalette({ userId }: { userId: string }) {
       case 'claim-card': {
         if (!bridge || !card) return;
         return writeCard(async () => {
-          await (action.claim ? claimCard(supabase, card.id) : releaseClaim(supabase, card.id));
+          await (action.claim ? claimCardOnWeb(supabase, card.id, bridge.me) : releaseClaim(supabase, card.id));
           announceSuccess(action.claim ? t('palette.claimed') : t('palette.released'));
         });
       }

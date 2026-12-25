@@ -37,6 +37,7 @@ export default {
     placeholder: 'Écrire un commentaire',
     submit: 'Commenter',
     posted: 'Commentaire publié.',
+    earlierPosted: 'Votre version précédente a été publiée. Celle-ci est toujours dans le champ.',
     deletedUser: 'un compte supprimé',
     handoff: 'Passation',
     changed: 'Changements',

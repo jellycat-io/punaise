@@ -4,8 +4,18 @@ import { beforeEach, describe, expect, test } from 'bun:test';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import type { BoardCard, CardDetail } from '@/db/board.ts';
-import { backend, card, column, ME, release, releaseNext, releaseReads, seed, WORKSPACE_ID } from './fake-backend.ts';
+import {
+  backend,
+  card,
+  column,
+  detailOf,
+  ME,
+  release,
+  releaseNext,
+  releaseReads,
+  seed,
+  WORKSPACE_ID,
+} from './fake-backend.ts';
 import { channels } from './fake-supabase.ts';
 
 // After the fakes: a static import would bind the real client before its mock is registered.
@@ -411,19 +421,6 @@ describe('a card deleted while open', () => {
   });
 });
 
-/** The card as its sheet reads it, with nothing on it yet. */
-const detailOf = (boardCard: BoardCard): CardDetail => ({
-  ...boardCard,
-  column: { id: backlog.id, name: backlog.name },
-  claim: null,
-  labels: [],
-  checklist: [],
-  criteria: [],
-  comments: [],
-  links: [],
-  activity: [],
-});
-
 describe('the card sheet', () => {
   test('a palette change shows its refusal in the sheet, even with a later one pending, and a success clears it', async () => {
     const fix = backend.cards.find((c) => c.title === 'Fix login');
@@ -444,5 +441,159 @@ describe('the card sheet', () => {
     expect(await within(sheet).findByText(/not granted/i, { selector: '[role=alert]' })).toBeInTheDocument();
     await act(async () => later.resolve());
     await waitFor(() => expect(within(sheet).queryByText(/not granted/i)).toBeNull());
+  });
+});
+
+const backlogAlert = () => within(screen.getByRole('region', { name: /^Backlog/ })).findByRole('alert');
+
+/** Opens Backlog's card form if it is closed, adds `text` to what it holds, and sends it. */
+async function pinInBacklog(user: ReturnType<typeof userEvent.setup>, text: string) {
+  const backlogRegion = screen.getByRole('region', { name: /^Backlog/ });
+  const field = within(backlogRegion).queryByRole('textbox', { name: 'New card in Backlog' });
+  if (!field) await user.click(within(backlogRegion).getByRole('button', { name: /^Add a card/ }));
+  await user.type(screen.getByRole('textbox', { name: 'New card in Backlog' }), `${text}{Enter}`);
+}
+
+describe('an addition whose answer was lost', () => {
+  test('sent again, makes one card, and opens it', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    const before = backend.cards.length;
+    backend.loseNextAnswer = true;
+    await pinInBacklog(user, 'Ship it');
+    expect(await backlogAlert()).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'New card in Backlog' })).toHaveValue('Ship it');
+    await pinInBacklog(user, '');
+    await waitFor(() => expect(location.pathname).toMatch(/\/c\//));
+    expect(backend.cards.filter((c) => c.title === 'Ship it')).toHaveLength(1);
+    expect(backend.cards).toHaveLength(before + 1);
+  });
+
+  test('edited before it is sent again, the card the first try made takes the edit', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    backend.loseNextAnswer = true;
+    await pinInBacklog(user, 'Ship it');
+    await backlogAlert();
+    await pinInBacklog(user, ' today');
+    await waitFor(() => expect(location.pathname).toMatch(/\/c\//));
+    expect(backend.cards.filter((c) => c.title.startsWith('Ship it')).map((c) => c.title)).toEqual(['Ship it today']);
+  });
+
+  test('a title someone else changed meanwhile stays theirs', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    backend.loseNextAnswer = true;
+    await pinInBacklog(user, 'Ship it');
+    await backlogAlert();
+    const made = backend.cards.find((c) => c.title === 'Ship it');
+    if (!made) throw new Error('no card');
+    made.title = 'Ship it (renamed)';
+    await pinInBacklog(user, ' today');
+    await waitFor(() => expect(location.pathname).toMatch(/\/c\//));
+    expect(made.title).toBe('Ship it (renamed)');
+    expect(backend.writes.map((w) => w.fn)).not.toContain('updateCard');
+  });
+
+  test('a checklist item gets its text back, with its id: sent again, it is added once', async () => {
+    const [first] = backend.cards;
+    if (!first) throw new Error('no card');
+    backend.details.set(first.id, detailOf(first));
+    const user = userEvent.setup();
+    renderBoard(first.id);
+    const field = await screen.findByRole('textbox', { name: 'Add a checklist item' });
+    backend.loseNextAnswer = true;
+    await user.type(field, 'Repro{Enter}');
+    await waitFor(() => expect(field).toHaveValue('Repro'));
+    await user.type(field, '{Enter}');
+    await waitFor(() => expect(field).toHaveValue(''));
+    await waitFor(() => expect(backend.details.get(first.id)?.checklist.map((i) => i.body)).toEqual(['Repro']));
+    const ids = backend.writes.filter((w) => w.fn === 'addChecklistItem').map((w) => w.args[3]);
+    expect(ids).toHaveLength(2);
+    expect(ids[0]).toBe(ids[1]);
+  });
+
+  test('two checklist items in a row are two additions', async () => {
+    const [first] = backend.cards;
+    if (!first) throw new Error('no card');
+    backend.details.set(first.id, detailOf(first));
+    const user = userEvent.setup();
+    renderBoard(first.id);
+    const field = await screen.findByRole('textbox', { name: 'Add a checklist item' });
+    await user.type(field, 'Repro{Enter}');
+    await user.type(field, 'Fix{Enter}');
+    await waitFor(() => expect(backend.details.get(first.id)?.checklist.map((i) => i.body)).toEqual(['Repro', 'Fix']));
+  });
+
+  test('a comment edited before it is sent again stays in the box, the first version being posted', async () => {
+    const [first] = backend.cards;
+    if (!first) throw new Error('no card');
+    backend.details.set(first.id, detailOf(first));
+    const user = userEvent.setup();
+    renderBoard(first.id);
+    const box = await screen.findByRole('textbox', { name: 'New comment' });
+    backend.loseNextAnswer = true;
+    await user.type(box, 'On it');
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    await waitFor(() => expect(backend.details.get(first.id)?.comments).toHaveLength(1));
+    await user.type(box, ' now');
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    expect(
+      await screen.findByText('Your earlier version was posted. This one is still in the box.'),
+    ).toBeInTheDocument();
+    expect(box).toHaveValue('On it now');
+    expect(backend.details.get(first.id)?.comments.map((c) => c.body)).toEqual(['On it']);
+    // Posted now, it is a comment of its own.
+    await user.click(screen.getByRole('button', { name: 'Comment' }));
+    await waitFor(() =>
+      expect(backend.details.get(first.id)?.comments.map((c) => c.body)).toEqual(['On it', 'On it now']),
+    );
+    expect(box).toHaveValue('');
+  });
+
+  test('a pin after one that was made is a new card', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    await pinInBacklog(user, 'Ship it');
+    await waitFor(() => expect(location.pathname).toMatch(/\/c\//));
+    await pinInBacklog(user, 'Ship it again');
+    await waitFor(() => expect(backend.cards.some((c) => c.title === 'Ship it again')).toBe(true));
+    expect(backend.cards.some((c) => c.title === 'Ship it')).toBe(true);
+  });
+
+  test('a checklist field emptied after a failed add drops its attempt: the next text is a new item', async () => {
+    const [first] = backend.cards;
+    if (!first) throw new Error('no card');
+    backend.details.set(first.id, detailOf(first));
+    const user = userEvent.setup();
+    renderBoard(first.id);
+    const field = await screen.findByRole('textbox', { name: 'Add a checklist item' });
+    backend.loseNextAnswer = true;
+    await user.type(field, 'Repro{Enter}');
+    await waitFor(() => expect(field).toHaveValue('Repro'));
+    // The person empties the field and moves on: what comes next is another item.
+    await user.clear(field);
+    await user.type(field, 'Fix{Enter}');
+    await waitFor(() => expect(backend.details.get(first.id)?.checklist.map((i) => i.body)).toEqual(['Repro', 'Fix']));
+  });
+
+  test('a column sent again is added once, and an edit before it renames the one the first try made', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    const before = backend.columns.length;
+    await user.click(screen.getByRole('button', { name: 'Add a column' }));
+    const box = screen.getByRole('textbox', { name: 'New column name' });
+    backend.loseNextAnswer = true;
+    await user.type(box, 'QA{Enter}');
+    await waitFor(() => expect(backend.columns).toHaveLength(before + 1));
+    await waitFor(() => expect(box).toHaveValue('QA'));
+    await user.type(box, ' review{Enter}');
+    await waitFor(() => expect(backend.columns.map((c) => c.name)).toContain('QA review'));
+    expect(backend.columns).toHaveLength(before + 1);
   });
 });

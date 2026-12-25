@@ -8,7 +8,16 @@ import { Input } from '@/components/ui/input';
 import { COLUMN_NAME_MAX } from '@/db/board.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
 
-export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: string) => Promise<void> }) {
+export function AddColumn({
+  id,
+  onCreate,
+  onEmptied,
+}: {
+  id: string;
+  onCreate: (name: string) => Promise<void>;
+  /** The field was emptied: what is typed next is a new column. */
+  onEmptied: () => void;
+}) {
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const [adding, setAdding] = useState(false);
@@ -43,7 +52,10 @@ export function AddColumn({ id, onCreate }: { id: string; onCreate: (name: strin
           <Input
             autoFocus
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              if (!e.target.value.trim()) onEmptied();
+            }}
             aria-label={t('column.newName')}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}

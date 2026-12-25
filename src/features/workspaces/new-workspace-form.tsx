@@ -8,11 +8,21 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { currentLocale, currentPath, navigate } from '@/app/navigation.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
-import { createWorkspace, WORKSPACE_NAME_MAX } from '@/db/board.ts';
+import {
+  createWorkspace,
+  renameWorkspace,
+  repositoryFrom,
+  setWorkspaceRepository,
+  WORKSPACE_NAME_MAX,
+} from '@/db/board.ts';
+import { useAttempt } from '@/hooks/use-attempt.ts';
+import { followUp } from '@/lib/attempt.ts';
 import { parseGithubRepository } from '@/domain/github-link.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
+
+type Fields = { name: string; repository: string | null };
 
 /** What was refused, said next to the field it is about. */
 type Refusal = { field: 'name' | 'repository'; message: string };
@@ -24,9 +34,18 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
   const [name, setName] = useState('');
   const [repository, setRepository] = useState('');
   const [refusal, setRefusal] = useState<Refusal | null>(null);
+  const attempts = useAttempt<Fields>();
   const creating = useMutation({
-    mutationFn: (fields: { name: string; repository: string }) =>
-      createWorkspace(supabase, fields.name, fields.repository, currentLocale()),
+    mutationFn: async (draft: Fields) => {
+      const attempt = attempts.take(draft);
+      const made = await createWorkspace(supabase, draft.name, draft.repository, currentLocale(), attempt.id);
+      const change = followUp(draft, attempt.sent, { name: made.name, repository: made.repository });
+      const renamed = change.name === undefined ? made : await renameWorkspace(supabase, made.id, change.name);
+      const workspace =
+        change.repository === undefined ? renamed : await setWorkspaceRepository(supabase, made.id, change.repository);
+      attempts.settle();
+      return workspace;
+    },
   });
   const repositoryField = useRef<HTMLInputElement>(null);
   const ids = { name: useId(), repository: useId(), hint: useId(), error: useId() };
@@ -41,7 +60,10 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
       }
     }
     try {
-      const workspace = await creating.mutateAsync({ name: name.trim(), repository });
+      const workspace = await creating.mutateAsync({
+        name: name.trim(),
+        repository: repositoryFrom(repository, 'create workspace'),
+      });
       setName('');
       setRepository('');
       setRefusal(null);
@@ -71,7 +93,11 @@ export function NewWorkspaceForm({ autoFocus, onCreated }: { autoFocus?: boolean
           id={ids.name}
           autoFocus={autoFocus}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            // Emptied, the name drops its attempt: what is typed next is a new workspace.
+            if (!e.target.value.trim()) attempts.settle();
+          }}
           placeholder="Marrow"
           required
           maxLength={WORKSPACE_NAME_MAX}

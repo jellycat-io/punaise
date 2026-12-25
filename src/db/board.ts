@@ -115,7 +115,7 @@ export async function myRole(
  * `owner/name` from what a person typed or pasted (`parseGithubRepository`), or null for a blank
  * field, which leaves the workspace without one.
  */
-function repositoryFrom(input: string | null | undefined, what: string): string | null {
+export function repositoryFrom(input: string | null | undefined, what: string): string | null {
   if (input == null || input.trim() === '') return null;
   const parsed = parseGithubRepository(input);
   if (!parsed.ok) throw new BoardError(`${what}: ${parsed.error}`, { code: 'workspacesRepositoryValid', values: {} });

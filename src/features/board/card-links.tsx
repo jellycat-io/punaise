@@ -136,7 +136,7 @@ export function CardLinks(props: { workspaceId: string; cardId: string; links: C
     if (!parsed.ok) return setError({ message: refusalWords(tw, parsed.refusal), field: true });
     try {
       await write(async () => {
-        await addLink(supabase, props.cardId, parsed.link);
+        await addLink(supabase, props.cardId, parsed.link, { existingCounts: true });
         setUrl('');
         setError(null);
         notifySuccess(t('links.added', { link: linkLabel(parsed.link) }));

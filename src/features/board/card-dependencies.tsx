@@ -131,8 +131,8 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
     void change(
       () =>
         side === 'blocked_by'
-          ? addDependency(supabase, card.workspace_id, card.id, other.id)
-          : addDependency(supabase, card.workspace_id, other.id, card.id),
+          ? addDependency(supabase, card.workspace_id, card.id, other.id, { existingCounts: true })
+          : addDependency(supabase, card.workspace_id, other.id, card.id, { existingCounts: true }),
       side === 'blocked_by'
         ? t('dependencies.nowBlockedBy', { title: other.title })
         : t('dependencies.nowWaits', { title: other.title }),

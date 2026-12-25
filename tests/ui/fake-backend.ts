@@ -6,7 +6,7 @@ import { ME_ID } from './fake-supabase.ts';
 import * as real from '@/db/board.ts';
 import * as realNotifications from '@/db/notifications.ts';
 import type { Notification } from '@/db/notifications.ts';
-import type { BoardCard, Card, CardDetail, Column, Profile, Workspace } from '@/db/board.ts';
+import type { BoardCard, Card, CardDetail, ChecklistItem, Column, Profile, Workspace } from '@/db/board.ts';
 
 const actual = { ...real };
 const notificationsActual = { ...realNotifications };
@@ -79,6 +79,8 @@ export const backend = {
   pageGate: null as Promise<void> | null,
   /** While true, writes wait until `release()`; each lands in the order it was asked for. */
   holdWrites: false,
+  /** While true, the next write lands and its answer is lost on the way: the request fails. */
+  loseNextAnswer: false,
   /** The workspace's archived cards. */
   archived: [] as Card[],
   /** The cards a sheet can read, by id; any other is not found. */
@@ -104,6 +106,7 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.cards = boardCards;
   backend.refuseNext = null;
   backend.holdWrites = false;
+  backend.loseNextAnswer = false;
   backend.unread = 0;
   backend.notificationLoads = 0;
   backend.notifications = [];
@@ -122,6 +125,41 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.holdWorkspaces = false;
   heldReads.length = 0;
   backend.writes = [];
+}
+
+/** The card as its sheet reads it, with nothing on it yet. */
+export const detailOf = (boardCard: BoardCard): CardDetail => ({
+  ...boardCard,
+  column: (({ id, name }) => ({ id, name }))(
+    backend.columns.find((c) => c.id === boardCard.column_id) ?? { id: boardCard.column_id ?? '', name: '' },
+  ),
+  claim: null,
+  labels: [],
+  checklist: [],
+  criteria: [],
+  comments: [],
+  links: [],
+  activity: [],
+});
+
+/** A checklist item as the database returns it. */
+export function checklistItem(cardId: string, body: string, position: number, id?: string): ChecklistItem {
+  return {
+    id: id ?? crypto.randomUUID(),
+    card_id: cardId,
+    workspace_id: WORKSPACE_ID,
+    body,
+    kind: 'task',
+    position,
+    done_at: null,
+    evidence_note: null,
+    evidence_url: null,
+    client_id: null,
+    client_name: null,
+    created_by: ME.id,
+    created_at: iso,
+    updated_at: iso,
+  };
 }
 
 const sorted = (list: BoardCard[]) => list.toSorted((a, b) => a.position - b.position);
@@ -154,7 +192,13 @@ function write<T>(fn: string, args: unknown[], apply: () => T): Promise<T> {
   backend.writes.push({ fn, args });
   const refusal = backend.refuseNext;
   backend.refuseNext = null;
-  const land = () => (refusal ? Promise.reject(refusal) : Promise.resolve(apply()));
+  const lost = backend.loseNextAnswer;
+  backend.loseNextAnswer = false;
+  const land = () => {
+    if (refusal) return Promise.reject(refusal);
+    const answer = apply();
+    return lost ? Promise.reject(new TypeError('Failed to fetch')) : Promise.resolve(answer);
+  };
   if (!backend.holdWrites) return land();
   return new Promise<void>((resolve) => held.push(resolve)).then(land);
 }
@@ -201,6 +245,81 @@ mock.module('@/db/board.ts', () => ({
     write('deleteCard', [cardId], () => {
       backend.archived = backend.archived.filter((c) => c.id !== cardId);
       backend.cards = backend.cards.filter((c) => c.id !== cardId);
+    }),
+  createCard: (_db: unknown, made: { workspaceId: string; title: string; columnId?: string; id?: string }) =>
+    write('createCard', [made], () => {
+      const found = backend.cards.find((c) => c.id === made.id);
+      if (found) return structuredClone(found);
+      const columnId = made.columnId ?? backend.columns[0]?.id ?? '';
+      const added = { ...card(made.title, columnId, Date.now() / 1000), ...(made.id ? { id: made.id } : {}) };
+      backend.cards.push(added);
+      backend.details.set(added.id, detailOf(added));
+      return structuredClone(added);
+    }),
+  updateCard: (_db: unknown, cardId: string, patch: { title?: string }) =>
+    write('updateCard', [cardId, patch], () => {
+      const found = backend.cards.find((c) => c.id === cardId);
+      if (!found) throw new real.NotFoundError('update card');
+      Object.assign(found, patch);
+      const detail = backend.details.get(cardId);
+      if (detail) Object.assign(detail, patch);
+      return { ...structuredClone(found), labels: [] };
+    }),
+  addChecklistItem: (_db: unknown, cardId: string, body: string, _after: unknown, kind = 'task', id?: string) =>
+    write('addChecklistItem', [cardId, body, kind, id], () => {
+      const detail = backend.details.get(cardId);
+      if (!detail) throw new real.NotFoundError('add checklist item');
+      const list = kind === 'criterion' ? detail.criteria : detail.checklist;
+      const found = list.find((i) => i.id === id);
+      if (found) return structuredClone(found);
+      const item = checklistItem(cardId, body, list.length + 1, id);
+      list.push(item);
+      return structuredClone(item);
+    }),
+  updateChecklistItem: (_db: unknown, itemId: string, change: { body?: string }) =>
+    write('updateChecklistItem', [itemId, change], () => {
+      for (const detail of backend.details.values()) {
+        const found = [...detail.checklist, ...detail.criteria].find((i) => i.id === itemId);
+        if (found) return Object.assign(found, change);
+      }
+      throw new real.NotFoundError('update checklist item');
+    }),
+  addComment: (_db: unknown, cardId: string, body: string, id?: string) =>
+    write('addComment', [cardId, body, id], () => {
+      const detail = backend.details.get(cardId);
+      if (!detail) throw new real.NotFoundError('comment');
+      const found = detail.comments.find((c) => c.id === id);
+      if (found) return structuredClone(found);
+      const comment = {
+        id: id ?? crypto.randomUUID(),
+        card_id: cardId,
+        workspace_id: WORKSPACE_ID,
+        author_id: ME.id,
+        author: ME,
+        body,
+        kind: 'note',
+        data: {},
+        client_id: null,
+        client_name: null,
+        created_at: iso,
+      };
+      detail.comments.push(comment);
+      return structuredClone(comment);
+    }),
+  createColumn: (_db: unknown, _workspaceId: string, name: string, _after: unknown, id?: string) =>
+    write('createColumn', [name, id], () => {
+      const found = backend.columns.find((c) => c.id === id);
+      if (found) return structuredClone(found);
+      const added = { ...column(name, backend.columns.length + 1), ...(id ? { id } : {}) };
+      backend.columns.push(added);
+      return structuredClone(added);
+    }),
+  renameColumn: (_db: unknown, columnId: string, name: string) =>
+    write('renameColumn', [columnId, name], () => {
+      const found = backend.columns.find((c) => c.id === columnId);
+      if (!found) throw new real.NotFoundError('rename column');
+      found.name = name;
+      return structuredClone(found);
     }),
   readCard: async (_db: unknown, cardId: string) => {
     backend.cardLoads += 1;

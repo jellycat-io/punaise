@@ -38,6 +38,8 @@ import {
   type MilestoneWithProgress,
 } from '@/db/board.ts';
 import { isOverdue } from '@/domain/due.ts';
+import { useAttempt } from '@/hooks/use-attempt.ts';
+import { followUp, hasChange } from '@/lib/attempt.ts';
 import { milestoneDue, progressText } from '@/domain/milestone-words.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
@@ -74,6 +76,7 @@ export function MilestonesSheet(props: Props) {
   const [error, setError] = useState<string | null>(null);
   const { write, pending: busy } = useWorkspaceWrite(props.workspaceId);
   const nameField = useRef<HTMLInputElement>(null);
+  const attempts = useAttempt<{ name: string; dueOn: string | null }>();
   const open = props.milestones.filter((m) => m.closed_at === null);
   const closed = props.milestones.filter((m) => m.closed_at !== null);
 
@@ -97,11 +100,18 @@ export function MilestonesSheet(props: Props) {
     event.preventDefault();
     const next = name.trim();
     if (!next) return setError(t('milestones.needsName'));
+    const draft = { name: next, dueOn: due || null };
+    const attempt = attempts.take(draft, props.workspaceId);
     const ok = await run(
-      () => createMilestone(supabase, props.workspaceId, { name: next, dueOn: due || null }),
+      async () => {
+        const made = await createMilestone(supabase, props.workspaceId, { ...draft, id: attempt.id });
+        const change = followUp(draft, attempt.sent, { name: made.name, dueOn: made.due_on });
+        if (hasChange(change)) await updateMilestone(supabase, made.id, change);
+      },
       t('milestones.added', { name: next }),
     );
     if (ok) {
+      attempts.settle(props.workspaceId);
       setName('');
       setDue('');
       nameField.current?.focus();
@@ -182,7 +192,11 @@ export function MilestonesSheet(props: Props) {
                   value={name}
                   maxLength={MILESTONE_NAME_MAX}
                   autoComplete="off"
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    // Emptied, the field drops its attempt: what is typed next is a new milestone.
+                    if (!e.target.value.trim()) attempts.settle(props.workspaceId);
+                  }}
                 />
               </div>
               <div className="space-y-1">

@@ -18,6 +18,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
 import { Textarea } from '@/components/ui/textarea';
+import { useAttempt } from '@/hooks/use-attempt.ts';
+import { followUp, hasChange } from '@/lib/attempt.ts';
 import {
   addChecklistItem,
   CHECKLIST_ITEM_MAX,
@@ -72,6 +74,7 @@ export function CardChecklist(props: {
   };
   const ids = { heading: useId(), add: useId() };
   const [draft, setDraft] = useState('');
+  const attempts = useAttempt<string>();
   const addField = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const done = items.filter((i) => i.done_at !== null).length;
@@ -133,11 +136,23 @@ export function CardChecklist(props: {
     event.preventDefault();
     const text = draft.trim();
     if (!text) return props.onError(words.blank);
+    // The field clears at once, for the next item; a failed add puts its text back, with its id.
+    const attempt = attempts.take(text);
+    attempts.settle();
     setDraft('');
-    await enqueue(
-      () => () => addChecklistItem(supabase, props.cardId, text, null, kind),
+    const refusal = await enqueue(
+      () => async () => {
+        const stored = await addChecklistItem(supabase, props.cardId, text, null, kind, attempt.id);
+        const change = followUp({ body: text }, { body: attempt.sent }, { body: stored.body });
+        if (hasChange(change)) await updateChecklistItem(supabase, stored.id, change);
+      },
       () => t('checklist.added', { body: text, progress: progress() }),
     );
+    if (refusal === null) return;
+    // Not over what the person has typed since: that is another item, which this one's id is not.
+    if (addField.current && addField.current.value !== '') return;
+    setDraft(text);
+    attempts.hold(attempt);
   }
 
   /**
@@ -290,7 +305,11 @@ export function CardChecklist(props: {
             id={ids.add}
             ref={addField}
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              // Emptied, the field drops the attempt a failed add put back: what comes next is new.
+              if (!e.target.value.trim()) attempts.settle();
+            }}
             placeholder={words.placeholder}
             maxLength={CHECKLIST_ITEM_MAX}
             autoComplete="off"

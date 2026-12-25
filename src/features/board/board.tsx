@@ -16,6 +16,7 @@ import {
   positionBetween,
   restoreCard,
   setReadyColumn,
+  updateCard,
   type BoardCard,
   type Slot,
   type Card,
@@ -41,6 +42,8 @@ import { repositoryUrl } from '@/domain/github-link.ts';
 import { useLeaveGoneWorkspace } from '@/features/workspaces/gone.ts';
 import { PageFailed, PageNotFound } from '@/components/page-state.tsx';
 import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
+import { followUp, hasChange } from '@/lib/attempt.ts';
+import { useAttempt } from '@/hooks/use-attempt.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
 import { MilestonesSheet } from './milestones-sheet.tsx';
@@ -340,13 +343,23 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   );
   const draggedColumn = columnDrag.drag && data?.columns.find((c) => c.id === columnDrag.drag?.id);
 
-  /** Pins a card in `column` and opens it. */
-  async function pin(column: Column, title: string) {
+  const cardAttempts = useAttempt<{ title: string }>();
+  const columnAttempts = useAttempt<{ name: string }>();
+
+  /**
+   * Pins a card in `column` and opens it. `draft` names the form it came from: its attempt is kept
+   * until the card is made, so a retry after a lost answer opens the card the first try made.
+   */
+  async function pin(column: Column, title: string, draft = column.id) {
+    const attempt = cardAttempts.take({ title }, draft);
     const card = await write(async () => {
-      const made = await createCard(supabase, { workspaceId, title, columnId: column.id });
-      notifySuccess(t('board.pinned', { title: made.title, column: column.name }));
-      return made;
+      const made = await createCard(supabase, { workspaceId, title, columnId: column.id, id: attempt.id });
+      const change = followUp({ title }, attempt.sent, { title: made.title });
+      const pinned = hasChange(change) ? await updateCard(supabase, made.id, change) : made;
+      notifySuccess(t('board.pinned', { title: pinned.title, column: column.name }));
+      return pinned;
     });
+    cardAttempts.settle(draft);
     openCard(board, cardPath(workspaceId, card.id, query));
   }
 
@@ -380,7 +393,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           createCard: async (title) => {
             const column = data.columns[0];
             if (!column) throw new ShownError(t('board.noColumn'));
-            await pin(column, title);
+            // The palette keeps no draft between tries, so its attempt is the title's.
+            await pin(column, title, `palette:${workspaceId}:${title}`);
           },
           changeView,
         }
@@ -610,17 +624,23 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 onDragStart={cardDrag.start}
                 onShift={shift}
                 onCreate={(title) => pin(column, title)}
+                onEmptied={() => cardAttempts.settle(column.id)}
               />
             ),
           )}
           <AddColumn
             id={addColumnId}
+            onEmptied={() => columnAttempts.settle(workspaceId)}
             onCreate={async (name) => {
+              const attempt = columnAttempts.take({ name }, workspaceId);
               const column = await write(async () => {
-                const made = await createColumn(supabase, workspaceId, name);
-                notifySuccess(t('board.columnAdded', { column: made.name }));
-                return made;
+                const made = await createColumn(supabase, workspaceId, name, null, attempt.id);
+                const change = followUp({ name }, attempt.sent, { name: made.name });
+                const added = change.name ? await renameColumn(supabase, made.id, change.name) : made;
+                notifySuccess(t('board.columnAdded', { column: added.name }));
+                return added;
               });
+              columnAttempts.settle(workspaceId);
               requestAnimationFrame(() =>
                 document.querySelector<HTMLElement>(`[data-column-menu="${column.id}"]`)?.focus(),
               );
@@ -740,6 +760,8 @@ function BoardColumn(props: {
   /** Alt with an arrow key on a tile: a step up, down, or to the column beside. */
   onShift: (cardId: string, by: 'up' | 'down' | 'left' | 'right') => void;
   onCreate: (title: string) => Promise<void>;
+  /** The new card's field was emptied: what is typed next is a new card. */
+  onEmptied: () => void;
 }) {
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
@@ -859,7 +881,10 @@ function BoardColumn(props: {
           <Input
             autoFocus
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (!e.target.value.trim()) props.onEmptied();
+            }}
             aria-label={t('column.newCard', { column: props.column.name })}
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}

@@ -14,7 +14,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import { claimCard, releaseClaim, takeOverClaim, type CardDetail } from '@/db/board.ts';
+import { claimCardOnWeb, releaseClaim, takeOverClaim, type CardDetail } from '@/db/board.ts';
 import { claimHolder, claimText, ownWebClaim } from '@/domain/claim-words.ts';
 import { moment } from '@/domain/when.ts';
 import { announceSuccess } from '@/lib/notify.ts';
@@ -77,7 +77,7 @@ export function CardClaim(props: {
           variant="outline"
           size="sm"
           disabled={busy}
-          onClick={() => void act(() => claimCard(supabase, card.id), t('claim.claimed'))}
+          onClick={() => void act(() => claimCardOnWeb(supabase, card.id, props.me), t('claim.claimed'))}
         >
           <Hand aria-hidden="true" /> {t('claim.claim')}
         </Button>

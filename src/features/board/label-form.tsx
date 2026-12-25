@@ -13,7 +13,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { createLabel, LABEL_NAME_MAX, type Label as LabelRow, type LabelColor } from '@/db/board.ts';
+import { createLabel, LABEL_NAME_MAX, updateLabel, type Label as LabelRow, type LabelColor } from '@/db/board.ts';
+import { useAttempt } from '@/hooks/use-attempt.ts';
+import { followUp, hasChange } from '@/lib/attempt.ts';
 import { LABEL_CLASSES, LABEL_COLORS, labelColorName } from '@/domain/label-palette.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { cn } from '@/lib/utils.ts';
@@ -84,6 +86,7 @@ export function NewLabelForm(props: {
   const [error, setError] = useState<string | null>(null);
   const { write, pending: busy } = useWorkspaceWrite(props.workspaceId);
   const ids = { name: useId(), color: useId(), error: useId() };
+  const attempts = useAttempt<{ name: string; color: LabelColor }>();
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -91,7 +94,14 @@ export function NewLabelForm(props: {
     if (busy) return;
     if (!name.trim()) return setError(t('label.needsName'));
     try {
-      const label = await write(() => createLabel(supabase, props.workspaceId, { name, color }));
+      const draft = { name: name.trim(), color };
+      const attempt = attempts.take(draft, props.workspaceId);
+      const label = await write(async () => {
+        const made = await createLabel(supabase, props.workspaceId, { ...draft, id: attempt.id });
+        const change = followUp(draft, attempt.sent, { name: made.name, color: made.color });
+        return hasChange(change) ? updateLabel(supabase, made.id, change) : made;
+      });
+      attempts.settle(props.workspaceId);
       setName('');
       setColor('gray');
       setError(null);
@@ -113,6 +123,8 @@ export function NewLabelForm(props: {
             onChange={(e) => {
               setName(e.target.value);
               setError(null);
+              // Emptied, the field drops its attempt: what is typed next is a new label.
+              if (!e.target.value.trim()) attempts.settle(props.workspaceId);
             }}
             maxLength={LABEL_NAME_MAX}
             autoComplete="off"
