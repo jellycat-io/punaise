@@ -76,6 +76,7 @@ secret and service-role keys are never set anywhere at runtime.
    (`VERCEL_GIT_COMMIT_SHA`), which ignores uncommitted changes, so the footer would name a commit
    the deployment does not match. To deploy a commit other than the checkout's, use a clone, not a
    `git worktree`: the CLI reads no git metadata from a worktree, and the footer loses its sha.
+   Clone from GitHub, not from the local folder: a clone of the folder loses the sha too.
 9. **Legal details**: `VITE_PUBLISHER_NAME`, `_STATUS`, `_ADDRESS`, `_EMAIL`, `_PHONE` and
    `VITE_PUBLICATION_DIRECTOR`, set in Vercel's **production** environment only, never in the
    repository. A production build fails naming any that is missing (`build/publisher.ts`).
@@ -110,7 +111,7 @@ secret and service-role keys are never set anywhere at runtime.
 ## State
 
 Live on `https://punaise.jellycat.fr` since 2026-12-20, with new accounts closed; production
-runs `12c659f` since 2026-12-25, on the schema through the migration `unmet_criterion_singular`, run from a clean
+runs `d7738c7` since 2026-12-25, on the schema through the migration `column_author_guard`, run from a clean
 clone of that commit. Checked on that deployment: the bundle's sha, `/mcp`'s 401 and the security headers;
 `POST /github/refresh` with no token answers 401 (the `/github` rewrite reaches `api/github.ts`),
 an unsigned `POST /github/webhook` answers 400, and the App receives `check_run` and
