@@ -70,9 +70,16 @@ export async function expectAccessible(page: Page, label: string): Promise<void>
   // later, and goes on until no finite animation runs (one may start as another ends). A paused
   // animation changes nothing and never finishes, so only running ones are awaited. A page that
   // keeps starting them (the landing demo, unpaused with motion on) fails here, naming them.
-  // A fade that starts after the wait (a toast's timer running out) may still be read mid-way: a
-  // scan during which anything moved is taken again, at rest, up to three times.
-  let results: Awaited<ReturnType<AxeBuilder['analyze']>>;
+  // A fade that starts after the wait (a toast's timer running out) may still be read mid-way: the
+  // elements that move during a scan are marked from the moment the wait ends, their violations
+  // set aside and the page scanned again at rest; every other violation counts. A page still
+  // moving after three scans fails, as the wait does.
+  const found = new Map<string, { rule: string; impact: string | null | undefined; nodes: string[] }>();
+  const count = (rule: string, impact: string | null | undefined, node: string) => {
+    const entry = found.get(rule) ?? { rule, impact, nodes: [] };
+    if (!entry.nodes.includes(node)) entry.nodes.push(node);
+    found.set(rule, entry);
+  };
   for (let scans = 1; ; scans += 1) {
     await page.evaluate(async () => {
       const deadline = performance.now() + 5000;
@@ -82,7 +89,21 @@ export async function expectAccessible(page: Page, label: string): Promise<void>
         const running = document
           .getAnimations()
           .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity);
-        if (running.length === 0) return;
+        if (running.length === 0) {
+          // In the same turn as the check, so no motion slips between the wait and the scan.
+          const watch = {
+            targets: [] as Element[],
+            note: (event: Event) => {
+              if (!(event.target instanceof Element)) return;
+              event.target.setAttribute('data-axe-moved', '');
+              watch.targets.push(event.target);
+            },
+          };
+          document.addEventListener('transitionrun', watch.note, true);
+          document.addEventListener('animationstart', watch.note, true);
+          (globalThis as { axeMotion?: typeof watch }).axeMotion = watch;
+          return;
+        }
         if (performance.now() > deadline)
           throw new Error(
             `animations still running after 5 s: ${running
@@ -96,40 +117,54 @@ export async function expectAccessible(page: Page, label: string): Promise<void>
         await new Promise(requestAnimationFrame);
       }
     });
-    await page.evaluate(() => {
-      const moved = { count: 0, note: () => (moved.count += 1) };
-      document.addEventListener('transitionrun', moved.note, true);
-      document.addEventListener('animationstart', moved.note, true);
-      (globalThis as { axeMotion?: typeof moved }).axeMotion = moved;
-    });
     // Base UI's focus guards take role="button" with no name in WebKit on Apple platforms, for
     // VoiceOver's cursor, and axe reports aria-command-name. Upstream, not ours:
     // https://github.com/mui/base-ui/blob/v1.10.0/packages/react/src/utils/popups/focus/FocusGuard.tsx
-    results = await new AxeBuilder({ page })
+    const results = await new AxeBuilder({ page })
       .exclude('[data-base-ui-focus-guard]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
-    const moved = await page.evaluate(() => {
-      const watch = (globalThis as { axeMotion?: { count: number; note: () => number } }).axeMotion;
-      if (watch) {
+    const nodes = results.violations.flatMap((v) =>
+      v.nodes.map((n) => ({
+        rule: v.id,
+        impact: v.impact,
+        node: `${n.target.join(' ')}: ${n.failureSummary?.split('\n')[1]?.trim() ?? ''}`,
+        // Only a node in the page itself can be looked up; one in a frame or shadow root always counts.
+        selector: n.target.length === 1 && typeof n.target[0] === 'string' ? n.target[0] : null,
+      })),
+    );
+    const { moved, inMoved } = await page.evaluate(
+      (selectors) => {
+        const watch = (globalThis as { axeMotion?: { targets: Element[]; note: (event: Event) => void } }).axeMotion;
+        if (!watch) throw new Error('the motion watch is missing');
         document.removeEventListener('transitionrun', watch.note, true);
         document.removeEventListener('animationstart', watch.note, true);
-      }
-      return (
-        (watch?.count ?? 0) > 0 ||
-        document
-          .getAnimations()
-          .some((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)
-      );
+        for (const a of document.getAnimations()) {
+          const target = (a.effect as KeyframeEffect | null)?.target;
+          if (a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity && target) {
+            target.setAttribute('data-axe-moved', '');
+            watch.targets.push(target);
+          }
+        }
+        // A node no longer in the page went with something that moved, such as a toast leaving.
+        const left = watch.targets.some((t) => !t.isConnected);
+        const marks = selectors.map((selector) => {
+          if (selector === null) return false;
+          const node = document.querySelector(selector);
+          return node ? node.closest('[data-axe-moved]') !== null : left;
+        });
+        for (const target of watch.targets) target.removeAttribute('data-axe-moved');
+        return { moved: watch.targets.length > 0, inMoved: marks };
+      },
+      nodes.map((n) => n.selector),
+    );
+    nodes.forEach((n, at) => {
+      if (!moved || !inMoved[at]) count(n.rule, n.impact, n.node);
     });
-    if (!moved || scans === 3) break;
+    if (!moved) break;
+    if (scans === 3) throw new Error(`${label}: the page still moved during each of three scans`);
   }
-  const found = results.violations.map((v) => ({
-    rule: v.id,
-    impact: v.impact,
-    nodes: v.nodes.map((n) => `${n.target.join(' ')}: ${n.failureSummary?.split('\n')[1]?.trim() ?? ''}`),
-  }));
-  expect(found, `axe violations on ${label}`).toEqual([]);
+  expect([...found.values()], `axe violations on ${label}`).toEqual([]);
 }
 
 /**
