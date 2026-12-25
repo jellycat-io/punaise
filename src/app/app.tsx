@@ -22,6 +22,7 @@ import { WorkspaceSettings } from '@/features/workspaces/workspace-settings.tsx'
 import { cn } from '@/lib/utils.ts';
 import { QueryProvider } from '@/query/provider.tsx';
 import { AppSidebar } from './app-sidebar.tsx';
+import { RealtimeStatus } from './realtime-status.tsx';
 import { buttonVariants } from '@/components/ui/button';
 import { LanguageControl } from './language-control.tsx';
 import { Footer } from './footer.tsx';
@@ -158,6 +159,7 @@ function Shell({ handedOver }: { handedOver: boolean }) {
           </div>
         )}
       </header>
+      {shell && <RealtimeStatus />}
       <main
         id="main"
         ref={main}

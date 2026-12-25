@@ -7,6 +7,12 @@ import { store } from '@/lib/store.ts';
 /** The channels that lost their connection and are trying to get it back, by name. */
 export const realtimeTrouble = store<ReadonlySet<string>>(new Set());
 
+/**
+ * How many times a channel got its connection back. A channel also leaves the trouble set when
+ * its page goes, so this tells a return from a departure.
+ */
+export const realtimeReturns = store(0);
+
 function mark(name: string, troubled: boolean) {
   const now = realtimeTrouble.get();
   if (now.has(name) === troubled) return;
@@ -70,6 +76,7 @@ export function useRealtime(
         state.reopens = 0;
         if (!state.lost) return;
         state.lost = false;
+        realtimeReturns.set(realtimeReturns.get() + 1);
         mark(name, false);
         resync();
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {

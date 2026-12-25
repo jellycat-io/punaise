@@ -10,6 +10,10 @@ export default {
     notFoundHeading: 'Rien ici',
     notFoundText: 'Cette adresse ne correspond à aucune page.',
   },
+  realtime: {
+    paused: 'Mises à jour en direct suspendues. Reconnexion…',
+    back: 'Les mises à jour en direct sont rétablies.',
+  },
   footer: {
     nav: 'Documentation, mentions et code source',
     docs: 'Documentation',

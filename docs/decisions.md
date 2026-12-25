@@ -2092,3 +2092,15 @@ Four layers, as the owner ruled ("Tests: UI, e2e, axe, DB guards"):
   owner, 2026-12-25: "Commit, add page nav"). Sign in and both languages sit beside the theme, so
   the logo is not the only way out, and a two-link switch above each page marks the current one
   with `aria-current`. Signed in, the pages sit in the app's shell, with its sidebar.
+
+## 2026-12-25 · Live updates' status
+
+When a Realtime channel loses its connection, a strip under the app header says "Live updates
+paused. Reconnecting…" (« Mises à jour en direct suspendues. Reconnexion… ») in a polite
+`role="status"` region, on every signed-in page; nothing shows while live updates flow. Once the
+channel is back, the strip goes, the polite announcer says "Live updates are back." (« Les mises à
+jour en direct sont rétablies. ») with nothing on screen, and what the channel feeds refetches,
+since rows sent meanwhile are never replayed (`src/query/realtime.ts`). Why a strip under the
+header and not the board's header row: the notifications channel runs on every page, not only on
+a board, and at 320 px the header has no room, where the strip lets the line wrap. The owner
+approved it from screenshots in both languages and themes and at 320 px.

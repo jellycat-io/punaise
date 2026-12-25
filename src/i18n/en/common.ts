@@ -8,6 +8,10 @@ export default {
     notFoundHeading: 'Nothing here',
     notFoundText: 'This address matches no page.',
   },
+  realtime: {
+    paused: 'Live updates paused. Reconnecting…',
+    back: 'Live updates are back.',
+  },
   footer: {
     nav: 'Docs, legal and source',
     docs: 'Docs',
