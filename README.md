@@ -1,103 +1,147 @@
 # Punaise
 
-A digital corkboard for software projects built with AI. Pin a card, move it across columns, and
-hand a task to a fresh Claude Code or Codex session through MCP: the card is the whole context.
+A shared board for coding agents. Claude Code and Codex pick up a card, work against its acceptance
+criteria, and leave a handoff on it, so the next session can carry on without the old chat.
 
-The code is public as a portfolio piece and is not licensed for reuse: all rights reserved.
-Security reports: `SECURITY.md`.
+It works like a small Trello for people, and as an MCP server for agents. It is live at
+[punaise.jellycat.fr](https://punaise.jellycat.fr), in English and French. New accounts are closed for
+now; the landing page shows how it works.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/board-dark.png">
+  <img src="docs/images/board-light.png" width="1024" alt="A Punaise board named Stargate Command with four columns: Backlog, Ready, In progress and Done. In In progress, the card “Check GDO codes before the iris opens” says “Claude Code is working”, with two of three acceptance criteria met and pull request 214 linked.">
+</picture>
+
+The board in the picture is made up.
+
+## How it works
+
+- **A card holds what a session needs:** a description, acceptance criteria, a checklist, pull request
+  links, and the handoffs left by earlier sessions.
+- **An agent claims a card before it starts,** so two sessions never take the same one. The claim runs
+  out by itself if the session dies.
+- **Done is checked.** An agent can't move a card to Done while a criterion is unmet, unless it says it is
+  forcing the move, which the card records.
+- **Every change has an author:** the person, and the client they used.
+- **Each agent gets its own permissions,** per workspace and per action, and you can take them back.
+
+```mermaid
+flowchart LR
+  person([You]) --> web["Web app<br/>React, on Vercel"]
+  agent([Claude Code or Codex]) --> mcp["MCP server<br/>api/mcp.ts, on Vercel"]
+  hub([GitHub]) -- signed webhook --> app["GitHub App routes<br/>api/github.ts, on Vercel"]
+
+  web --> board["src/db/<br/>one query layer"]
+  mcp --> board
+  board -- the caller's own token --> pg[("Postgres on Supabase<br/>row-level security,<br/>guard and log triggers")]
+  app -- ingest secret --> pg
+  pg -- Realtime --> web
+```
+
+The access rules live in Postgres and nowhere else. The web app and the MCP server run the same queries
+with the caller's own token, and no server holds a key that could skip the rules. Signing in, and giving
+an agent access, both go through Supabase Auth, which is also the OAuth server.
+
+## MCP tools
+
+A client gets only the grants its person ticks, for the workspaces they pick. A card is named by its id
+or its link.
+
+| Grant | Tools |
+| --- | --- |
+| `read` | `list_workspaces`, `list_cards`, `search_cards`, `read_card`, `list_milestones` |
+| `create` | `create_card` |
+| `comment` | `comment_on_card` (also posts a handoff), `link_card`, `unlink_card` |
+| `claim` | `next_card`, `claim_card`, `renew_claim`, `release_card` |
+| `manage_cards` | `update_card`, `move_card`, `archive_card`, `add_checklist_item`, `update_checklist_item`, `remove_checklist_item`, `add_dependency`, `remove_dependency` |
+| `manage_board` | `create_column`, `update_column`, `move_column`, `delete_column`, `create_label`, `update_label`, `delete_label`, `create_milestone`, `update_milestone` |
+
+Every tool also needs `read`, except `claim_card`, `renew_claim` and `release_card`. No tool deletes a
+card or touches a workspace itself.
+
+To connect an agent, follow [Connect your agent](https://punaise.jellycat.fr/docs/setup). What each grant
+covers is on [Permissions](https://punaise.jellycat.fr/docs/permissions). The Claude Code plugin in
+`plugins/punaise/` adds two skills, `pickup` and `handoff`.
 
 ## Run it
 
+You need [Bun](https://bun.sh) 1.4.5 or later, the
+[Supabase CLI](https://supabase.com/docs/guides/local-development) and Docker.
+
 ```bash
 bun install
-cp .env.example .env                    # local Supabase values
-supabase start                          # Postgres, Auth (+ OAuth server), Realtime, Mailpit
-bun run dev                             # the board: http://127.0.0.1:5199
-bun run mcp                             # the MCP server: http://127.0.0.1:8787/mcp
+cp .env.example .env    # the local stack's public default keys
+supabase start          # Postgres, Auth, Realtime and a local mailbox
+bun run dev             # the web app, http://127.0.0.1:5199
+bun run mcp             # the MCP server, http://127.0.0.1:8787/mcp
 ```
 
-GitHub sign-in needs a GitHub OAuth App (callback `http://127.0.0.1:54321/auth/v1/callback`, no
-extra scopes) with its id and secret in `supabase/.env` (see `supabase/.env.example`), then
-`supabase stop && supabase start`. Without it, use the magic link; the emails land in Mailpit at
-http://127.0.0.1:54324.
+Sign in with an email link: the message lands in the local mailbox, at http://127.0.0.1:54324. GitHub
+sign-in needs an OAuth App of your own, whose id and secret go in `supabase/.env`
+(`supabase/.env.example` says how).
 
-## Connect your agent
+This folder's `.mcp.json` names the local server `punaise-local`. In Claude Code, run `/mcp` and pick it.
+[`docs/debugging.md`](docs/debugging.md) follows one request through every step.
 
-The site's docs pages say how to connect Claude Code or Codex and what each grant covers:
-[Connect your agent](https://punaise.jellycat.fr/docs/setup) and
-[Permissions](https://punaise.jellycat.fr/docs/permissions), in French under `/fr/docs/`. Their
-source is the Markdown in `src/features/docs/`, rendered at build time by `build/docs.ts` in
-shadcn's Typeset styles.
-
-Claude.ai and Claude Desktop take the server as a custom connector added by its URL,
-`https://punaise.jellycat.fr/mcp`. Not verified: no one has connected Punaise this way yet.
-
-The plugin is `plugins/punaise/` (the `pickup` and `handoff` skills and the server's `.mcp.json`),
-listed by the marketplace in `.claude-plugin/marketplace.json`. It holds Markdown, JSON and one PNG icon,
-outside the app's build, type check and lint; `claude plugin validate plugins/punaise --strict`
-checks it.
-
-### The local server
-
-This folder's `.mcp.json` names the local MCP server `punaise-local` (`http://127.0.0.1:8787/mcp`,
-from `bun run mcp`), so it never clashes with the production `punaise`. In Claude Code, run `/mcp`
-and pick `punaise-local` to authorize it. Codex takes the block above as
-`[mcp_servers.punaise-local]` with the local URL.
-
-Each client opens the consent page once: tick the workspaces and actions it gets. Connections in
-the app lists them, changes what each one may do per workspace in place, and revokes them. How the three kinds of access differ: `docs/auth.md`. How to follow
-one request through every hop: `docs/debugging.md`.
-
-Tools: `list_workspaces` (with each workspace's GitHub repository, when its owner named one, and its open milestones), `list_milestones` (with each one's progress), `list_cards` and `search_cards` (both with the board's filters, milestone and "waiting on an open blocker" included, and sort, and each card's `blocked_by`, `blocks` and criteria count), `read_card` (with the card's acceptance criteria and their evidence, pull request
-links, checklist and dependencies both ways), `create_card` (with any of the card's fields, a checklist and acceptance criteria), `comment_on_card` (with an optional structured `handoff`, whose pull request
-URLs are also pinned to the card), `link_card` and `unlink_card` (a full GitHub pull request URL; only pull requests for now, and not
-the short `owner/repo#12`), `move_card` (into the done column only once every acceptance criterion is met, unless `force: true`, which the card records), `update_card` (a card's title, description, priority, due date, assignee, block, labels, milestone, and its acceptance criteria as a whole list, matched by text), `add_checklist_item`, `update_checklist_item` and `remove_checklist_item` (for checklist items and acceptance criteria alike; a met criterion takes evidence: a note, an https link, or both), `add_dependency` and `remove_dependency` (a card waits on another of its workspace, never in a loop, at most 20 blockers; a blocker stays open while it is outside the done column and not archived; both also need `read`) and `archive_card` (under the `manage_cards` grant; no tool deletes a card), `create_column`, `update_column` (rename, or mark the done or ready column), `move_column`, `delete_column` (an empty column only), `create_label`, `update_label`, `delete_label`, `create_milestone` and `update_milestone` (rename, due date, order, close or reopen; under the `manage_board` grant; a milestone is deleted only on the web), and `next_card`, `claim_card`, `renew_claim` and `release_card` under the `claim` grant (`next_card` also needs `read`): `next_card` claims the top card of the ready column (the one named in the call, else the marked one, else one named Ready) by priority, due date and board order, skipping blocked, claimed, waiting and others' cards; a claim lasts 4 hours unless the call says 15 minutes to 12 hours, the holder's own writes on the card renew it, and moving the card to the done column or archiving it releases it. Every tool that takes a card takes its id or its board link.
-Linking needs the `comment` grant and no GitHub permission: Punaise stores the URL's parts. Where
-a workspace owner has linked the Punaise GitHub App to the repository, each pull request link
-shows its state and checks, on the card, the tile and in `read_card` (`docs/plans/github-app.md`,
-`docs/auth.md` §3); `link_card` returns the new link with its status when the App reads it within
-2 s.
-
-## Check
+## Test it
 
 ```bash
-bun run check        # oxlint, prettier, tsc, unit tests, component tests, build
-bun run test:ui      # component tests alone (Testing Library on happy-dom)
-bun run test:db      # the access rules, catalogue guards and the MCP flow against local Supabase
-bun run test:e2e     # Playwright with axe against the dev server and local Supabase
-bun run db:types     # regenerate src/db/database.types.ts after a migration
+bun run check       # lint, format, types, unit and component tests, build
+bun run test:db     # the access rules and the MCP flow, on local Supabase
+bun run test:e2e    # Playwright with axe, in Chromium, Firefox and WebKit
 ```
 
-`test:db` and `test:e2e` need `supabase start` with Mailpit running (the sign-in test reads the
-magic link there). It runs in Chromium, Firefox and WebKit, installed once with
-`node_modules/.bin/playwright install chromium firefox webkit`. The end-to-end run starts the dev server unless
-one is already up on port 5199, scans every page it visits with axe for WCAG 2.2 AA in both
-themes, and removes its `@e2e.test` users, their workspaces and its OAuth clients when it ends.
+The last two need `supabase start`. Install the browsers once with
+`node_modules/.bin/playwright install chromium firefox webkit`. The end-to-end run checks each page it
+visits against WCAG 2.2 AA and removes the accounts it made.
 
-## Acceptance test (V1)
+GitHub Actions runs all three on every push to `main` and every pull request. It can't cover one thing:
+in Safari a click doesn't give a button the focus, but WebKit on Linux does give it. That path is tested
+only when the WebKit run happens on a Mac.
 
-Sign in with GitHub and create a Marrow card in the browser. Claude Code reads it through MCP and
-records what changed, what was decided, the branch or PR, and the next step. A fresh Codex
-session, given only the card link, explains where to pick up and updates the same card. The board
-shows both clients' changes, and neither client can reach a workspace it was not granted.
+After a migration, `bun run db:types` regenerates the database types. The plugin is validated by hand:
+`claude plugin validate plugins/punaise --strict`.
 
-## Map
+**What the first version proved.** A person creates a card in the browser. Claude Code reads it through
+MCP and records what changed, what was decided and the next step. A fresh Codex session, given only the
+card's link, says where to pick up and updates the same card. The board shows both clients' changes, and
+neither reaches a workspace it wasn't given.
+
+## Folders
 
 | Folder | What it holds |
 | --- | --- |
-| `src/app/` | the shell: routes, navigation, session, the sidebar and account menu |
-| `src/features/` | screens: the landing page, sign-in, the signed-in `/` and workspace settings, board and card panel with its activity trace, notifications, the ⌘K command palette and shortcuts sheet, OAuth consent, connections, account, privacy and legal notices |
-| `src/db/` | the board queries shared by the web and MCP, generated database types |
-| `src/query/` | the web's server state on TanStack Query: query keys, queries and writes over `src/db/`, the move queue, Realtime |
-| `src/lib/`, `src/hooks/` | small web helpers: errors and toasts, the Supabase client, an addition's retry-safe attempt |
-| `src/domain/` | pure rules: GitHub links and repositories, handoff format, what an agent is handed, card filters, palette commands, shortcuts, activity runs |
-| `src/components/ui/` | shadcn/ui parts |
-| `server/` | the MCP server (`mcp.ts`), the GitHub App's routes (`github*.ts`) and their local entry (`dev.ts`) |
-| `api/` | Vercel's entries for the MCP server and the GitHub App |
-| `build/` | build-time code: the Content-Security-Policy written into `index.html` |
-| `supabase/` | local config and migrations (schema, RLS, triggers) |
-| `scripts/` | `mcp-client.ts`, the debugging MCP client |
-| `tests/` | unit tests; `ui/` component tests; `integration/` needs local Supabase; `e2e/` Playwright flows |
-| `docs/` | auth model, personal data (`privacy.md`), debugging guide, decisions |
-| `plugins/punaise/` | the Claude Code plugin: the production MCP server and the `pickup` and `handoff` skills; `.claude-plugin/marketplace.json` lists it |
-| `harness/` | vendored harness tools (edited in the harness repository) |
+| `src/app/` | the shell: routes, session, sidebar, footer, shortcuts |
+| `src/features/` | the screens |
+| `src/components/` | shared parts; `ui/` holds shadcn's |
+| `src/query/` | the web app's data: queries, writes, live updates |
+| `src/db/` | the queries the web app and the MCP server share, and the generated types |
+| `src/domain/` | rules with no I/O, such as parsing links or picking blockers |
+| `src/i18n/` | the English and French text |
+| `src/lib/`, `src/hooks/` | small helpers |
+| `server/`, `api/` | the MCP server and the GitHub App's routes, and their Vercel entries |
+| `supabase/` | the schema, the access rules and the local stack's settings |
+| `build/` | what the build writes into the pages: security policy, titles and previews, docs, version |
+| `scripts/` | the debugging MCP client, and the landing page's screenshots |
+| `plugins/punaise/` | the Claude Code plugin, listed by `.claude-plugin/marketplace.json` |
+| `tests/` | unit tests, `ui/`, `integration/` and `e2e/` |
+| `harness/` | commit and check tools, copied from another repository and not edited here |
+
+## Documentation
+
+| File | What it explains |
+| --- | --- |
+| [`docs/auth.md`](docs/auth.md) | who can reach what: sign-in, agents, links, the GitHub App |
+| [`docs/board.md`](docs/board.md) | the board in the database: order, claims, dependencies, criteria |
+| [`docs/web.md`](docs/web.md) | the web app: pages, data, languages, screens |
+| [`docs/github-app.md`](docs/github-app.md) | live pull request status, and the App's set-up |
+| [`docs/decisions.md`](docs/decisions.md) | what was decided, and why |
+| [`docs/privacy.md`](docs/privacy.md) | the personal data kept, and for how long |
+| [`docs/deploy.md`](docs/deploy.md) | production, step by step |
+| [`docs/debugging.md`](docs/debugging.md) | following an MCP request |
+
+[`CHANGELOG.md`](CHANGELOG.md) lists what each version brought. To report a vulnerability, see [`SECURITY.md`](SECURITY.md).
+
+## Licence
+
+There is none: the code is public to be read, and all rights are reserved.
