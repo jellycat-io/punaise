@@ -3,7 +3,7 @@
 // which the teardown removes with all it owns.
 import { execFileSync } from 'node:child_process';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test as base, type Page } from '@playwright/test';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 
 export const SUPABASE_URL = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
@@ -15,6 +15,18 @@ export const E2E_DOMAIN = 'e2e.test';
 const SESSION_KEY = `sb-${new URL(SUPABASE_URL).hostname.split('.')[0]}-auth-token`;
 
 export const THEMES = ['light', 'dark'] as const;
+
+/**
+ * Playwright's test, whose page drops its routes before its context closes. The board refetches by
+ * itself, so a test may end while a route still reads its answer, which closing the context
+ * disposes: that read then fails a test whose every assertion passed.
+ */
+const test = base.extend({
+  page: async ({ page }, provide) => {
+    await provide(page);
+    await page.unrouteAll({ behavior: 'ignoreErrors' });
+  },
+});
 
 let secret: string | undefined;
 function secretKey(): string {
