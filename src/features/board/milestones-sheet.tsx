@@ -37,6 +37,7 @@ import {
   type Label,
   type MilestoneWithProgress,
 } from '@/db/board.ts';
+import { atLeast, measuredText, sumCost } from '@/domain/cost.ts';
 import { isOverdue } from '@/domain/due.ts';
 import { useAttempt } from '@/hooks/use-attempt.ts';
 import { madeBefore } from '@/lib/attempt.ts';
@@ -46,6 +47,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { MilestoneOffer } from './milestone-conversion.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
 import { useWorkspaceWrite } from '@/query/board.ts';
+import type { Costs } from '@/query/usage.ts';
 
 /**
  * Runs a change, then says `said`, read once the change lands when it is a function; a refusal goes
@@ -60,6 +62,8 @@ type Run = (
 type Props = {
   workspaceId: string;
   milestones: MilestoneWithProgress[];
+  /** The workspace's token counts; null while it has none, and no cost shows. */
+  costs: Costs | null;
   /** The workspace's labels: those named like milestones are offered for conversion. */
   labels: Label[];
   /** Whether the workspace has a done column: without one, progress says so. */
@@ -174,12 +178,14 @@ export function MilestonesSheet(props: Props) {
               {error}
             </p>
           )}
+          {props.costs && <BoardCost costs={props.costs} />}
           {open.length === 0 && <p className="text-sm text-muted-foreground">{t('milestones.noneOpen')}</p>}
           <ul className="space-y-2" aria-label={t('milestones.openList')}>
             {open.map((m, at) => (
               <MilestoneRow
                 key={m.id}
                 milestone={m}
+                costs={props.costs}
                 hasDone={props.hasDone}
                 today={props.today}
                 first={at === 0}
@@ -233,6 +239,7 @@ export function MilestonesSheet(props: Props) {
                     <MilestoneRow
                       key={m.id}
                       milestone={m}
+                      costs={props.costs}
                       hasDone={props.hasDone}
                       today={props.today}
                       first
@@ -255,8 +262,46 @@ export function MilestonesSheet(props: Props) {
 
 const menuButtonOf = (id: string) => document.querySelector<HTMLElement>(`[data-milestone-menu="${id}"]`);
 
+/** What every measured card of the workspace cost at least, archived ones included. */
+function BoardCost({ costs }: { costs: Costs }) {
+  const { t } = useTranslation('board');
+  const { t: tw } = useTranslation('words');
+  const headingId = useId();
+  const cost = sumCost(costs.usage);
+  return (
+    <section aria-labelledby={headingId} className="space-y-1 rounded-lg border bg-muted/40 p-3 text-xs">
+      <h3 id={headingId} className="font-semibold text-muted-foreground uppercase">
+        {t('milestones.boardCost')}
+      </h3>
+      <p className="text-sm font-medium">{atLeast(tw, cost.total)}</p>
+      <p className="text-muted-foreground">{measuredText(tw, cost.cards, costs.cards)}</p>
+      <p className="text-muted-foreground">{tw('cost.notBill')}</p>
+      {cost.unpriced > 0 && <p>{tw('cost.unpriced', { count: cost.unpriced })}</p>}
+    </section>
+  );
+}
+
+function MilestoneCost({ milestone, costs }: { milestone: MilestoneWithProgress; costs: Costs }) {
+  const { t: tw } = useTranslation('words');
+  const usage = costs.usage.filter((u) => u.milestone_id === milestone.id);
+  // `total` leaves out cards archived before they were done, whose counts still show here.
+  if (usage.length === 0 && milestone.total === 0) return null;
+  if (usage.length === 0) return <p className="text-xs text-muted-foreground">{tw('cost.notMeasured')}</p>;
+  const cost = sumCost(usage);
+  return (
+    <div>
+      <p className="font-medium">{atLeast(tw, cost.total)}</p>
+      <p className="text-xs text-muted-foreground">
+        {measuredText(tw, cost.cards, costs.milestoneCards[milestone.id] ?? cost.cards)}
+      </p>
+      {cost.unpriced > 0 && <p className="text-xs">{tw('cost.unpriced', { count: cost.unpriced })}</p>}
+    </div>
+  );
+}
+
 function MilestoneRow(props: {
   milestone: MilestoneWithProgress;
+  costs: Costs | null;
   hasDone: boolean;
   today: string;
   first: boolean;
@@ -464,6 +509,7 @@ function MilestoneRow(props: {
               {progress}
             </span>
           </Progress>
+          {props.costs && <MilestoneCost milestone={m} costs={props.costs} />}
           <Button variant="outline" size="sm" onClick={props.onShow}>
             <ListFilter aria-hidden="true" />{' '}
             <Trans

@@ -144,8 +144,17 @@ export default {
     deleted: 'Your account is deleted.',
     dataHeading: 'Your data',
     dataText:
-      'One JSON file with your account, its sign-in identities and sessions, your memberships, what you wrote and did, the cards assigned to you, your claims and notifications, the GitHub links you made and the clients you authorized. The privacy notice says what it leaves out and how to ask for it.',
+      'One JSON file with your account, its sign-in identities and sessions, your memberships, what you wrote and did, the cards assigned to you, your claims, token counts and notifications, the GitHub links you made and the clients you authorized. The privacy notice says what it leaves out and how to ask for it.',
     export: 'Export my data',
+    countsHeading: 'Your token counts',
+    countsText_one:
+      'Your clients reported their usage on {{count}} card. Deleting these counts takes them off the card and the totals. The card does not change.',
+    countsText_other:
+      'Your clients reported their usage on {{count}} cards. Deleting these counts takes them off the cards and the totals. The cards do not change.',
+    deleteCounts: 'Delete my counts',
+    deleteCountsTitle: 'Delete your token counts?',
+    cancel: 'Cancel',
+    countsDeleted: 'Your token counts are deleted.',
     delete: 'Delete my account',
     deleteSolo: 'Workspaces only you belong to are deleted, with all their cards and comments.',
     deleteShared:

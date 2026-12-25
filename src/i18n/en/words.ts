@@ -213,4 +213,15 @@ export default {
     unread_other: 'Notifications, {{count}} unread',
     many: 'Notifications, more than 99 unread',
   },
+  cost: {
+    atLeast: 'At least {{amount}}',
+    noPrice: 'No price',
+    notBill: 'Estimated at API list prices. Not a bill.',
+    unpriced_one: '{{count}} model has no price here, so its tokens are not in the estimate.',
+    unpriced_other: '{{count}} models have no price here, so their tokens are not in the estimate.',
+    notMeasured: 'Not measured',
+    measured_one: '{{count}} of {{total}} cards measured',
+    measured_other: '{{count}} of {{total}} cards measured',
+    onlyCard: '1 of 1 card measured',
+  },
 } as const;

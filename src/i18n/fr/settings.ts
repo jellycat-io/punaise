@@ -147,8 +147,17 @@ export default {
     deleted: 'Votre compte est supprimé.',
     dataHeading: 'Vos données',
     dataText:
-      'Un fichier JSON avec votre compte, ses identités de connexion et ses sessions, vos adhésions, ce que vous avez écrit et fait, les cartes qui vous sont assignées, vos prises en charge et vos notifications, les liens GitHub que vous avez créés et les clients que vous avez autorisés. La politique de confidentialité indique ce qu’il ne contient pas et comment le demander.',
+      'Un fichier JSON avec votre compte, ses identités de connexion et ses sessions, vos adhésions, ce que vous avez écrit et fait, les cartes qui vous sont assignées, vos prises en charge, vos relevés de tokens et vos notifications, les liens GitHub que vous avez créés et les clients que vous avez autorisés. La politique de confidentialité indique ce qu’il ne contient pas et comment le demander.',
     export: 'Exporter mes données',
+    countsHeading: 'Vos relevés de tokens',
+    countsText_one:
+      'Vos clients ont transmis leur consommation pour {{count}} carte. Supprimer ces relevés les retire de la carte et des totaux. La carte ne change pas.',
+    countsText_other:
+      'Vos clients ont transmis leur consommation pour {{count}} cartes. Supprimer ces relevés les retire des cartes et des totaux. Les cartes ne changent pas.',
+    deleteCounts: 'Supprimer mes relevés',
+    deleteCountsTitle: 'Supprimer vos relevés de tokens ?',
+    cancel: 'Annuler',
+    countsDeleted: 'Vos relevés de tokens sont supprimés.',
     delete: 'Supprimer mon compte',
     deleteSolo:
       'Les espaces de travail qui n’ont que vous comme membre sont supprimés, avec toutes leurs cartes et tous leurs commentaires.',

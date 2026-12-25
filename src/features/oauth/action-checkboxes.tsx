@@ -7,7 +7,7 @@ import type { GrantAction } from '@/db/grants.ts';
 import { ACTIONS } from './actions.ts';
 
 /**
- * A fieldset of the five actions. `idPrefix` must be unique on the page: the labels and hints are
+ * A fieldset of every action. `idPrefix` must be unique on the page: the labels and hints are
  * tied to their checkbox by id.
  */
 export function ActionCheckboxes({

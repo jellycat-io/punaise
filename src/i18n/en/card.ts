@@ -218,4 +218,16 @@ export default {
     confirm: 'Delete card',
     deleted: 'Deleted “{{title}}”.',
   },
+  cost: {
+    heading: 'Cost',
+    soFar: '{{amount}} so far',
+    running: 'Still running. Last count {{ago}}.',
+    notMeasuredWhy: 'No session that reports its usage has claimed this card.',
+    byModel: 'Tokens by model',
+    input: 'Input',
+    output: 'Output',
+    cacheWrites: 'Cache writes',
+    cacheReads: 'Cache reads',
+    source: 'Counted and sent by Claude Code while it held the card. The last replies can be missing.',
+  },
 } as const;

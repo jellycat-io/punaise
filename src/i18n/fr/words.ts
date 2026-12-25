@@ -214,4 +214,15 @@ export default {
     unread_other: 'Notifications, {{count}} non lues',
     many: 'Notifications, plus de 99 non lues',
   },
+  cost: {
+    atLeast: 'Au moins {{amount}}',
+    noPrice: 'Pas de tarif',
+    notBill: 'Estimation aux tarifs publics de l’API. Ce n’est pas une facture.',
+    unpriced_one: 'Un modèle n’a pas de tarif ici : ses tokens ne sont pas dans l’estimation.',
+    unpriced_other: '{{count}} modèles n’ont pas de tarif ici : leurs tokens ne sont pas dans l’estimation.',
+    notMeasured: 'Non mesuré',
+    measured_one: '{{count}} carte mesurée sur {{total}}',
+    measured_other: '{{count}} cartes mesurées sur {{total}}',
+    onlyCard: '1 carte mesurée sur 1',
+  },
 } satisfies Messages<typeof en>;

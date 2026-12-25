@@ -1240,6 +1240,16 @@ export async function convertLabelsToMilestones(
   );
 }
 
+/** How many cards the workspace holds, archived ones included. */
+export async function countCards(db: Db, workspaceId: string): Promise<number> {
+  const { count, error } = await db
+    .from('cards')
+    .select('id', { count: 'exact', head: true })
+    .eq('workspace_id', workspaceId);
+  if (error) throw refusedBy('count cards', error.message);
+  return count ?? 0;
+}
+
 /** How many cards, archived ones included, carry the milestone: the ones a delete takes it off. */
 export async function countMilestoneUses(db: Db, milestoneId: string): Promise<number> {
   const { count, error } = await db

@@ -221,4 +221,17 @@ export default {
     confirm: 'Supprimer la carte',
     deleted: 'Carte «\u00a0{{title}}\u00a0» supprimée.',
   },
+  cost: {
+    heading: 'Coût',
+    soFar: '{{amount}} pour l’instant',
+    running: 'Toujours en cours. Dernier relevé {{ago}}.',
+    notMeasuredWhy: 'Aucune session qui transmet sa consommation n’a pris cette carte en charge.',
+    byModel: 'Tokens par modèle',
+    input: 'Entrée',
+    output: 'Sortie',
+    cacheWrites: 'Écritures en cache',
+    cacheReads: 'Lectures du cache',
+    source:
+      'Compté et transmis par Claude Code pendant qu’il avait la carte en charge. Les dernières réponses peuvent manquer.',
+  },
 } satisfies Messages<typeof en>;

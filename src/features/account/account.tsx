@@ -1,7 +1,7 @@
 import { forgetWorkspace } from '@/app/last-workspace.ts';
 import type { Session } from '@supabase/supabase-js';
 import { Download } from 'lucide-react';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,7 @@ import { deleteMyAccount, exportMyData } from '@/db/account.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { TokenCounts } from './token-counts.tsx';
 
 /** Saves `data` as a JSON file through the browser's own download. */
 function download(data: unknown, name: string) {
@@ -33,6 +34,7 @@ export function Account({ session }: { session: Session }) {
   const [error, setError] = useState<string | null>(null);
   const [confirmation, setConfirmation] = useState('');
   const [busy, setBusy] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null);
   const ids = { confirm: useId(), hint: useId(), error: useId() };
   const confirmed = email !== '' && confirmation.trim().toLowerCase() === email.toLowerCase();
   useTitle(t('account.title'));
@@ -68,7 +70,9 @@ export function Account({ session }: { session: Session }) {
   return (
     <div className="mx-auto w-full max-w-xl space-y-8 px-4 py-10">
       <div>
-        <h1 className="text-lg font-semibold">{t('account.title')}</h1>
+        <h1 ref={title} tabIndex={-1} className="text-lg font-semibold outline-none">
+          {t('account.title')}
+        </h1>
         <p className="text-sm text-muted-foreground">{t('account.signedInAs', { email })}</p>
       </div>
       {error && (
@@ -84,6 +88,8 @@ export function Account({ session }: { session: Session }) {
           <Download /> {t('account.export')}
         </Button>
       </section>
+
+      <TokenCounts userId={session.user.id} onGone={() => title.current?.focus()} />
 
       <section className="space-y-3 rounded-xl border border-destructive/40 p-4">
         <h2 className="font-medium">{t('account.delete')}</h2>

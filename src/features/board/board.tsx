@@ -30,6 +30,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { Board as BoardSnapshot } from '@/query/board.ts';
 import { useWorkspaceWrite } from '@/query/board.ts';
 import { useCardWrite } from '@/query/card.ts';
+import { useCosts } from '@/query/usage.ts';
 import { drawCard, drawColumn, useMoveCard, useMoveColumn } from '@/query/moves.ts';
 import { rememberWorkspace } from '@/app/last-workspace.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
@@ -151,6 +152,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
+  const costs = useCosts(workspaceId, cardId !== null || milestonesOpen);
   const archivedButtonId = useId();
   const headingId = useId();
   const addColumnId = useId();
@@ -559,6 +561,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
         <MilestonesSheet
           workspaceId={workspaceId}
           milestones={data.milestones}
+          costs={costs}
           labels={data.labels}
           hasDone={data.columns.some((c) => c.done)}
           today={today}
@@ -711,6 +714,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           me={data.me.id}
           work={work}
           repository={data.workspace.repository}
+          costs={costs}
           cards={data.cards}
           cardHref={(id) => cardPath(workspaceId, id, query)}
           onOpenCard={(id) => openCard(board, cardPath(workspaceId, id, query))}

@@ -39,10 +39,12 @@ import { when } from './activity-words.ts';
 import { CardActivity, Who } from './card-activity.tsx';
 import { CardChecklist } from './card-checklist.tsx';
 import { CardClaim, type AgentWork } from './card-claim.tsx';
+import { CardCost } from './card-cost.tsx';
 import { CardDependencies } from './card-dependencies.tsx';
 import { CardBlock, CardDetails, PropertyRow } from './card-details.tsx';
 import { useCardSaver } from './card-saver.ts';
 import { cardWriteKey, useCardWrite, type CardWriteMeta } from '@/query/card.ts';
+import type { Costs } from '@/query/usage.ts';
 import { useMutationState } from '@tanstack/react-query';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
@@ -92,6 +94,8 @@ export function CardPanel(props: {
   work: AgentWork | null;
   /** The workspace's GitHub repository, `owner/name`, if its owner named one. */
   repository: string | null;
+  /** The workspace's token counts; null while it has none, and no cost shows. */
+  costs: Costs | null;
   /** The board's live cards, for the dependency picker. */
   cards: BoardCard[];
   /** A card's board link, in the board's view; and opening it in this sheet. */
@@ -498,6 +502,7 @@ export function CardPanel(props: {
               >
                 <CardBlock card={card} saver={saver} />
               </CardDependencies>
+              {props.costs && <CardCost card={card} costs={props.costs} />}
             </div>
 
             <div className="space-y-6 px-5 pt-4 lg:col-start-1 lg:row-start-1">

@@ -178,6 +178,7 @@ export default {
   milestones: {
     title: 'Milestones',
     description: 'Group cards toward a goal. Progress counts the cards in the done column.',
+    boardCost: 'Cost · whole board',
     needsName: 'A milestone needs a name.',
     added: 'Milestone {{name}} added.',
     moved: '{{name}} moved to {{place}} of {{count}}.',

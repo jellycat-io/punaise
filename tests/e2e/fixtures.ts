@@ -186,6 +186,63 @@ export async function signIn(page: Page, person: Person): Promise<void> {
   );
 }
 
+const VERIFIER = 'e2e-verifier-e2e-verifier-e2e-verifier-0123';
+// Port 9 is on the fetch standard's bad-port list, which WebKit refuses to navigate to even when routed.
+export const REDIRECT = 'http://127.0.0.1:5198/callback';
+
+/** Registers a client as Claude Code or Codex does on first connect, then opens /authorize in the page. */
+export async function startAuthorization(page: Page, clientName: string): Promise<string> {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/oauth/clients/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      client_name: clientName,
+      redirect_uris: [REDIRECT],
+      token_endpoint_auth_method: 'none',
+      grant_types: ['authorization_code', 'refresh_token'],
+      response_types: ['code'],
+    }),
+  });
+  if (!res.ok) throw new Error(`register ${res.status}: ${await res.text()}`);
+  const clientId = ((await res.json()) as { client_id: string }).client_id;
+  const challenge = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(VERIFIER))).toString(
+    'base64url',
+  );
+  const authorize = new URL(`${SUPABASE_URL}/auth/v1/oauth/authorize`);
+  authorize.search = new URLSearchParams({
+    response_type: 'code',
+    client_id: clientId,
+    redirect_uri: REDIRECT,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    state: 'e2e',
+    scope: 'openid email profile',
+  }).toString();
+  // The client's own redirect target: nothing listens there, so the page answers in its place.
+  await page.route(`${REDIRECT}**`, (route) => route.fulfill({ body: 'client callback' }));
+  await page.goto(authorize.toString());
+  await expect(page).toHaveURL(/\/oauth\/consent\?authorization_id=/);
+  return clientId;
+}
+
+/** The client's own connection once `page` is back on its redirect: the code exchanged for its token. */
+export async function connectedClient(page: Page, clientId: string): Promise<SupabaseClient> {
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/oauth/token`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: new URL(page.url()).searchParams.get('code') ?? '',
+      client_id: clientId,
+      redirect_uri: REDIRECT,
+      code_verifier: VERIFIER,
+    }),
+  });
+  if (!res.ok) throw new Error(`token ${res.status}: ${await res.text()}`);
+  const { access_token: token } = (await res.json()) as { access_token: string };
+  return createClient(SUPABASE_URL, PUBLISHABLE_KEY, { accessToken: async () => token });
+}
+
 /**
  * Scans the page as it stands for WCAG 2.2 AA (and the A and AA criteria before it); any violation
  * fails.

@@ -185,6 +185,7 @@ export default {
     title: 'Jalons',
     description:
       'Regroupez des cartes autour d’un objectif. La progression compte les cartes de la colonne des cartes terminées.',
+    boardCost: 'Coût · tout le tableau',
     needsName: 'Un jalon a besoin d’un nom.',
     added: 'Jalon {{name}} ajouté.',
     moved: '{{name}} déplacé en position {{place}} sur {{count}}.',

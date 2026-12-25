@@ -5,6 +5,8 @@ import { mock } from 'bun:test';
 import { ME_ID } from './fake-supabase.ts';
 import * as real from '@/db/board.ts';
 import * as realNotifications from '@/db/notifications.ts';
+import * as realUsage from '@/db/usage.ts';
+import type { CardUsage } from '@/db/usage.ts';
 import { refused } from '@/db/refusal.ts';
 import type { Notification } from '@/db/notifications.ts';
 import type {
@@ -23,6 +25,7 @@ import type {
 
 const actual = { ...real };
 const notificationsActual = { ...realNotifications };
+const usageActual = { ...realUsage };
 
 export const ME: Profile = { id: ME_ID, display_name: 'Max', avatar_url: null };
 export const WORKSPACE_ID = '00000000-0000-4000-8000-0000000000a1';
@@ -80,6 +83,11 @@ export const backend = {
   milestones: [] as MilestoneWithProgress[],
   /** The workspace's live claims. */
   claims: [] as Claim[],
+  /** The workspace's token counts, and on how many cards the person has some. */
+  usage: [] as CardUsage[],
+  measuredCards: 0,
+  /** While true, counting those cards fails. */
+  failMeasured: false,
   /** The person's unread notifications, and how often the count was loaded. */
   unread: 0,
   notificationLoads: 0,
@@ -125,6 +133,9 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.labels = [];
   backend.milestones = [];
   backend.claims = [];
+  backend.usage = [];
+  backend.measuredCards = 0;
+  backend.failMeasured = false;
   backend.holdWrites = false;
   backend.loseNextAnswer = false;
   backend.unread = 0;
@@ -354,6 +365,9 @@ mock.module('@/db/board.ts', () => ({
       found.repository = repository;
       return structuredClone(found);
     }),
+  countCards: async () => backend.cards.length + backend.archived.length,
+  countMilestoneUses: async (_db: unknown, milestoneId: string) =>
+    [...backend.cards, ...backend.archived].filter((c) => c.milestone_id === milestoneId).length,
   listClaims: async () => structuredClone(backend.claims),
   listArchivedCards: async () => structuredClone(backend.archived),
   restoreCard: (_db: unknown, cardId: string, columnId?: string) =>
@@ -522,6 +536,38 @@ mock.module('@/db/notifications.ts', () => ({
   readCardNotifications: async () => takeRefusedRead(),
   readNotifications: async () => takeRefusedRead(),
   readAllNotifications: async () => takeRefusedRead(),
+}));
+
+/** One card's tokens on one model, a million of input unless said. */
+export function usageOf(cardId: string, model: string, extra: Partial<CardUsage> = {}): CardUsage {
+  return {
+    card_id: cardId,
+    milestone_id: backend.cards.find((c) => c.id === cardId)?.milestone_id ?? null,
+    model,
+    input: 1_000_000,
+    output: 0,
+    cache_write_5m: 0,
+    cache_write_1h: 0,
+    cache_read: 0,
+    first_day: '2026-12-26',
+    last_day: '2026-12-26',
+    last_reported_at: iso,
+    ...extra,
+  };
+}
+
+mock.module('@/db/usage.ts', () => ({
+  ...usageActual,
+  listUsage: async () => structuredClone(backend.usage),
+  countMyMeasuredCards: async () => {
+    if (backend.failMeasured) throw new Error('network');
+    return backend.measuredCards;
+  },
+  deleteMyUsage: () =>
+    write('deleteMyUsage', [], () => {
+      backend.usage = [];
+      backend.measuredCards = 0;
+    }),
 }));
 
 mock.module('@/db/profile.ts', () => ({ myProfile: async () => ME }));
