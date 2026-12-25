@@ -14,6 +14,7 @@ import { conversionEffect, offerLabels } from '@/domain/milestone-labels.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { useWorkspaceWrite } from '@/query/board.ts';
 
 const dismissedKey = (workspaceId: string) => `punaise.milestone-offer.${workspaceId}`;
 
@@ -34,7 +35,6 @@ export function MilestoneOffer(props: {
   workspaceId: string;
   labels: Label[];
   milestoneCount: number;
-  onConverted: () => Promise<void>;
   /** Focus goes here once the offer is gone. */
   onGone: () => void;
 }) {
@@ -47,7 +47,7 @@ export function MilestoneOffer(props: {
   const [chosen, setChosen] = useState<string[]>([]);
   const [deleteLabels, setDeleteLabels] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { write, pending: busy } = useWorkspaceWrite(props.workspaceId);
   const done = useRef(false);
   const offered = offerLabels(props.labels, props.milestoneCount);
   // Another member's change can end the offer while the dialog is open: it closes with the offer,
@@ -99,18 +99,16 @@ export function MilestoneOffer(props: {
   async function convert() {
     if (busy) return;
     if (picked.length === 0) return setError(t('offer.pickOne'));
-    setBusy(true);
     try {
-      const made = await convertLabelsToMilestones(supabase, props.workspaceId, { labelIds: picked, deleteLabels });
-      done.current = true;
-      setOpen(false);
-      announceSuccess(t('offer.made', { count: made.length }));
-      await props.onConverted();
+      await write(async () => {
+        const made = await convertLabelsToMilestones(supabase, props.workspaceId, { labelIds: picked, deleteLabels });
+        done.current = true;
+        setOpen(false);
+        announceSuccess(t('offer.made', { count: made.length }));
+      });
       props.onGone();
     } catch (e) {
       setError(sayError(e));
-    } finally {
-      setBusy(false);
     }
   }
 

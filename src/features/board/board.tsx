@@ -28,6 +28,8 @@ import {
 import { AppLink } from '@/app/link.tsx';
 import { useQueryClient } from '@tanstack/react-query';
 import type { Board as BoardSnapshot } from '@/query/board.ts';
+import { useWorkspaceWrite } from '@/query/board.ts';
+import { useCardWrite } from '@/query/card.ts';
 import { drawCard, drawColumn, useMoveCard, useMoveColumn } from '@/query/moves.ts';
 import { rememberWorkspace } from '@/app/last-workspace.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
@@ -85,7 +87,9 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
-  const { data, error, gone, reload, read } = useBoard(workspaceId, cardId);
+  const { data, error, gone, read } = useBoard(workspaceId, cardId);
+  const { write } = useWorkspaceWrite(workspaceId);
+  const { write: writeOpen } = useCardWrite(workspaceId, cardId ?? '');
   const client = useQueryClient();
   const moveCards = useMoveCard(workspaceId);
   const moveColumns = useMoveColumn(workspaceId);
@@ -326,9 +330,11 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
 
   /** Pins a card in `column` and opens it. */
   async function pin(column: Column, title: string) {
-    const card = await createCard(supabase, { workspaceId, title, columnId: column.id });
-    notifySuccess(t('board.pinned', { title: card.title, column: column.name }));
-    await reload();
+    const card = await write(async () => {
+      const made = await createCard(supabase, { workspaceId, title, columnId: column.id });
+      notifySuccess(t('board.pinned', { title: made.title, column: column.name }));
+      return made;
+    });
     openCard(board, cardPath(workspaceId, card.id, query));
   }
 
@@ -353,8 +359,11 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           },
           archiveCard: async () => {
             if (!open) return;
-            await archiveCard(supabase, open.id);
-            archived(open);
+            // In the card's own order, as the sheet's Archive: after a field save still queued.
+            await writeOpen(async () => {
+              await archiveCard(supabase, open.id);
+              archived(open);
+            });
           },
           createCard: async (title) => {
             const column = data.columns[0];
@@ -419,20 +428,16 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   /** Gone from the board: focus moves to the Archived button, where it can be found again. */
   function archived(card: Card) {
     navigate(board);
-    void reload();
-    // Not focusCard: the tile is still drawn until the reload lands, and focus would drop with it.
+    // Not focusCard: the tile may still be drawn until the refresh lands, and focus would drop with it.
     requestAnimationFrame(() => document.getElementById(archivedButtonId)?.focus());
     notifySuccess(t('board.cardArchived'), {
       action: {
         label: t('board.undo'),
         onClick: () =>
-          void restoreCard(supabase, card.id).then(
-            () => {
-              notifySuccess(t('board.restored', { title: card.title }));
-              return reload();
-            },
-            (e: unknown) => notifyError(sayError(e)),
-          ),
+          void write(async () => {
+            await restoreCard(supabase, card.id);
+            notifySuccess(t('board.restored', { title: card.title }));
+          }, card.workspace_id).catch((e: unknown) => notifyError(sayError(e))),
       },
     });
   }
@@ -523,7 +528,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             setMilestonesOpen(false);
             changeView({ ...view, milestone: milestoneId });
           }}
-          onChanged={reload}
         />
         <ArchivedCards
           workspaceId={workspaceId}
@@ -531,7 +535,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           open={archivedOpen}
           onOpenChange={setArchivedOpen}
           canDelete={canDelete}
-          onChanged={reload}
         />
         {/* Relative, so the columns' sr-only text is clipped here instead of widening the page. */}
         <div
@@ -555,34 +558,30 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 last={column.id === data.columns.at(-1)?.id}
                 onColumnDragStart={(event) => columnDrag.start(event, column.id)}
                 onRename={async (name) => {
-                  await renameColumn(supabase, column.id, name);
-                  announceSuccess(t('board.renamed', { from: column.name, to: name }));
-                  await reload();
+                  await write(async () => {
+                    await renameColumn(supabase, column.id, name);
+                    announceSuccess(t('board.renamed', { from: column.name, to: name }));
+                  });
                 }}
                 onToggleDone={() =>
-                  void setDoneColumn(supabase, workspaceId, column.done ? null : column.id).then(
-                    () => {
-                      announceSuccess(t(column.done ? 'board.doneOff' : 'board.doneOn', { column: column.name }));
-                      return reload();
-                    },
-                    (e: unknown) => notifyError(sayError(e)),
-                  )
+                  void write(async () => {
+                    await setDoneColumn(supabase, workspaceId, column.done ? null : column.id);
+                    announceSuccess(t(column.done ? 'board.doneOff' : 'board.doneOn', { column: column.name }));
+                  }).catch((e: unknown) => notifyError(sayError(e)))
                 }
                 onToggleReady={() =>
-                  void setReadyColumn(supabase, workspaceId, column.ready ? null : column.id).then(
-                    () => {
-                      announceSuccess(t(column.ready ? 'board.readyOff' : 'board.readyOn', { column: column.name }));
-                      return reload();
-                    },
-                    (e: unknown) => notifyError(sayError(e)),
-                  )
+                  void write(async () => {
+                    await setReadyColumn(supabase, workspaceId, column.ready ? null : column.id);
+                    announceSuccess(t(column.ready ? 'board.readyOff' : 'board.readyOn', { column: column.name }));
+                  }).catch((e: unknown) => notifyError(sayError(e)))
                 }
                 onShiftColumn={(by) => shiftColumn(column.id, by)}
                 onDeleteColumn={async () => {
                   const index = data.columns.indexOf(column);
-                  await deleteColumn(supabase, column.id);
-                  notifySuccess(t('board.columnDeleted', { column: column.name }));
-                  await reload();
+                  await write(async () => {
+                    await deleteColumn(supabase, column.id);
+                    notifySuccess(t('board.columnDeleted', { column: column.name }));
+                  });
                   const next = data.columns[index + 1] ?? data.columns[index - 1];
                   requestAnimationFrame(() =>
                     (
@@ -609,9 +608,11 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           <AddColumn
             id={addColumnId}
             onCreate={async (name) => {
-              const column = await createColumn(supabase, workspaceId, name);
-              notifySuccess(t('board.columnAdded', { column: column.name }));
-              await reload();
+              const column = await write(async () => {
+                const made = await createColumn(supabase, workspaceId, name);
+                notifySuccess(t('board.columnAdded', { column: made.name }));
+                return made;
+              });
               requestAnimationFrame(() =>
                 document.querySelector<HTMLElement>(`[data-column-menu="${column.id}"]`)?.focus(),
               );
@@ -688,7 +689,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           // The deleted card's entry leaves the history, so Back does not land on a copy of the board.
           onDeleted={() => {
             leaveCard(board, () => requestAnimationFrame(() => document.getElementById(headingId)?.focus()));
-            void reload();
           }}
         />
       )}

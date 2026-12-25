@@ -13,12 +13,13 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { deleteCard, type Card } from '@/db/board.ts';
+import { useWorkspaceWrite } from '@/query/board.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
 
 export function DeleteCardDialog(props: {
-  card: Pick<Card, 'id' | 'title'>;
+  card: Pick<Card, 'id' | 'title' | 'workspace_id'>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onDeleted: () => void;
@@ -26,7 +27,7 @@ export function DeleteCardDialog(props: {
   const sayError = useErrorMessage();
   const { t } = useTranslation('card');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { write, pending: busy } = useWorkspaceWrite(props.card.workspace_id);
   // Once the card is gone, whoever handles onDeleted places focus: the button that opened this
   // dialog may be about to go too.
   const deleted = useRef(false);
@@ -34,19 +35,14 @@ export function DeleteCardDialog(props: {
   // Guarded here rather than by disabling the button, which would drop focus out of the dialog.
   async function confirm() {
     if (busy) return;
-    setBusy(true);
-    try {
+    await write(async () => {
       await deleteCard(supabase, props.card.id);
       setError(null);
       deleted.current = true;
       props.onOpenChange(false);
       notifySuccess(t('delete.deleted', { title: props.card.title }));
       props.onDeleted();
-    } catch (e) {
-      setError(sayError(e));
-    } finally {
-      setBusy(false);
-    }
+    }).catch((e: unknown) => setError(sayError(e)));
   }
 
   return (

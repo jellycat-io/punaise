@@ -18,6 +18,7 @@ import { LABEL_CLASSES, LABEL_COLORS, labelColorName } from '@/domain/label-pale
 import { supabase } from '@/lib/supabase.ts';
 import { cn } from '@/lib/utils.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { useWorkspaceWrite } from '@/query/board.ts';
 
 const Swatch = ({ color }: { color: LabelColor }) => (
   <span aria-hidden="true" className={cn('size-3 shrink-0 rounded-full', LABEL_CLASSES[color].dot)} />
@@ -81,7 +82,7 @@ export function NewLabelForm(props: {
   const [name, setName] = useState('');
   const [color, setColor] = useState<LabelColor>('gray');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { write, pending: busy } = useWorkspaceWrite(props.workspaceId);
   const ids = { name: useId(), color: useId(), error: useId() };
 
   async function create(event: FormEvent) {
@@ -89,17 +90,14 @@ export function NewLabelForm(props: {
     event.stopPropagation();
     if (busy) return;
     if (!name.trim()) return setError(t('label.needsName'));
-    setBusy(true);
     try {
-      const label = await createLabel(supabase, props.workspaceId, { name, color });
+      const label = await write(() => createLabel(supabase, props.workspaceId, { name, color }));
       setName('');
       setColor('gray');
       setError(null);
       await props.onCreated(label);
     } catch (e) {
       setError(sayError(e));
-    } finally {
-      setBusy(false);
     }
   }
 

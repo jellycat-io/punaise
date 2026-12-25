@@ -5,4 +5,5 @@ export const keys = {
   workspace: (workspaceId: string) => ['workspace', workspaceId] as const,
   board: (workspaceId: string) => ['workspace', workspaceId, 'board'] as const,
   card: (workspaceId: string, cardId: string) => ['workspace', workspaceId, 'card', cardId] as const,
+  archived: (workspaceId: string) => ['workspace', workspaceId, 'archived'] as const,
 };

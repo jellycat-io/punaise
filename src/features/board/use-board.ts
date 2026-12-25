@@ -58,18 +58,15 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   }, [stale, t]);
   useEffect(() => () => dismissNotice(REFRESH_FAILED), []);
 
-  /** Refetches the board and the open card, after any pending move; settles once both have answered. */
-  const reload = useCallback(() => refreshBoard(client, workspaceId), [client, workspaceId]);
-
   // A timer, not a query interval: it fires in a hidden tab too, and refreshes the open card's
-  // claim with the board's.
+  // claim with the board's, after any pending move.
   const claims = board.data?.claims;
   useEffect(() => {
     const wait = claimWait(claims);
     if (wait === false) return;
-    const timer = setTimeout(() => void reload(), wait);
+    const timer = setTimeout(() => void refreshBoard(client, workspaceId), wait);
     return () => clearTimeout(timer);
-  }, [claims, reload]);
+  }, [claims, client, workspaceId]);
 
   /**
    * The board as the cache holds it now, every move drawn so far included: a handler reads it
@@ -77,5 +74,5 @@ export function useBoard(workspaceId: string, cardId: string | null) {
    */
   const read = useCallback(() => client.getQueryData<Board>(keys.board(workspaceId)) ?? null, [client, workspaceId]);
 
-  return { data, error, gone, reload, read };
+  return { data, error, gone, read };
 }

@@ -2,7 +2,8 @@
 // column it left (or to one the person picks, when that column was deleted), or deleted for good
 // by its author or a workspace owner.
 import { ArchiveRestore, Trash2 } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useId, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { Bone, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,8 @@ import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { DeleteCardDialog } from './delete-card.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { useWorkspaceWrite } from '@/query/board.ts';
+import { keys } from '@/query/keys.ts';
 
 export function ArchivedCards(props: {
   workspaceId: string;
@@ -22,63 +25,40 @@ export function ArchivedCards(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   canDelete: (card: Card) => boolean;
-  onChanged: () => Promise<void>;
 }) {
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
-  const [cards, setCards] = useState<Card[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Under the workspace's key, so every write's refresh reads the list again while it shows.
+  const archived = useQuery({
+    queryKey: keys.archived(props.workspaceId),
+    queryFn: () => listArchivedCards(supabase, props.workspaceId),
+    enabled: props.open,
+  });
+  const cards = archived.data ?? null;
+  const [failure, setError] = useState<string | null>(null);
+  const error = failure ?? (archived.error ? sayError(archived.error) : null);
   const [deleting, setDeleting] = useState<Card | null>(null);
   // One restore at a time: a double click would restore twice and say so twice.
-  const [restoring, setRestoring] = useState(false);
+  const { write, pending: restoring } = useWorkspaceWrite(props.workspaceId);
   // Per card whose column was deleted, the column its restore goes to.
   const [targets, setTargets] = useState<Record<string, string>>({});
   const headingId = useId();
 
-  const load = () =>
-    listArchivedCards(supabase, props.workspaceId).then(
-      (next) => {
-        setCards(next);
-        setError(null);
-      },
-      (e: unknown) => setError(sayError(e)),
-    );
-
-  useEffect(() => {
-    if (!props.open) return;
-    let live = true;
-    listArchivedCards(supabase, props.workspaceId).then(
-      (next) => live && setCards(next),
-      (e: unknown) => live && setError(sayError(e)),
-    );
-    return () => {
-      live = false;
-    };
-  }, [props.open, props.workspaceId, sayError]);
-
   async function restore(card: Card) {
     if (restoring) return;
-    setRestoring(true);
-    try {
-      const target = card.column_id ?? targets[card.id];
-      if (!target) {
-        setError(t('archived.chooseFirst', { title: card.title }));
-        return;
-      }
+    const target = card.column_id ?? targets[card.id];
+    if (!target) return setError(t('archived.chooseFirst', { title: card.title }));
+    await write(async () => {
       await restoreCard(supabase, card.id, card.column_id ? undefined : target);
+      setError(null);
       const column = props.columns.find((c) => c.id === target)?.name;
       notifySuccess(
         column ? t('archived.restoredTo', { title: card.title, column }) : t('board.restored', { title: card.title }),
       );
       // The button goes with its row: focus stays in the sheet, on its heading.
       document.getElementById(headingId)?.focus();
-      await Promise.all([load(), props.onChanged()]);
-    } catch (e) {
-      setError(sayError(e));
-    } finally {
-      setRestoring(false);
-    }
+    }).catch((e: unknown) => setError(sayError(e)));
   }
 
   return (
@@ -185,8 +165,8 @@ export function ArchivedCards(props: {
             onOpenChange={(open) => !open && setDeleting(null)}
             onDeleted={() => {
               setDeleting(null);
+              setError(null);
               document.getElementById(headingId)?.focus();
-              void load();
             }}
           />
         )}

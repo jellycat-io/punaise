@@ -43,6 +43,7 @@ import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { MilestoneOffer } from './milestone-conversion.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { useWorkspaceWrite } from '@/query/board.ts';
 
 /** Runs a change; a refusal goes to `onError` (the sheet's own line unless the caller shows it). */
 type Run = (change: () => Promise<unknown>, said: string, onError?: (message: string) => void) => Promise<boolean>;
@@ -60,7 +61,6 @@ type Props = {
   onOpenChange: (open: boolean) => void;
   /** Filters the board to the milestone and closes the sheet. */
   onShow: (milestoneId: string) => void;
-  onChanged: () => Promise<void>;
 };
 
 export function MilestonesSheet(props: Props) {
@@ -72,7 +72,7 @@ export function MilestonesSheet(props: Props) {
   const [name, setName] = useState('');
   const [due, setDue] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { write, pending: busy } = useWorkspaceWrite(props.workspaceId);
   const nameField = useRef<HTMLInputElement>(null);
   const open = props.milestones.filter((m) => m.closed_at === null);
   const closed = props.milestones.filter((m) => m.closed_at !== null);
@@ -80,19 +80,17 @@ export function MilestonesSheet(props: Props) {
   /** Runs one change at a time, says it, and redraws; a refusal shows in the sheet, or where asked. */
   const run: Run = async (change, said, onError) => {
     if (busy) return false;
-    setBusy(true);
-    try {
+    return write(async () => {
       await change();
       setError(null);
       announceSuccess(said);
-      await props.onChanged();
-      return true;
-    } catch (e) {
-      (onError ?? setError)(sayError(e));
-      return false;
-    } finally {
-      setBusy(false);
-    }
+    }).then(
+      () => true,
+      (e: unknown) => {
+        (onError ?? setError)(sayError(e));
+        return false;
+      },
+    );
   };
 
   async function create(event: FormEvent) {
@@ -146,7 +144,6 @@ export function MilestonesSheet(props: Props) {
             workspaceId={props.workspaceId}
             labels={props.labels}
             milestoneCount={props.milestones.length}
-            onConverted={props.onChanged}
             onGone={() => document.getElementById(headingId)?.focus()}
           />
           {error && (

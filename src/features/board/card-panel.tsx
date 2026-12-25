@@ -196,8 +196,10 @@ export function CardPanel(props: {
     if (!card || busy) return;
     setBusy(true);
     try {
-      await archiveCard(supabase, card.id);
-      props.onArchived(card);
+      await write(async () => {
+        await archiveCard(supabase, card.id);
+        props.onArchived(card);
+      });
     } catch (e) {
       setError(sayError(e));
     } finally {

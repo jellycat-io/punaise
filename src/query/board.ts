@@ -1,6 +1,6 @@
 // The board and its open card, kept current: every change from any path writes an activity row,
 // and the workspace's queries refetch when one arrives over Realtime (RLS applies there too).
-import { keepPreviousData, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import {
   listCards,
@@ -134,6 +134,34 @@ export function settled(client: QueryClient, workspaceId: string): void {
       still: () => !movesPending(client, workspaceId),
     }).then(answer, answer);
   }, 0);
+}
+
+type WorkspaceWrite = { workspaceId: string; write: () => Promise<unknown> };
+
+/**
+ * A write of the workspace's structure (columns, cards pinned, archived or deleted, milestones,
+ * labels): `write` settles once the pages on screen show it, or rejects with the refusal at once,
+ * since a refusal changed nothing. It refreshes `workspace`, the hook's unless the write names
+ * another: an Undo clicked after the board moved on refreshes the workspace it undoes in.
+ * `pending` holds while the last write asked for here has not settled.
+ */
+export function useWorkspaceWrite(workspaceId: string): {
+  write: <T>(write: () => Promise<T>, workspace?: string) => Promise<T>;
+  pending: boolean;
+} {
+  const client = useQueryClient();
+  const { mutateAsync, isPending } = useMutation({
+    mutationFn: ({ write }: WorkspaceWrite) => write(),
+    onSettled: (_done, error, { workspaceId: written }) => {
+      const refreshed = refreshBoard(client, written);
+      return error ? undefined : refreshed;
+    },
+  });
+  return {
+    write: <T>(write: () => Promise<T>, workspace = workspaceId) =>
+      mutateAsync({ workspaceId: workspace, write }) as Promise<T>,
+    pending: isPending,
+  };
 }
 
 export const boardQuery = (userId: string, workspaceId: string) => ({

@@ -66,11 +66,13 @@ export const backend = {
   notificationLoads: 0,
   /** While true, writes wait until `release()`; each lands in the order it was asked for. */
   holdWrites: false,
+  /** The workspace's archived cards. */
+  archived: [] as Card[],
   /** The cards a sheet can read, by id; any other is not found. */
   details: new Map<string, CardDetail>(),
   /** How often a card was read. */
   cardLoads: 0,
-  /** While true, a card's read waits until `releaseReads()`. */
+  /** While true, a card's read and the board's cards wait until `releaseReads()`. */
   holdReads: false,
   /** How often the board's cards were loaded. */
   loads: 0,
@@ -93,6 +95,7 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.onLoad = null;
   backend.loads = 0;
   backend.details.clear();
+  backend.archived = [];
   backend.cardLoads = 0;
   backend.holdReads = false;
   heldReads.length = 0;
@@ -112,7 +115,7 @@ export async function release(): Promise<void> {
 
 const heldReads: (() => void)[] = [];
 
-/** Lets every held read of a card answer. */
+/** Lets every held read answer. */
 export function releaseReads(): void {
   backend.holdReads = false;
   for (let next = heldReads.shift(); next; next = heldReads.shift()) next();
@@ -149,6 +152,7 @@ mock.module('@/db/board.ts', () => ({
   listColumns: async () => structuredClone(backend.columns).toSorted((a, b) => a.position - b.position),
   listCards: async () => {
     backend.loads += 1;
+    if (backend.holdReads) await new Promise<void>((resolve) => heldReads.push(resolve));
     const onLoad = backend.onLoad;
     backend.onLoad = null;
     onLoad?.();
@@ -158,6 +162,19 @@ mock.module('@/db/board.ts', () => ({
   listLabels: async () => [],
   listMilestones: async () => [],
   listClaims: async () => [],
+  listArchivedCards: async () => structuredClone(backend.archived),
+  restoreCard: (_db: unknown, cardId: string, columnId?: string) =>
+    write('restoreCard', [cardId, columnId], () => {
+      const found = backend.archived.find((c) => c.id === cardId);
+      if (!found) throw new real.NotFoundError('restore card');
+      backend.archived = backend.archived.filter((c) => c.id !== cardId);
+      backend.cards.push({ ...found, column_id: columnId ?? found.column_id, archived_at: null } as BoardCard);
+    }),
+  deleteCard: (_db: unknown, cardId: string) =>
+    write('deleteCard', [cardId], () => {
+      backend.archived = backend.archived.filter((c) => c.id !== cardId);
+      backend.cards = backend.cards.filter((c) => c.id !== cardId);
+    }),
   readCard: async (_db: unknown, cardId: string) => {
     backend.cardLoads += 1;
     if (backend.holdReads) await new Promise<void>((resolve) => heldReads.push(resolve));
