@@ -88,6 +88,8 @@ export function CardPanel(props: {
   milestones: Milestone[];
   /** Who is looking: a claim of their own reads "you". */
   me: string;
+  /** The workspace's GitHub repository, `owner/name`, if its owner named one. */
+  repository: string | null;
   /** The board's live cards, for the dependency picker. */
   cards: BoardCard[];
   /** A card's board link, in the board's view; and opening it in this sheet. */
@@ -314,7 +316,7 @@ export function CardPanel(props: {
         {card && (
           <>
             {/* An archived card can't be claimed, so it is handed to no one. */}
-            {!card.archived_at && <HandToAgent card={card} me={props.me} />}
+            {!card.archived_at && <HandToAgent card={card} repository={props.repository} me={props.me} />}
             {/* From sm the actions are buttons: one for Archive and Restore, so focus stays on it
                 when a restore turns it back into Archive. Below sm they go in a menu, so the
                 title keeps the width and wraps. */}

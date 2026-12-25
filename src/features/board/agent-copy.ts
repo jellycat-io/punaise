@@ -16,7 +16,7 @@ export const copyRefused = store<{ cardId: string; agent: Agent; text: string } 
 type CardRef = { id: string; workspace_id: string };
 
 /** The card's own address, without the board's filter. */
-const cardLink = (card: CardRef): string => location.origin + cardPath(card.workspace_id, card.id);
+export const cardLink = (card: CardRef): string => location.origin + cardPath(card.workspace_id, card.id);
 
 /**
  * Copies the text for `agent` and says `said`; false when the browser refused and the card's sheet

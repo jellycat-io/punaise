@@ -1,5 +1,7 @@
-// The card sheet's "Hand to agent" menu: copies what each agent needs to pick the card up.
-import { Bot, Copy, Plug } from 'lucide-react';
+// The card sheet's "Hand to agent" menu: copies what each agent needs to pick the card up, or opens
+// a session with it typed in. A page can't tell whether an agent's app is installed, so copying
+// comes first.
+import { AppWindow, Bot, Copy, Plug, SquareTerminal } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppLink } from '@/app/link.tsx';
@@ -21,13 +23,20 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { CardDetail } from '@/db/board.ts';
+import { claudeTerminalLink, codexAppLink } from '@/domain/agent-handoff.ts';
 import { claimText } from '@/domain/claim-words.ts';
-import { copyForAgent, copyRefused, type Agent } from './agent-copy.ts';
+import { cardLink, copyForAgent, copyRefused, type Agent } from './agent-copy.ts';
 
-export function HandToAgent(props: { card: CardDetail; me: string }) {
+export function HandToAgent(props: {
+  card: CardDetail;
+  /** The workspace's GitHub repository, `owner/name`: where an opened session starts. */
+  repository: string | null;
+  me: string;
+}) {
   const { t } = useTranslation('card');
   const { t: tw } = useTranslation('words');
-  const { card } = props;
+  const { card, repository } = props;
+  const link = cardLink(card);
   const trigger = useRef<HTMLButtonElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
   const claimId = useId();
@@ -79,6 +88,10 @@ export function HandToAgent(props: { card: CardDetail; me: string }) {
               <Copy aria-hidden="true" />
               {t('agent.copyCommand')}
             </DropdownMenuItem>
+            <DropdownMenuLinkItem closeOnClick href={claudeTerminalLink(link, repository)}>
+              <SquareTerminal aria-hidden="true" />
+              {t('agent.openTerminal')}
+            </DropdownMenuLinkItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
@@ -87,6 +100,10 @@ export function HandToAgent(props: { card: CardDetail; me: string }) {
               <Copy aria-hidden="true" />
               {t('agent.copyPrompt')}
             </DropdownMenuItem>
+            <DropdownMenuLinkItem closeOnClick href={codexAppLink(link, repository)}>
+              <AppWindow aria-hidden="true" />
+              {t('agent.openApp')}
+            </DropdownMenuLinkItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuLinkItem closeOnClick render={<AppLink to="/docs/setup" />}>

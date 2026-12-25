@@ -31,6 +31,10 @@ const sheet = (cardId: string) => (
 );
 const renderSheet = () => render(sheet(fix.id));
 
+/** The query of a link in the open menu. */
+const params = async (name: string) =>
+  new URL((await screen.findByRole('menuitem', { name })).getAttribute('href') ?? '').searchParams;
+
 const refuseClipboard = () => spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('refused'));
 // happy-dom has no execCommand: `allowCommand` gives one that copies, as a browser that allows it.
 const commanded: string[] = [];
@@ -67,6 +71,28 @@ describe('hand to agent', () => {
     expect(await navigator.clipboard.readText()).toBe(pickup());
     expect((await screen.findAllByText('Command copied.')).length).toBeGreaterThan(0);
     await waitFor(() => expect(button).toHaveFocus());
+  });
+
+  test('the links open a session with the same text; without a repository they name none', async () => {
+    const user = userEvent.setup();
+    renderSheet();
+    await user.click(await screen.findByRole('button', { name: 'Hand to agent' }));
+    const terminal = await screen.findByRole('menuitem', { name: 'Open in the terminal' });
+    const claude = new URL(terminal.getAttribute('href') ?? '');
+    expect(Object.fromEntries(claude.searchParams)).toEqual({ q: pickup() });
+    const app = screen.getByRole('menuitem', { name: 'Open in the app' });
+    const codex = new URL(app.getAttribute('href') ?? '');
+    expect([...codex.searchParams.keys()]).toEqual(['prompt']);
+    expect(codex.searchParams.get('prompt')).toContain(`/c/${fix.id} with the punaise MCP server`);
+  });
+
+  test("the links name the workspace's repository", async () => {
+    const user = userEvent.setup();
+    for (const w of backend.workspaces) w.repository = 'sgc/stargate';
+    renderSheet();
+    await user.click(await screen.findByRole('button', { name: 'Hand to agent' }));
+    expect((await params('Open in the terminal')).get('repo')).toBe('sgc/stargate');
+    expect((await params('Open in the app')).get('originUrl')).toBe('https://github.com/sgc/stargate.git');
   });
 
   test('a refused clipboard shows the text selected, and closing gives focus back', async () => {

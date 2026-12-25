@@ -2200,14 +2200,29 @@ already used, with nothing written (`supabase/migrations/20261225010000_retry_sa
 ## 2026-12-25 · Hand a card to an agent
 
 - **"Hand to agent"** in the card sheet's header, before Archive, opens a menu: copy
-  `/punaise:pickup <card link>` for Claude Code, copy a one-line prompt for Codex, or read how to
-  connect an agent. The command palette has the two copies. Why the header: it acts on the whole
-  card, as Archive and Delete do. Below `lg` it is an icon button, so the title keeps the width.
+  `/punaise:pickup <card link>` for Claude Code or open a terminal session with it, copy a one-line
+  prompt for Codex or open its app with it, or read how to connect an agent. The command palette
+  has the two copies. Why the header: it acts on the whole card, as Archive and Delete do. Below
+  `lg` it is an icon button, so the title keeps the width.
 - **Codex's prompt asks for what the pickup skill does**: read the card, say what done means, where
   it stands and where to start, say who holds it or offer to claim it, and change nothing before
   the person agrees. Why in words: the skill is a Claude Code plugin's.
-- **The copied text carries the card's link, never its title or description**: other people write
+- **The text carries the card's link, never its title or description**: other people write
   those, and this text becomes an agent's prompt. It stays English, as all the text agents read.
+- **The Open links type the text in and never send it**: `claude-cli://open?q=…` and
+  `codex://new?prompt=…`, both documented by their vendors. The owner checked each by running
+  `open "claude-cli://open?q=Link%20test"` and `open "codex://new?prompt=Link%20test"`: the text
+  waited in the box. **Copy comes first** because a page can't tell whether an agent's app is
+  installed.
+- **The links name the workspace's repository**, when it has one, to start the session in its folder.
+  Claude Code knows a folder once its terminal version has run there. For one it didn't know, a
+  trial with `/punaise:pickup <card link>` opened in the home folder with the command typed in,
+  unsent. Not verified: that `repo` opens the clone when Claude Code knows it (probe:
+  `open "claude-cli://open?repo=<owner>/<name>&q=test"` for a repository it has run in), and that
+  `originUrl` picks the project in Codex, or what Codex does when it has none (probe:
+  `open "codex://new?originUrl=https://github.com/<owner>/<name>.git&prompt=test"`).
+- **The Claude desktop app has no link**: `claude://code/new` is documented only for SSH sessions,
+  so it could change without notice.
 - **When the browser refuses the clipboard**, the app tries `document.execCommand('copy')`, which is
   deprecated but allowed in some places where the clipboard API isn't. Refused again, a dialog
   shows the text selected, with a copy button that tries both once more.
