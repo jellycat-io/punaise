@@ -18,6 +18,7 @@ const { MeContext } = await import('@/app/me.ts');
 const { CommandPalette } = await import('@/features/palette/command-palette.tsx');
 const { openOverlay } = await import('@/app/shortcuts.ts');
 
+// Said in its toast and in the polite region at once, so it is found as one or more.
 const EARLIER = 'Your earlier version was added. This one is still in the field.';
 const PALETTE = 'Type a command or search…';
 const SIDE = '00000000-0000-4000-8000-0000000000a2';
@@ -132,7 +133,7 @@ describe('an addition whose answer was lost', () => {
     // Sent by the button this time: focus comes back to the field all the same.
     await user.type(screen.getByRole('textbox', { name: 'New card in Backlog' }), ' today');
     await user.click(screen.getByRole('button', { name: 'Pin card' }));
-    expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+    expect(await screen.findAllByText(EARLIER)).not.toHaveLength(0);
     const field = screen.getByRole('textbox', { name: 'New card in Backlog' });
     expect(field).toHaveValue('Ship it today');
     expect(field).toHaveFocus();
@@ -206,7 +207,7 @@ describe('an addition whose answer was lost', () => {
     await waitFor(() => expect(backend.details.get(first.id)?.comments).toHaveLength(1));
     await user.type(box, ' now');
     await user.click(screen.getByRole('button', { name: 'Comment' }));
-    expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+    expect(await screen.findAllByText(EARLIER)).not.toHaveLength(0);
     expect(box).toHaveFocus();
     expect(box).toHaveValue('On it now');
     expect(backend.details.get(first.id)?.comments.map((c) => c.body)).toEqual(['On it']);
@@ -295,7 +296,7 @@ describe('an addition whose answer was lost', () => {
     await waitFor(() => expect(box).toHaveValue('QA'));
     await user.type(box, ' review');
     await user.click(screen.getByRole('button', { name: 'Add column' }));
-    expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+    expect(await screen.findAllByText(EARLIER)).not.toHaveLength(0);
     expect(box).toHaveValue('QA review');
     expect(box).toHaveFocus();
     expect(mine()).toEqual(['Backlog', 'QA']);
@@ -315,7 +316,7 @@ describe('an addition whose answer was lost', () => {
     await waitFor(() => expect(field).toHaveValue('Repro'));
     await user.type(field, ' steps{Enter}');
     await waitFor(() => expect(field).toHaveValue('Repro steps'));
-    expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+    expect(await screen.findAllByText(EARLIER)).not.toHaveLength(0);
     expect(backend.details.get(first.id)?.checklist.map((i) => i.body)).toEqual(['Repro']);
     await user.type(field, '{Enter}');
     await waitFor(() =>
@@ -528,7 +529,7 @@ describe('the label, milestone and workspace forms sent again', () => {
     expect(name).toHaveValue('bug');
     await user.type(name, 's');
     await user.click(screen.getByRole('button', { name: 'Create label' }));
-    expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+    expect(await screen.findAllByText(EARLIER)).not.toHaveLength(0);
     expect(name).toHaveValue('bugs');
     expect(name).toHaveFocus();
     expect(backend.labels.map((l) => l.name)).toEqual(['bug']);
@@ -548,7 +549,7 @@ describe('the label, milestone and workspace forms sent again', () => {
     expect(name).toHaveValue('Beta');
     await user.type(name, ' 2{Enter}');
     await waitFor(() => expect(name).toHaveFocus());
-    await waitFor(() => expect(within(document.body).getByText(EARLIER)).toBeInTheDocument());
+    await waitFor(() => expect(within(document.body).getAllByText(EARLIER)).not.toHaveLength(0));
     expect(name).toHaveValue('Beta 2');
     expect(backend.milestones.map((m) => m.name)).toEqual(['Beta']);
     await user.type(name, '{Enter}');
@@ -566,7 +567,7 @@ describe('the label, milestone and workspace forms sent again', () => {
     expect(name).toHaveValue('Lab');
     await user.type(name, ' notes');
     await user.click(screen.getByRole('button', { name: 'Create' }));
-    expect(await screen.findByText(EARLIER)).toBeInTheDocument();
+    expect(await screen.findAllByText(EARLIER)).not.toHaveLength(0);
     expect(name).toHaveValue('Lab notes');
     expect(name).toHaveFocus();
     expect(backend.workspaces.map((w) => w.name).slice(before)).toEqual(['Lab']);
