@@ -101,12 +101,12 @@ anywhere at runtime.
 
 ## State
 
-Production runs `c377667`, deployed on 2026-12-25, on the schema through the migration
+Production runs `46b23c2` (0.2.0), deployed on 2026-12-25, on the schema through the migration
 `column_author_guard`. New accounts are closed.
 
 Checked on that deployment: the commit in the bundle, the security headers, `/mcp` answering 401, an
-unauthenticated `POST /github/refresh` answering 401, and an unsigned `POST /github/webhook`
-answering 400.
+unauthenticated `POST /github/refresh` answering 401, an unsigned `POST /github/webhook`
+answering 400, and a signed-in MCP client listing its workspaces.
 
 Checked on an earlier one, and not since: MCP from end to end with the debug client (discovery,
 registration, consent, reading a card and commenting on it), and the firewall answering 429 past 60
