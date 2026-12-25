@@ -2181,15 +2181,16 @@ nothing written (`supabase/migrations/20261225010000_retry_safe_additions.sql`, 
   ids are random UUIDs, and it reveals nothing else.
 - **Column authors** — columns record who made them, as every other authored row does: set to
   null when the account goes, in the export and the privacy notice; columns made before have none
-  (the owner's design check). Recording the OAuth client on cards and columns is out of scope (the
+  (the owner's design check). An update may not change the author, only the set null that follows
+  the account's deletion, as for labels (`20261225020000_column_author_guard.sql`). Recording the OAuth client on cards and columns is out of scope (the
   owner's ruling).
+- **A retry and write rights** — a retry returns the caller's own row without checking that they
+  may still write there (a member made a viewer, a client whose grant lost the write, an agent
+  retrying `create_workspace` for a workspace made on the web): nothing is written and nothing
+  unreadable is shown, so success is the answer (the dispatch's ruling).
 
 Still open:
 
-- A retry returns the caller's own row without checking that they may still write there: a member
-  made a viewer, a client whose grant lost the write, or an agent calling `create_workspace` with
-  a workspace it made on the web, each gets the existing row back as a success. Nothing is written
-  and nothing unreadable is shown; whether success is the right answer is the owner's call.
 - After a lost answer, text replaced in the field without emptying it reads as an edit, so the
   row the first try made takes the new text instead of a second row being made; the web cannot
   tell a fixed typo from a new idea. A palette pin keeps its attempt by title for as long as the
