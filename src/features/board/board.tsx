@@ -39,6 +39,7 @@ import { filterCards, filtering, parseView, sortCards, viewSearch, type CardView
 import { useTitle } from '@/app/title.ts';
 import { repositoryUrl } from '@/domain/github-link.ts';
 import { useLeaveGoneWorkspace } from '@/features/workspaces/gone.ts';
+import { PageFailed, PageNotFound } from '@/components/page-state.tsx';
 import { announceSuccess, notifyError, notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ArchivedCards } from './archived-cards.tsx';
@@ -87,7 +88,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
-  const { data, error, gone, read } = useBoard(workspaceId, cardId);
+  const { data, failure: loadFailure, notFound, gone, read, retry } = useBoard(workspaceId, cardId);
   const { write } = useWorkspaceWrite(workspaceId);
   const { write: writeOpen } = useCardWrite(workspaceId, cardId ?? '');
   const client = useQueryClient();
@@ -150,7 +151,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const addColumnId = useId();
   // Until the open card's own data arrives, `data.open` may still be the card shown before.
   const open = cardId && data?.open?.id === cardId ? data.open : null;
-  useTitle(open?.title, data?.workspace.name);
+  useTitle(...(notFound || loadFailure ? [false as const] : [open?.title, data?.workspace.name]));
 
   // The card whose sheet is mounted: it outlives the card's URL until the sheet has slid out.
   const [shown, setShown] = useState(cardId);
@@ -376,12 +377,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   useEffect(() => boardBridge.set(bridge));
   useEffect(() => () => boardBridge.set(null), []);
 
-  if (error)
-    return (
-      <p role="alert" className="p-8 text-sm text-destructive">
-        {error}
-      </p>
-    );
+  if (notFound) return <PageNotFound signedIn />;
+  if (loadFailure) return <PageFailed error={loadFailure} onRetry={retry} />;
   if (!data)
     return (
       <Loading label={t('board.loading')} className="flex min-h-0 min-w-0 flex-1 flex-col">

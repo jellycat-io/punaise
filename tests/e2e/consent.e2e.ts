@@ -82,3 +82,49 @@ for (const theme of THEMES) {
     await expectAccessible(page, `consent (${theme})`);
   });
 }
+
+test("an authorization unknown or someone else's reads as an address that leads nowhere", async ({ page }) => {
+  await signIn(page, await makePerson('max'));
+  await page.goto(`/oauth/consent?authorization_id=${crypto.randomUUID()}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+});
+
+test('a lookup the server cannot answer now is a failed load, with Try again', async ({ page }) => {
+  await signIn(page, await makePerson('max'));
+  await page.route(/\/auth\/v1\/oauth\/authorizations\//, (route) =>
+    route.fulfill({
+      status: 429,
+      contentType: 'application/json',
+      body: JSON.stringify({ code: 'over_request_rate_limit', msg: 'Request rate limit reached' }),
+    }),
+  );
+  await page.goto(`/oauth/consent?authorization_id=${crypto.randomUUID()}`);
+  await expect(page.getByRole('heading', { level: 1, name: 'This page did not load' })).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+});
+
+test("someone else's authorization, or one already decided, reads as an address that leads nowhere", async ({
+  browser,
+}) => {
+  const owner = await browser.newContext();
+  const page = await owner.newPage();
+  await signIn(page, await makePerson('ada'));
+  await startAuthorization(page, 'Claude Code');
+  const consent = page.url();
+  await expect(page.getByRole('button', { name: 'Deny' })).toBeVisible();
+
+  const other = await browser.newContext();
+  const otherPage = await other.newPage();
+  await signIn(otherPage, await makePerson('max'));
+  await otherPage.goto(consent);
+  await expect(otherPage.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+  await other.close();
+
+  await page.getByRole('button', { name: 'Deny' }).click();
+  await expect(page.getByText('client callback')).toBeVisible();
+  await page.goto(consent);
+  await expect(page.getByRole('heading', { level: 1, name: 'Page not found' })).toBeVisible();
+  await owner.close();
+});

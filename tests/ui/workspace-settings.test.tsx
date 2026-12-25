@@ -47,7 +47,7 @@ describe('workspace settings', () => {
     backend.failWorkspaces = true;
     renderSettings();
     expect(await screen.findByRole('alert', {}, { timeout: 3000 })).toHaveTextContent(
-      'Something went wrong. Try again.',
+      'Check your connection, then try again.',
     );
   });
 });

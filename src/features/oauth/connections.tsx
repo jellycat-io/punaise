@@ -12,6 +12,8 @@ import { ago, day, moment } from '@/domain/when.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { GrantEditor } from './grant-editor.tsx';
+import { PageFailed } from '@/components/page-state.tsx';
+import { useHeldFailure } from '@/query/held-failure.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
 import { useMe } from '@/app/me.ts';
 import { keys } from '@/query/keys.ts';
@@ -36,13 +38,14 @@ export function Connections() {
   });
   const grants: Grant[] | null = query.data?.grants ?? null;
   const uses = query.data?.uses ?? new Map<string, ClientUse>();
-  const [failure, setError] = useState<string | null>(null);
-  const error = failure ?? (query.error ? sayError(query.error) : null);
+  // A load that failed with nothing listed is the page's; a refused revoke shows beside the list.
+  const [error, setError] = useState<string | null>(null);
+  const loadFailure = useHeldFailure(query.error && !query.data ? query.error : null, query.isFetching, 'connections');
   const [editing, setEditing] = useState<string | null>(null);
   // The client whose Change access button takes focus when it next mounts: once its editor
   // closes, saved or cancelled, keyboard and screen-reader users stay where they were.
   const focusAfter = useRef<string | null>(null);
-  useTitle(t('connections.title'));
+  useTitle(...(loadFailure ? [false as const] : [t('connections.title')]));
 
   /** Reads the grants again after a change. */
   const load = () => client.refetchQueries({ queryKey: keys.connections(userId) });
@@ -80,6 +83,8 @@ export function Connections() {
       );
     },
   );
+
+  if (loadFailure) return <PageFailed error={loadFailure} onRetry={load} />;
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-6 px-4 py-10">

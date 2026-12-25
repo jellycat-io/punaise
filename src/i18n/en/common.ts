@@ -4,9 +4,22 @@ export default {
     skip: 'Skip to content',
     sidebar: 'Sidebar ({{shortcut}})',
     home: 'Punaise',
-    notFoundTitle: 'Not found',
-    notFoundHeading: 'Nothing here',
-    notFoundText: 'This address matches no page.',
+  },
+  pageState: {
+    notFound: {
+      title: 'Page not found',
+      heading: 'Page not found',
+      text: 'The address may be wrong, or the page is not shared with you.',
+      home: 'Go to your workspaces',
+      landing: 'Go to the home page',
+    },
+    failed: {
+      title: 'Page not loaded',
+      heading: 'This page did not load',
+      text: 'Check your connection, then try again.',
+      retry: 'Try again',
+      retrying: 'Trying again…',
+    },
   },
   realtime: {
     paused: 'Live updates paused. Reconnecting…',

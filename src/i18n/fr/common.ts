@@ -6,9 +6,22 @@ export default {
     skip: 'Aller au contenu',
     sidebar: 'Barre latérale ({{shortcut}})',
     home: 'Punaise',
-    notFoundTitle: 'Page introuvable',
-    notFoundHeading: 'Rien ici',
-    notFoundText: 'Cette adresse ne correspond à aucune page.',
+  },
+  pageState: {
+    notFound: {
+      title: 'Page introuvable',
+      heading: 'Page introuvable',
+      text: 'L’adresse est peut-être erronée, ou la page n’est pas partagée avec vous.',
+      home: 'Aller à vos espaces de travail',
+      landing: 'Aller à la page d’accueil',
+    },
+    failed: {
+      title: 'Page non chargée',
+      heading: 'Cette page ne s’est pas chargée',
+      text: 'Vérifiez votre connexion, puis réessayez.',
+      retry: 'Réessayer',
+      retrying: 'Nouvel essai…',
+    },
   },
   realtime: {
     paused: 'Mises à jour en direct suspendues. Reconnexion…',

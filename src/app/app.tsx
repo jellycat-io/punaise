@@ -21,6 +21,7 @@ import { Home } from '@/features/workspaces/home.tsx';
 import { WorkspaceSettings } from '@/features/workspaces/workspace-settings.tsx';
 import { cn } from '@/lib/utils.ts';
 import { QueryProvider } from '@/query/provider.tsx';
+import { PageNotFound } from '@/components/page-state.tsx';
 import { AppSidebar } from './app-sidebar.tsx';
 import { RealtimeStatus } from './realtime-status.tsx';
 import { buttonVariants } from '@/components/ui/button';
@@ -33,7 +34,6 @@ import { useMyProfile } from './my-profile.ts';
 import { Landing } from './pages.ts';
 import { useSession } from './session.ts';
 import { useSidebarState } from './sidebar-state.ts';
-import { useTitle } from './title.ts';
 import { MeContext } from './me.ts';
 
 /** The sidebar's toggle: a button named "Sidebar" with aria-expanded, its shortcut in a tooltip. */
@@ -44,17 +44,6 @@ function SidebarToggle() {
       label={t('shell.sidebar', { shortcut: SIDEBAR_SHORTCUT_LABEL })}
       render={<SidebarTrigger className="-ml-2" />}
     />
-  );
-}
-
-function NotFound() {
-  const { t } = useTranslation();
-  useTitle(t('shell.notFoundTitle'));
-  return (
-    <div className="p-8">
-      <h1 className="text-lg font-semibold">{t('shell.notFoundHeading')}</h1>
-      <p className="text-sm text-muted-foreground">{t('shell.notFoundText')}</p>
-    </div>
   );
 }
 
@@ -173,7 +162,10 @@ function Shell({ handedOver }: { handedOver: boolean }) {
           <LegalNotice />
         ) : route.name === 'doc' ? (
           <DocPage slug={route.slug} />
-        ) : session === undefined ? null : session === null ? (
+        ) : session === undefined ? null : route.name === 'not-found' ? (
+          // Signed in or not: an address that leads nowhere says so, with the way back that fits.
+          <PageNotFound signedIn={session !== null} />
+        ) : session === null ? (
           <SignIn {...(route.name === 'consent' ? { reason: t('signIn.consentReason') } : {})} />
         ) : route.name === 'sign-in' ? null : route.name === 'home' ? (
           <Home userId={session.user.id} onForward={keepLoadFocus} />
@@ -188,7 +180,7 @@ function Shell({ handedOver }: { handedOver: boolean }) {
         ) : route.name === 'account' ? (
           <Account session={session} />
         ) : (
-          <NotFound />
+          <PageNotFound signedIn />
         )}
       </main>
       <Footer route={route} />

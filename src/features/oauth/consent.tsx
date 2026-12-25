@@ -14,6 +14,9 @@ import { DEFAULT_ACTIONS } from './actions.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
 import { keys } from '@/query/keys.ts';
 import { listWorkspaces } from '@/db/board.ts';
+import { NotFoundError } from '@/db/refusal.ts';
+import { PageFailed, PageNotFound } from '@/components/page-state.tsx';
+import { useHeldFailure } from '@/query/held-failure.ts';
 
 type Details = { authorizationId: string; clientId: string; clientName: string; redirectUri: string };
 
@@ -27,13 +30,17 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
   const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const id = useId();
-  useTitle(t('consent.title'));
 
   // Read once: reading the details also binds this authorization to the signed-in user.
   const query = useQuery({
     queryKey: keys.consent(authorizationId ?? ''),
     queryFn: async () => {
       const { data, error: e } = await supabase.auth.oauth.getAuthorizationDetails(authorizationId ?? '');
+      // An authorization unknown or someone else's (404 oauth_authorization_not_found), or one
+      // already decided (400 validation_failed), leads nowhere, as a wrong address does. Anything
+      // else (an expired sign-in, a rate limit) is a failed load, with Try again.
+      if (e && (e.code === 'oauth_authorization_not_found' || e.code === 'validation_failed'))
+        throw new NotFoundError(`authorization: ${e.message}`);
       if (e) throw e;
       // Already consented earlier: Supabase hands back the client's redirect straight away.
       if (!('client' in data)) return { redirect: data.redirect_url } as const;
@@ -51,6 +58,8 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
+  const loadFailure = useHeldFailure(query.error, query.isFetching, authorizationId ?? '');
+  useTitle(...(!authorizationId || loadFailure ? [false as const] : [t('consent.title')]));
   const redirect = query.data && 'redirect' in query.data ? query.data.redirect : null;
   useEffect(() => {
     if (redirect) location.assign(redirect);
@@ -74,22 +83,11 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
   const chosen = picked ?? new Set(workspaces.length === 1 && workspaces[0] ? [workspaces[0].id] : []);
   const [actions, setActions] = useState<Set<GrantAction>>(new Set(DEFAULT_ACTIONS));
   const [failure, setError] = useState<string | null>(null);
-  const error =
-    failure ?? (query.error ? sayError(query.error) : null) ?? (listed.error ? sayError(listed.error) : null);
+  const error = failure ?? (listed.error ? sayError(listed.error) : null);
   const [busy, setBusy] = useState(false);
 
-  if (!authorizationId)
-    return (
-      <p role="alert" className="p-8 text-sm text-destructive">
-        {t('consent.noId')}
-      </p>
-    );
-  if (error && !details)
-    return (
-      <p role="alert" className="p-8 text-sm text-destructive">
-        {error}
-      </p>
-    );
+  if (!authorizationId || loadFailure instanceof NotFoundError) return <PageNotFound signedIn />;
+  if (loadFailure) return <PageFailed error={loadFailure} onRetry={() => query.refetch()} />;
   if (!details)
     return (
       <Loading

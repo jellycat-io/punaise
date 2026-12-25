@@ -73,7 +73,7 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
             <LabelRowItem
               key={label.id}
               label={label}
-              onChanged={(said) => {
+              onWritten={(said) => {
                 setError(null);
                 announceSuccess(said);
               }}
@@ -96,7 +96,7 @@ export function LabelSettings({ workspaceId }: { workspaceId: string }) {
 function LabelRowItem(props: {
   label: LabelRow;
   /** Called once a change is written, before the list reads it back. */
-  onChanged: (said: string) => void;
+  onWritten: (said: string) => void;
   onError: (message: string) => void;
   onDeleted: () => void;
 }) {
@@ -124,7 +124,7 @@ function LabelRowItem(props: {
       await write(async () => {
         await updateLabel(supabase, label.id, { name: next });
         stopRenaming();
-        props.onChanged(t('labels.renamed', { name: label.name, next }));
+        props.onWritten(t('labels.renamed', { name: label.name, next }));
       });
     } catch (e) {
       setRenameError(sayError(e));
@@ -141,7 +141,7 @@ function LabelRowItem(props: {
     try {
       await write(async () => {
         await updateLabel(supabase, label.id, { color });
-        props.onChanged(t('labels.recoloured', { name: label.name, color: t(`labels.colors.${color}`) }));
+        props.onWritten(t('labels.recoloured', { name: label.name, color: t(`labels.colors.${color}`) }));
       });
     } catch (e) {
       props.onError(sayError(e));
@@ -258,7 +258,7 @@ function LabelRowItem(props: {
                       await deleteLabel(supabase, label.id);
                       deleted.current = true;
                       setDeleting(false);
-                      props.onChanged(t('labels.deleted', { name: label.name }));
+                      props.onWritten(t('labels.deleted', { name: label.name }));
                     });
                     props.onDeleted();
                   } catch (e) {

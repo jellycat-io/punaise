@@ -10,7 +10,6 @@ export default {
     reload: 'Recharger les espaces de travail',
   },
   home: {
-    notLoadedTitle: 'Espaces de travail non chargés',
     emptyTitle: 'Aucun espace de travail',
     notLoaded: 'Vos espaces de travail n’ont pas pu être chargés',
     opening: 'Ouverture de votre espace de travail',
@@ -181,7 +180,6 @@ export default {
   },
   consent: {
     title: 'Autoriser un client MCP',
-    noId: 'Cette page a besoin d’un identifiant d’autorisation.',
     loading: 'Chargement de l’autorisation',
     claim:
       'Un client qui se présente comme <name>{{name}}</name> demande l’accès. N’importe quelle application peut prendre ce nom\u00a0: ne l’autorisez que si vous venez de le connecter vous-même.',

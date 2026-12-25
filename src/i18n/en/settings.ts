@@ -9,7 +9,6 @@ export default {
     reload: 'Load the workspaces again',
   },
   home: {
-    notLoadedTitle: 'Workspaces not loaded',
     emptyTitle: 'No workspace yet',
     notLoaded: 'Your workspaces did not load',
     opening: 'Opening your workspace',
@@ -177,7 +176,6 @@ export default {
   },
   consent: {
     title: 'Authorize an MCP client',
-    noId: 'This page needs an authorization id.',
     loading: 'Loading the authorization',
     claim:
       'A client that calls itself <name>{{name}}</name> is asking for access. Any app can pick that name, so authorize it only if you just connected it yourself.',

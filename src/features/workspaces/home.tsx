@@ -10,13 +10,14 @@ import { pickWorkspace, rememberedWorkspace } from '@/app/last-workspace.ts';
 import { navigate } from '@/app/navigation.ts';
 import { boardPath } from '@/app/routes.ts';
 import { useTitle } from '@/app/title.ts';
+import { PageFailed } from '@/components/page-state.tsx';
 import { useWorkspaces } from '@/app/workspaces.ts';
 import { NewWorkspaceForm } from './new-workspace-form.tsx';
 
 /** `onForward` runs just before `/` replaces itself with a board, unless the person asked for a retry. */
 export function Home({ userId, onForward }: { userId: string; onForward: (workspaceId: string) => void }) {
   const { t } = useTranslation('settings');
-  const { workspaces, error, reload } = useWorkspaces();
+  const { workspaces, error, failure, reload } = useWorkspaces();
   // Set once a load that started here has answered: the list then counts as it is now, so a
   // workspace made in another tab, or one just deleted, is taken into account.
   const [fresh, setFresh] = useState(false);
@@ -42,32 +43,22 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
   }, [target, onForward]);
 
   const empty = fresh && !error && workspaces?.length === 0;
-  useTitle(error ? t('home.notLoadedTitle') : empty ? t('home.emptyTitle') : null);
+  useTitle(...(failure ? [false as const] : [empty ? t('home.emptyTitle') : null]));
   // A retry that failed again keeps its button, and focus with it.
   useEffect(() => {
     if (retried && empty) heading.current?.focus();
   }, [retried, empty]);
 
-  if (error)
+  if (failure)
     return (
-      <div className="mx-auto w-full max-w-xl space-y-3 px-4 py-10">
-        <h1 className="text-lg font-semibold">{t('home.notLoaded')}</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              retrying.current = true;
-              void reload().finally(() => setRetried(true));
-            }}
-          >
-            {t('workspaces.reload')}
-          </Button>
-        </div>
-      </div>
+      <PageFailed
+        error={failure}
+        heading={t('home.notLoaded')}
+        onRetry={() => {
+          retrying.current = true;
+          return reload().finally(() => setRetried(true));
+        }}
+      />
     );
   if (!empty)
     return (

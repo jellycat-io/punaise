@@ -10,6 +10,7 @@ import { channels } from './fake-supabase.ts';
 
 // After the fakes: a static import would bind the real client before its mock is registered.
 const { WithQuery } = await import('./query.tsx');
+const { testQueryClient } = await import('./query-client.ts');
 const { Board } = await import('@/features/board/board.tsx');
 const { Toaster } = await import('@/components/ui/sonner');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
@@ -270,12 +271,39 @@ describe('board realtime', () => {
 });
 
 describe('a workspace that went', () => {
-  test('with a card open, the page leaves for `/` and says the workspace went, not the card', async () => {
+  test('a link to it, with a card open, reads as an address that leads nowhere and names no card', async () => {
     const [first] = backend.cards;
     history.replaceState(null, '', `/w/${WORKSPACE_ID}/c/${first?.id}`);
     // The person is no longer a member: the workspace and its cards are out of reach.
     backend.workspaces = [];
     renderBoard(first?.id ?? null);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+    expect(screen.queryByText('That card was deleted, or you can no longer see it.')).not.toBeInTheDocument();
+    expect(location.pathname).toBe(`/w/${WORKSPACE_ID}/c/${first?.id}`);
+  });
+
+  test('once its board was shown, the page leaves for `/` and says the workspace went, not the card', async () => {
+    const [first] = backend.cards;
+    if (!first) throw new Error('no card');
+    backend.details.set(first.id, detailOf(first));
+    history.replaceState(null, '', `/w/${WORKSPACE_ID}/c/${first.id}`);
+    const client = testQueryClient();
+    render(
+      <WithQuery client={client}>
+        <MeContext value={ME.id}>
+          <TooltipProvider>
+            <Board workspaceId={WORKSPACE_ID} cardId={first.id} />
+          </TooltipProvider>
+          <Toaster />
+        </MeContext>
+      </WithQuery>,
+    );
+    await screen.findByRole('region', { name: /^Backlog/ });
+    await screen.findByRole('dialog', { name: first.title });
+    // The workspace goes, and its card with it.
+    backend.workspaces = [];
+    backend.details.delete(first.id);
+    await act(() => client.refetchQueries());
     await waitFor(() => expect(location.pathname).toBe('/'));
     expect(await screen.findByText('That workspace was deleted, or you are no longer a member.')).toBeInTheDocument();
     expect(screen.queryByText('That card was deleted, or you can no longer see it.')).not.toBeInTheDocument();

@@ -139,7 +139,7 @@ test('a board whose requests never answer stops loading and says so', async ({ p
   await expect(page.locator('[aria-busy="true"]')).toBeVisible();
   // The page's clock runs on a few seconds at a time, as each abort and the one retry come in real
   // time: the request's bound, the retry's wait, the retry's bound, about a minute in all.
-  const failed = page.getByRole('alert').filter({ hasText: 'Something went wrong. Try again.' });
+  const failed = page.getByRole('alert').filter({ hasText: 'Check your connection, then try again.' });
   let ran = 25_000;
   await expect(async () => {
     if (ran < 70_000) {

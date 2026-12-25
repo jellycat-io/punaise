@@ -7,7 +7,6 @@ import type { CardDetail } from '@/db/board.ts';
 import { useMe } from '@/app/me.ts';
 import { claimWait } from '@/domain/claim-expiry.ts';
 import { dismissNotice, notifyError } from '@/lib/notify.ts';
-import { useErrorMessage } from '@/lib/errors.ts';
 import {
   boardQuery,
   cardQuery,
@@ -17,6 +16,7 @@ import {
   type Board,
 } from '@/query/board.ts';
 import { keys } from '@/query/keys.ts';
+import { useHeldFailure } from '@/query/held-failure.ts';
 
 const REFRESH_FAILED = 'board-refresh';
 
@@ -28,30 +28,38 @@ export type BoardData = Board & {
 
 export function useBoard(workspaceId: string, cardId: string | null) {
   const { t } = useTranslation('board');
-  const sayError = useErrorMessage();
   const me = useMe();
   const client = useQueryClient();
   const board = useQuery(boardQuery(me, workspaceId));
   const card = useQuery(cardQuery(workspaceId, cardId));
   useWorkspaceRealtime(workspaceId);
 
-  // Not an error the board shows: the page leaves for `/` (useLeaveGoneWorkspace). A gone
-  // workspace's card is gone too, but the page leaves for `/`, not for the board.
-  const gone = board.error instanceof WorkspaceGoneError;
+  // A workspace that is not there, or not the person's: on the first load the page says so (it
+  // reads the same as an address that leads nowhere); once its board was shown, the page leaves
+  // for `/` and says why (useLeaveGoneWorkspace). Its card is gone too, but the page leaves.
+  const missingWorkspace = board.error instanceof WorkspaceGoneError;
+  const notFound = missingWorkspace && !board.data;
+  const gone = missingWorkspace && !!board.data;
   const data: BoardData | null = board.data
     ? {
         ...board.data,
         open: (cardId && card.data) || null,
-        missing: cardId && !gone && !card.isPlaceholderData && card.data === null ? cardId : null,
+        missing: cardId && !missingWorkspace && !card.isPlaceholderData && card.data === null ? cardId : null,
       }
     : null;
   // With nothing yet to show, a failure takes the board's place.
   const failed = (!board.data && board.error) || (cardId && card.data === undefined && card.error) || null;
-  const error = failed && !gone ? sayError(failed) : null;
+  const failure = useHeldFailure(
+    failed && !missingWorkspace ? failed : null,
+    board.isFetching || card.isFetching,
+    `${workspaceId}/${cardId ?? ''}`,
+  );
+  /** Reads the board and the open card again, after a failed load. */
+  const retry = useCallback(() => refreshBoard(client, workspaceId), [client, workspaceId]);
 
   // The board on screen stays when a refresh fails; one toast says it may be out of date, however
   // often it fails, until a refresh works or the board goes.
-  const stale = !!board.data && (board.isRefetchError || (!!cardId && card.isRefetchError)) && !gone;
+  const stale = !!board.data && (board.isRefetchError || (!!cardId && card.isRefetchError)) && !missingWorkspace;
   useEffect(() => {
     if (stale) notifyError(t('board.refreshFailed'), { id: REFRESH_FAILED });
     else dismissNotice(REFRESH_FAILED);
@@ -74,5 +82,5 @@ export function useBoard(workspaceId: string, cardId: string | null) {
    */
   const read = useCallback(() => client.getQueryData<Board>(keys.board(workspaceId)) ?? null, [client, workspaceId]);
 
-  return { data, error, gone, read };
+  return { data, failure, notFound, gone, read, retry };
 }

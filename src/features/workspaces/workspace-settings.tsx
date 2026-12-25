@@ -39,6 +39,8 @@ import { supabase } from '@/lib/supabase.ts';
 import { GithubAppSettings } from './github-app-settings.tsx';
 import { useLeaveGoneWorkspace } from './gone.ts';
 import { LabelSettings } from './label-settings.tsx';
+import { PageFailed, PageNotFound } from '@/components/page-state.tsx';
+import { useHeldFailure } from '@/query/held-failure.ts';
 import { keys } from '@/query/keys.ts';
 import { ShownError, useErrorMessage } from '@/lib/errors.ts';
 
@@ -50,7 +52,6 @@ type Loaded = { workspace: Workspace | null; owner: boolean };
  * deleted, or the person is not a member.
  */
 function useWorkspace(workspaceId: string) {
-  const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const client = useQueryClient();
   const queryKey = keys.settings(workspaceId);
@@ -66,10 +67,16 @@ function useWorkspace(workspaceId: string) {
   });
   const set = (workspace: Workspace | null) =>
     client.setQueryData<Loaded>(queryKey, (loaded) => (loaded ? { ...loaded, workspace } : loaded));
+  // Whether the workspace was there on the first load: a link to one that is not (or not the
+  // person's) says so, where one that goes while the page is open makes the page leave.
+  const [existed, setExisted] = useState<boolean | null>(null);
+  if (existed === null && query.data) setExisted(query.data.workspace !== null);
   return {
     loaded: query.data ?? null,
+    notFound: existed === false,
     // A failed refetch keeps the page and its forms; only a page with nothing loaded says so.
-    error: query.error && !query.data ? sayError(query.error) : null,
+    failure: useHeldFailure(query.error && !query.data ? query.error : null, query.isFetching, workspaceId),
+    retry: () => client.refetchQueries({ queryKey }),
     /** The name or repository a form saved, without a second load. */
     renamed: (workspace: Workspace) => set(workspace),
     /** A write found the workspace gone, or no longer the person's to change: the page leaves. */
@@ -79,10 +86,13 @@ function useWorkspace(workspaceId: string) {
 
 export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation('settings');
-  const { loaded, error, renamed, vanished } = useWorkspace(workspaceId);
+  const { loaded, notFound, failure, retry, renamed, vanished } = useWorkspace(workspaceId);
   const workspace = loaded?.workspace ?? null;
-  useLeaveGoneWorkspace(loaded !== null && workspace === null);
-  useTitle(t('workspaceSettings.title'), workspace?.name);
+  useLeaveGoneWorkspace(loaded !== null && workspace === null && !notFound);
+  useTitle(...(notFound || failure ? [false as const] : [t('workspaceSettings.title'), workspace?.name]));
+
+  if (notFound) return <PageNotFound signedIn />;
+  if (failure) return <PageFailed error={failure} onRetry={retry} />;
 
   return (
     <div className="mx-auto w-full max-w-xl space-y-8 px-4 py-10">
@@ -99,11 +109,7 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
           {workspace && <span className="block text-sm font-normal text-muted-foreground">{workspace.name}</span>}
         </h1>
       </div>
-      {error ? (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      ) : !workspace || !loaded ? (
+      {!workspace || !loaded ? (
         <Loading label={t('workspaceSettings.loading')} className="space-y-8">
           {[0, 1].map((i) => (
             <div key={i} className="space-y-3">
