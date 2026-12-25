@@ -61,6 +61,9 @@ says when each number moves.
 - Checkboxes on the consent page are named for screen readers, and a tile's button is named by its
   title.
 - A board with a long column no longer scrolls into blank space.
+- The privacy notice says what the data export leaves out, where GitHub pictures load, what the error logs
+  can hold and what the browser stores.
+- The MCP server gives clients the app's version, instead of `0.0.0`.
 - A tile's text for screen readers names the pull request its state belongs to, and reads correctly in
   French.
 

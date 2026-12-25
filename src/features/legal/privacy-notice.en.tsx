@@ -18,8 +18,10 @@ export function PrivacyNoticeEn() {
         <h2>What is kept, and why</h2>
         <ul>
           <li>
-            Your account: email address, and from GitHub if you sign in with it, your username, name and avatar address.
-            To sign you in and show who wrote what. Legal basis: the contract you accept by using Punaise.
+            Your account: email address, sign-in times, the IP address and browser of each open session, and from GitHub
+            if you sign in with it, your username, name and avatar address. Your display name comes from GitHub, or from
+            the start of your email address. To sign you in and show who wrote what. Legal basis: the contract you
+            accept by using Punaise.
           </li>
           <li>
             What you write: workspaces and their columns, cards and their details (priority, due date, why one is
@@ -51,14 +53,19 @@ export function PrivacyNoticeEn() {
             If a workspace owner links the GitHub App: the GitHub accounts and repositories GitHub showed them, which of
             those they linked to the workspace, and when; for each linked pull request, its state and how many checks
             passed, failed or are running, with no title and no names. To show live status on cards. A link goes when it
-            is unlinked, or when the owner who made it leaves the workspace or deletes their account; the account and
-            repository names stay until the App is uninstalled on GitHub. Same basis.
+            is unlinked, or when the owner who made it leaves the workspace or deletes their account; the names of the
+            accounts and repositories GitHub showed, linked or not, stay until the App is uninstalled on GitHub. The
+            record of which ones the owner can reach goes once the linking is finished or cancelled; one left unfinished
+            goes at a later linking. Same basis.
           </li>
           <li>
-            Technical logs: sign-in events and IP addresses at the authentication service, and one line per request to
-            the MCP server with your user id and the client&apos;s id, and one line per GitHub App request with the
-            repository and pull request numbers. To keep the service secure and find faults. Legal basis: legitimate
-            interest in a secure service.
+            Technical logs. The sign-in service records sign-ins and account changes, with your email address, and IP
+            addresses. The MCP server writes one line per request, with your user id and the client&apos;s id, and one
+            per tool call, with the tool and the client&apos;s id. When a call is refused, that line also holds the
+            error message, which can quote what the client sent and what the workspace holds: names of members, columns,
+            labels and milestones, card titles, acceptance criteria. The GitHub App writes one line per request, with
+            the numbers of the installation, repository and pull request and the id of the card or workspace. To keep
+            the service secure and find faults. Legal basis: legitimate interest in a secure service.
           </li>
         </ul>
         <p>No advertising, no analytics, no tracking, and nothing is sold or shared for marketing.</p>
@@ -66,9 +73,11 @@ export function PrivacyNoticeEn() {
       <section>
         <h2>How long</h2>
         <p>
-          Your account and what you wrote are kept until you delete your account, or until an owner deletes the
-          workspace it is in. Supabase keeps its request and sign-in logs for one day and makes no backups on the plan
-          Punaise uses; Vercel keeps the MCP server&apos;s logs for one day.
+          Your account is kept until you delete it, and so is the sign-in service&apos;s record of it. A workspace only
+          you belong to goes with your account. In one you share, what you wrote stays, shown as written by a deleted
+          user, until it is deleted or an owner deletes the workspace. Supabase keeps its request and sign-in logs, IP
+          addresses included, for one day and makes no backups on the plan Punaise uses; Vercel keeps the logs of the
+          MCP server and the GitHub App, error messages included, for one day.
         </p>
       </section>
       <section>
@@ -77,11 +86,13 @@ export function PrivacyNoticeEn() {
           <li>Supabase: database, sign-in and sign-in emails.</li>
           <li>Vercel: hosting of the site and of the MCP server.</li>
           <li>
-            GitHub: if you sign in with it, to prove who you are, with no repository access. Your GitHub picture loads
-            from GitHub itself, so GitHub sees your IP address when the header shows it. Separately, where an owner
-            installs the Punaise GitHub App, Punaise reads pull request state and checks from the repositories they
-            chose, read only, and to link it, which installations and repositories they can reach, with a token revoked
-            at once.
+            GitHub: if you sign in with it, to prove who you are, with no repository access. GitHub pictures load from
+            GitHub itself wherever one shows: in the account menu, on a card assigned to someone, in the list of people
+            to assign a card to, and in notifications. GitHub then sees the IP address and browser of whoever is
+            looking, even if they never sign in with GitHub and the picture is someone else&apos;s. Separately, where an
+            owner installs the Punaise GitHub App, Punaise reads pull request state and checks from the repositories
+            they chose, read only, and to link it, which installations and repositories they can reach, with a token
+            revoked at once.
           </li>
         </ul>
         <p>
@@ -94,11 +105,14 @@ export function PrivacyNoticeEn() {
       <section>
         <h2>On your device</h2>
         <p>
-          Your browser keeps your sign-in session, your theme and language choices, whether the sidebar is open, whether
-          single-key shortcuts are on and the workspace you opened last in local storage. They are needed for the app to
-          work as you set it, so no consent is asked. While an owner links the GitHub App, one cookie holds that
-          linking&apos;s id for ten minutes, to tie GitHub&apos;s answer to their browser. There are no other cookies or
-          trackers.
+          Your browser keeps your sign-in session (and, while you sign in, a one-time code that ties the answer to this
+          browser), your theme and language choices, whether the sidebar is open, whether single-key shortcuts are on,
+          the workspace you opened last, and whether you closed a workspace&apos;s offer to turn labels into milestones,
+          in local storage. If a new version makes the page reload, the tab also remembers that until the page shows.
+          They are needed for the app to work as you set it, so no consent is asked. While an owner links the GitHub
+          App, one cookie holds that linking&apos;s id for ten minutes, to tie GitHub&apos;s answer to their browser.
+          Punaise sets no other cookie and no tracker. When your browser contacts Supabase, to sign in for instance,
+          Supabase&apos;s own domain may set a security cookie (<code>__cf_bm</code>) for 30 minutes.
         </p>
       </section>
       <section>
@@ -108,8 +122,12 @@ export function PrivacyNoticeEn() {
           <AppLink to="/account" className="underline">
             account page
           </AppLink>{' '}
-          exports everything Punaise holds about you and deletes your account. For anything else, write to the address
-          above. You may also complain to the CNIL (
+          deletes your account, and exports a file with your account, its sign-in identities and sessions, what you
+          wrote and did, the cards assigned to you, your claims, your notifications in the workspaces you belong to, the
+          MCP clients you authorized with your grant history, and the GitHub links you made. The file leaves out the
+          sign-in service&apos;s record of your sign-ins, its record of the consents you gave to MCP clients, a GitHub
+          App linking still in progress, and the technical logs. To ask for those, or for anything else, write to the
+          address above. You may also complain to the CNIL (
           <a href="https://www.cnil.fr" className="underline">
             cnil.fr
           </a>

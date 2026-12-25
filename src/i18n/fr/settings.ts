@@ -147,7 +147,7 @@ export default {
     deleted: 'Votre compte est supprimé.',
     dataHeading: 'Vos données',
     dataText:
-      'Un fichier JSON avec votre compte, ses identités de connexion et ses sessions, vos adhésions, et chaque carte, commentaire, entrée d’activité et autorisation de client que vous avez créés.',
+      'Un fichier JSON avec votre compte, ses identités de connexion et ses sessions, vos adhésions, ce que vous avez écrit et fait, les cartes qui vous sont assignées, vos prises en charge et vos notifications, les liens GitHub que vous avez créés et les clients que vous avez autorisés. La politique de confidentialité indique ce qu’il ne contient pas et comment le demander.',
     export: 'Exporter mes données',
     delete: 'Supprimer mon compte',
     deleteSolo:

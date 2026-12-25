@@ -144,7 +144,7 @@ export default {
     deleted: 'Your account is deleted.',
     dataHeading: 'Your data',
     dataText:
-      'One JSON file with your account, its sign-in identities and sessions, your memberships, and every card, comment, activity entry and client authorization you are the author of.',
+      'One JSON file with your account, its sign-in identities and sessions, your memberships, what you wrote and did, the cards assigned to you, your claims and notifications, the GitHub links you made and the clients you authorized. The privacy notice says what it leaves out and how to ask for it.',
     export: 'Export my data',
     delete: 'Delete my account',
     deleteSolo: 'Workspaces only you belong to are deleted, with all their cards and comments.',
