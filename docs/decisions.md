@@ -466,6 +466,9 @@ that no longer holds is in git, not here.
 - **GitHub App card moves:** approved on 2026-12-24 and not built. `docs/github-app.md` has the design.
 - **Data processing agreements:** whether they are in force with each processor, and whether
   Supabase's covers the free plan. Sign-ups stay closed until then.
+- **Sign-in emails** go through Supabase's built-in mailer, which is limited and meant for testing. An
+  EU provider is needed before anyone but the owner is invited (`docs/deploy.md`).
+- **Checks nobody has done:** VoiceOver with Safari, and dragging a card by touch.
 - **HSTS preload:** it binds the domain for good, so it waits for the final domain.
 - **Issues, branches and commits as links:** refused for now. `docs/board.md` says what adding one
   takes.
