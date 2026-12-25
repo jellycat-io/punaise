@@ -111,7 +111,7 @@ secret and service-role keys are never set anywhere at runtime.
 ## State
 
 Live on `https://punaise.jellycat.fr` since 2026-12-20, with new accounts closed; production
-runs `48f846f` since 2026-12-25, on the schema through the migration `column_author_guard`, run from a clean
+runs `c377667` since 2026-12-25, on the schema through the migration `column_author_guard`, run from a clean
 clone of that commit. Checked on that deployment: the bundle's sha, `/mcp`'s 401 and the security headers;
 `POST /github/refresh` with no token answers 401 (the `/github` rewrite reaches `api/github.ts`),
 an unsigned `POST /github/webhook` answers 400, and the App receives `check_run` and
