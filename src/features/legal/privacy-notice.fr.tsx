@@ -23,10 +23,11 @@ export function PrivacyNoticeFr() {
             que vous acceptez en utilisant Punaise.
           </li>
           <li>
-            Ce que vous écrivez&nbsp;: espaces de travail, cartes et leurs détails (priorité, échéance, raison d’un
-            blocage, personne assignée, étiquettes, jalon, listes de contrôle, critères d’acceptation et leurs preuves,
-            les cartes dont chacune dépend), jalons, commentaires, passations et liens GitHub, ainsi que le journal
-            d’activité indiquant qui a modifié quoi et par quel client. C’est le service lui-même. Même base légale.
+            Ce que vous écrivez&nbsp;: espaces de travail et leurs colonnes, cartes et leurs détails (priorité,
+            échéance, raison d’un blocage, personne assignée, étiquettes, jalon, listes de contrôle, critères
+            d’acceptation et leurs preuves, les cartes dont chacune dépend), jalons, commentaires, passations et liens
+            GitHub, ainsi que le journal d’activité indiquant qui a modifié quoi et par quel client. C’est le service
+            lui-même. Même base légale.
           </li>
           <li>
             Vos prises en charge&nbsp;: la carte sur laquelle vous ou l’un de vos clients MCP travaillez, depuis quand

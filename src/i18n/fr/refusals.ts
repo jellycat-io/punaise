@@ -4,6 +4,7 @@ import type en from '../en/refusals.ts';
 export default {
   notGranted: 'non autorisé',
   notFound: 'introuvable, ou non autorisé',
+  idTaken: 'cet identifiant est déjà utilisé',
   noDependency: 'elle n’attend pas cette carte, ou ce n’est pas autorisé',
   nothingToChange: 'rien à modifier',
   nothingCameBack: 'aucune réponse du serveur',

@@ -281,3 +281,29 @@ export async function grantedClient(
 export function claims(jwt: string): Record<string, unknown> {
   return JSON.parse(Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString()) as Record<string, unknown>;
 }
+
+/**
+ * Two raw connections acting as `user` on the web (RLS, triggers and `auth.uid()` as PostgREST
+ * sets them), so a test decides how two transactions interleave.
+ */
+export async function twoSessions(user: { id: string }) {
+  const sql = new SQL(DB_URL, { max: 2 });
+  const open = async () => {
+    const tx = await sql.reserve();
+    await tx`begin`;
+    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, role: 'authenticated' })}, true)`;
+    await tx`set local role authenticated`;
+    return tx;
+  };
+  return { sql, open };
+}
+
+/** Whether a promise is still pending after `ms`: it waits on a lock. */
+export const stillWaiting = (p: Promise<unknown>, ms = 300) =>
+  Promise.race([
+    p.then(
+      () => false,
+      () => false,
+    ),
+    new Promise<boolean>((r) => setTimeout(() => r(true), ms)),
+  ]);

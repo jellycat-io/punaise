@@ -5,6 +5,7 @@ export default {
   // Row-level security and rows that are not there.
   notGranted: 'not granted',
   notFound: 'not found, or not granted',
+  idTaken: 'that id is already in use',
   noDependency: 'it does not wait on that card, or not granted',
   nothingToChange: 'nothing to change',
   nothingCameBack: 'nothing came back',

@@ -5,7 +5,7 @@ import { SQL } from 'bun';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { deleteMyAccount, exportMyData } from '../../src/db/account.ts';
 import * as board from '../../src/db/board.ts';
-import { DB_URL, cleanUp, grantedClient, join, testUser } from './oauth-fixture.ts';
+import { DB_URL, cleanUp, grantedClient, join, stillWaiting, testUser, twoSessions } from './oauth-fixture.ts';
 
 type User = Awaited<ReturnType<typeof testUser>>;
 
@@ -43,34 +43,8 @@ const byCard = <T extends { card_id: string | null }>(rows: readonly T[]) =>
 const readyRows = async (user: User, workspaceId: string) =>
   (await dependencyLog(user, workspaceId)).filter((a) => a.kind === 'card.ready');
 
-/**
- * Two raw connections acting as `user` on the web (RLS, triggers and `auth.uid()` as PostgREST
- * sets them), so a test decides how two transactions interleave.
- */
-async function twoSessions(user: User) {
-  const sql = new SQL(DB_URL, { max: 2 });
-  const open = async () => {
-    const tx = await sql.reserve();
-    await tx`begin`;
-    await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: user.id, role: 'authenticated' })}, true)`;
-    await tx`set local role authenticated`;
-    return tx;
-  };
-  return { sql, open };
-}
-
 /** An `explain` result as text. */
 const planText = (rows: unknown) => (rows as { 'QUERY PLAN': string }[]).map((r) => r['QUERY PLAN']).join('\n');
-
-/** Whether a promise is still pending after `ms`: it waits on a lock. */
-const stillWaiting = (p: Promise<unknown>, ms = 300) =>
-  Promise.race([
-    p.then(
-      () => false,
-      () => false,
-    ),
-    new Promise<boolean>((r) => setTimeout(() => r(true), ms)),
-  ]);
 
 describe.skipIf(process.env.PUNAISE_DB !== '1')('dependencies', () => {
   afterEach(cleanUp);

@@ -132,10 +132,12 @@ export async function createWorkspace(
   name: string,
   repository?: string | null,
   language: 'en' | 'fr' = 'en',
+  id?: string,
 ): Promise<Workspace> {
-  const row = { name, repository: repositoryFrom(repository, 'create workspace') };
-  const insert = db.from('workspaces').insert(row).setHeader('Accept-Language', language);
-  return must(await insert.select().single(), 'create workspace');
+  const repo = repositoryFrom(repository, 'create workspace');
+  const args = { name, ...(repo ? { repository: repo } : {}), ...(id ? { id } : {}) };
+  const insert = db.rpc('create_workspace', args).setHeader('Accept-Language', language);
+  return must(await insert.maybeSingle(), 'create workspace');
 }
 
 /** The longest workspace name the database accepts (`workspaces_name_check`). */
@@ -183,15 +185,21 @@ export async function listColumns(db: Db, workspaceId: string): Promise<Column[]
 /** The longest column name the database accepts (`columns_name_check`). */
 export const COLUMN_NAME_MAX = 40;
 
-/** A new column, after `afterId` or else last. A client needs `manage_board`. */
+/**
+ * A new column, after `afterId` or else last. A client needs `manage_board`. With `id`, a retry
+ * of the same addition returns the column the first attempt made (each create below does too).
+ */
 export async function createColumn(
   db: Db,
   workspaceId: string,
   name: string,
   afterId?: string | null,
+  id?: string,
 ): Promise<Column> {
   return must(
-    await db.rpc('create_column', { ws: workspaceId, name, ...(afterId ? { after: afterId } : {}) }).maybeSingle(),
+    await db
+      .rpc('create_column', { ws: workspaceId, name, ...(afterId ? { after: afterId } : {}), ...(id ? { id } : {}) })
+      .maybeSingle(),
     'create column',
   );
 }
@@ -434,15 +442,28 @@ export function dependenciesOf(cardId: string, rows: readonly DependencyRow[]): 
 }
 
 /**
+ * How an addition treats what is already there. `existingCounts`: the web's retry of an answer it
+ * lost, where a link or dependency already there, whoever added it, is what was asked. Agents keep
+ * the refusal, which tells them it was there.
+ */
+type AddOptions = { existingCounts?: boolean };
+
+/**
  * Makes `cardId` wait on `blockerId`: both cards in one workspace, no loop, card management. The
  * guard takes the workspace from the card, whatever `workspaceId` says.
  */
-export async function addDependency(db: Db, workspaceId: string, cardId: string, blockerId: string): Promise<void> {
+export async function addDependency(
+  db: Db,
+  workspaceId: string,
+  cardId: string,
+  blockerId: string,
+  { existingCounts = false }: AddOptions = {},
+): Promise<void> {
   // No row back: a client may manage cards without reading them.
   const { error } = await db
     .from('card_dependencies')
     .insert({ workspace_id: workspaceId, card_id: cardId, blocker_id: blockerId });
-  if (error) throw refusedBy('add dependency', error.message);
+  if (error && !(existingCounts && error.code === '23505')) throw refusedBy('add dependency', error.message);
 }
 
 /** Ends `cardId`'s wait on `blockerId`. */
@@ -506,6 +527,21 @@ export async function claimCard(db: Db, cardId: string, minutes?: number): Promi
     await db.rpc('claim_card', { card: cardId, ...(minutes === undefined ? {} : { minutes }) }),
     'claim card',
   );
+}
+
+/**
+ * Claims a live card from the web: as `claimCard`, except that a live claim already held by the
+ * caller on the web, with no OAuth client, is the claim asked for, as when a lost answer is retried.
+ * A claim of theirs through an agent stays a refusal.
+ */
+export async function claimCardOnWeb(db: Db, cardId: string, me: string): Promise<ClaimRow> {
+  try {
+    return await claimCard(db, cardId);
+  } catch (refusal) {
+    const { data } = await db.from('live_claims').select('*').eq('card_id', cardId).maybeSingle();
+    if (data?.card_id && data.user_id === me && data.client_id === null) return data as ClaimRow;
+    throw refusal;
+  }
 }
 
 /** Extends the caller's own live claim, named by its id, by `minutes` or its own lease. */
@@ -607,6 +643,8 @@ export async function createCard(
     checklist?: string[];
     /** The acceptance criteria, in order. */
     criteria?: string[];
+    /** The new card's id: a retry with it returns the card the first attempt made. */
+    id?: string;
   } & CardFields,
 ): Promise<Card> {
   refuseContradiction('create card', card);
@@ -632,6 +670,7 @@ export async function createCard(
         ...(checklist.length ? { checklist } : {}),
         ...(criteria.length ? { criteria } : {}),
         ...(card.milestoneId ? { milestone: card.milestoneId } : {}),
+        ...(card.id ? { id: card.id } : {}),
       })
       .maybeSingle(),
     'create card',
@@ -657,15 +696,26 @@ export async function listMembers(db: Db, workspaceId: string): Promise<Profile[
   return rows.flatMap((r) => (r.member ? [r.member] : []));
 }
 
-async function comment(db: Db, cardId: string, body: string, kind: 'note' | 'handoff', data: Json): Promise<Comment> {
+async function comment(
+  db: Db,
+  cardId: string,
+  body: string,
+  kind: 'note' | 'handoff',
+  data: Json,
+  id?: string,
+): Promise<Comment> {
   return must(
-    await db.rpc('add_comment', { card: cardId, body, kind, data }).select(`*, ${AUTHOR}`).maybeSingle(),
+    await db
+      .rpc('add_comment', { card: cardId, body, kind, data, ...(id ? { id } : {}) })
+      .select(`*, ${AUTHOR}`)
+      .maybeSingle(),
     kind === 'handoff' ? 'handoff' : 'comment',
   );
 }
 
-export function addComment(db: Db, cardId: string, body: string): Promise<Comment> {
-  return comment(db, cardId, body, 'note', {});
+/** A comment; with `id`, a retry returns the comment the first attempt posted, as it was posted. */
+export function addComment(db: Db, cardId: string, body: string, id?: string): Promise<Comment> {
+  return comment(db, cardId, body, 'note', {}, id);
 }
 
 /** The longest comment body the database accepts (`comments.body`). */
@@ -703,10 +753,36 @@ export async function addHandoff(db: Db, cardId: string, summary: string, handof
  * Pins a pull request to a card; the workspace, author and client come from the card and the token.
  * A new link has no status until the GitHub App reads it; whether one will come is known at once.
  */
-export async function addLink(db: Db, cardId: string, link: GithubLink): Promise<CardLink> {
-  const [added] = await withStatus(db, cardId, [must(await linkRpc(db, cardId, link), 'add link')]);
+export async function addLink(
+  db: Db,
+  cardId: string,
+  link: GithubLink,
+  { existingCounts = false }: AddOptions = {},
+): Promise<CardLink> {
+  const result = await linkRpc(db, cardId, link);
+  const row =
+    existingCounts && result.error?.code === '23505' ? await existingLink(db, cardId, link) : must(result, 'add link');
+  const [added] = await withStatus(db, cardId, [row]);
   if (!added) throw refused('add link', 'nothingCameBack');
   return added;
+}
+
+/** The card's link to `link`, matched as the database's unique index matches it. */
+async function existingLink(db: Db, cardId: string, link: GithubLink) {
+  const rows = must(
+    await db
+      .from('card_links')
+      .select(`*, ${LINK_AUTHOR}`)
+      .eq('card_id', cardId)
+      .eq('kind', link.kind)
+      .ilike('owner', link.owner.replace(/[\\%_]/g, '\\$&'))
+      .ilike('repo', link.repo.replace(/[\\%_]/g, '\\$&'))
+      .eq('ref', link.ref),
+    'add link',
+  );
+  const [row] = rows;
+  if (!row) throw notFound('add link');
+  return row;
 }
 
 /** Removes a link; an MCP client may remove only the links it added. */
@@ -982,13 +1058,16 @@ export async function listLabels(db: Db, workspaceId: string): Promise<Label[]> 
 export async function createLabel(
   db: Db,
   workspaceId: string,
-  label: { name: string; color: LabelColor },
+  label: { name: string; color: LabelColor; id?: string },
 ): Promise<Label> {
   return must(
     await db
-      .from('labels')
-      .insert({ workspace_id: workspaceId, name: label.name.trim(), color: label.color })
-      .select()
+      .rpc('create_label', {
+        ws: workspaceId,
+        name: label.name.trim(),
+        color: label.color,
+        ...(label.id ? { id: label.id } : {}),
+      })
       .maybeSingle(),
     'create label',
   );
@@ -1066,7 +1145,7 @@ export async function listMilestones(db: Db, workspaceId: string): Promise<Miles
 export async function createMilestone(
   db: Db,
   workspaceId: string,
-  milestone: { name: string; dueOn?: string | null; after?: string | null },
+  milestone: { name: string; dueOn?: string | null; after?: string | null; id?: string },
 ): Promise<Milestone> {
   return must(
     await db
@@ -1075,6 +1154,7 @@ export async function createMilestone(
         name: milestone.name.trim(),
         ...(milestone.dueOn ? { due_on: milestone.dueOn } : {}),
         ...(milestone.after ? { after: milestone.after } : {}),
+        ...(milestone.id ? { id: milestone.id } : {}),
       })
       .maybeSingle(),
     'create milestone',
@@ -1189,6 +1269,7 @@ export async function addChecklistItem(
   body: string,
   after?: string | null,
   kind?: ChecklistKind,
+  id?: string,
 ): Promise<ChecklistItem> {
   return must(
     await db
@@ -1197,6 +1278,7 @@ export async function addChecklistItem(
         body: body.trim(),
         ...(after ? { after } : {}),
         ...(kind ? { kind } : {}),
+        ...(id ? { id } : {}),
       })
       .maybeSingle(),
     kind === 'criterion' ? 'add criterion' : 'add checklist item',

@@ -22,6 +22,7 @@ export function column(name: string, position: number, extra: Partial<Column> = 
     workspace_id: WORKSPACE_ID,
     name,
     position,
+    created_by: ME_ID,
     done: false,
     ready: false,
     ...extra,

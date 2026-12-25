@@ -311,17 +311,23 @@ isOneToOne: false
                   ]
                 },"columns": {
                   Row: {
-                    "done": boolean,"id": string,"name": string,"position": number,"ready": boolean,"workspace_id": string
+                    "created_by": string | null,"done": boolean,"id": string,"name": string,"position": number,"ready": boolean,"workspace_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "done"?: boolean,"id"?: string,"name": string,"position": number,"ready"?: boolean,"workspace_id": string
+                    "created_by"?: string | null,"done"?: boolean,"id"?: string,"name": string,"position": number,"ready"?: boolean,"workspace_id": string
                   }
                   Update: {
-                    "done"?: boolean,"id"?: string,"name"?: string,"position"?: number,"ready"?: boolean,"workspace_id"?: string
+                    "created_by"?: string | null,"done"?: boolean,"id"?: string,"name"?: string,"position"?: number,"ready"?: boolean,"workspace_id"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "columns_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "columns_workspace_id_fkey"
       columns: ["workspace_id"]
 isOneToOne: false
@@ -858,7 +864,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "add_checklist_item":
-{ Args: { "after"?: string,"body": string,"card": string,"kind"?: Database["public"]['Enums']["checklist_kind"] }; Returns: {
+{ Args: { "after"?: string,"body": string,"card": string,"id"?: string,"kind"?: Database["public"]['Enums']["checklist_kind"] }; Returns: {
               "body": string,
 "card_id": string,
 "client_id": string | null,
@@ -881,7 +887,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "add_comment":
-{ Args: { "body": string,"card": string,"data"?: Json,"kind"?: string }; Returns: {
+{ Args: { "body": string,"card": string,"data"?: Json,"id"?: string,"kind"?: string }; Returns: {
               "author_id": string | null,
 "body": string,
 "card_id": string,
@@ -946,7 +952,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "create_card":
-{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"checklist"?: (string)[],"col"?: string,"criteria"?: (string)[],"description"?: string,"due_on"?: string,"labels"?: (string)[],"milestone"?: string,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
+{ Args: { "assignee"?: string,"blocked"?: boolean,"blocked_reason"?: string,"checklist"?: (string)[],"col"?: string,"criteria"?: (string)[],"description"?: string,"due_on"?: string,"id"?: string,"labels"?: (string)[],"milestone"?: string,"priority"?: Database["public"]['Enums']["card_priority"],"title": string,"ws": string }; Returns: {
               "archived_at": string | null,
 "assignee_id": string | null,
 "blocked_at": string | null,
@@ -971,8 +977,9 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "create_column":
-{ Args: { "after"?: string,"name": string,"ws": string }; Returns: {
-              "done": boolean,
+{ Args: { "after"?: string,"id"?: string,"name": string,"ws": string }; Returns: {
+              "created_by": string | null,
+"done": boolean,
 "id": string,
 "name": string,
 "position": number,
@@ -985,8 +992,25 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"create_label":
+{ Args: { "color": Database["public"]['Enums']["label_color"],"id"?: string,"name": string,"ws": string }; Returns: {
+              "client_id": string | null,
+"client_name": string | null,
+"color": Database["public"]['Enums']["label_color"],
+"created_at": string,
+"created_by": string | null,
+"id": string,
+"name": string,
+"workspace_id": string
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "labels"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "create_milestone":
-{ Args: { "after"?: string,"due_on"?: string,"name": string,"ws": string }; Returns: {
+{ Args: { "after"?: string,"due_on"?: string,"id"?: string,"name": string,"ws": string }; Returns: {
               "client_id": string | null,
 "client_name": string | null,
 "closed_at": string | null,
@@ -1002,6 +1026,20 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "milestones"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"create_workspace":
+{ Args: { "id"?: string,"name": string,"repository"?: string }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"id": string,
+"name": string,
+"repository": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "workspaces"
         isOneToOne: false
         isSetofReturn: true
       } },
@@ -1114,7 +1152,8 @@ isOneToOne: false
       } },
 "move_column_between":
 { Args: { "above"?: string,"below"?: string,"moved": string }; Returns: {
-              "done": boolean,
+              "created_by": string | null,
+"done": boolean,
 "id": string,
 "name": string,
 "position": number,
@@ -1218,7 +1257,8 @@ isOneToOne: false
                            },
 "set_done_column":
 { Args: { "target"?: string,"ws": string }; Returns: {
-              "done": boolean,
+              "created_by": string | null,
+"done": boolean,
 "id": string,
 "name": string,
 "position": number,
@@ -1233,7 +1273,8 @@ isOneToOne: false
       } },
 "set_ready_column":
 { Args: { "target"?: string,"ws": string }; Returns: {
-              "done": boolean,
+              "created_by": string | null,
+"done": boolean,
 "id": string,
 "name": string,
 "position": number,
