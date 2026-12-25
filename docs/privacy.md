@@ -11,7 +11,7 @@ for it and for the legal notice at `/legal` comes from the build environment thr
 | --- | --- | --- | --- |
 | Email, sign-in providers, sign-in times | Supabase Auth (`auth.users`, `auth.identities`) | sign-in (contract) | until the account is deleted |
 | Display name, avatar URL (from GitHub, or the email's local part) | `profiles` | show who wrote what (contract) | until the account is deleted |
-| Workspaces, memberships, cards (with their priority, due date, block reason and assignee), comments, handoffs, GitHub links, dependencies between cards (who linked them, through which client, when), checklist items and acceptance criteria (a met criterion's evidence: a note and a link) | `workspaces`, `memberships`, `cards`, `comments`, `card_links`, `card_dependencies`, `checklist_items` | the service (contract) | until deleted; see deletion below |
+| Workspaces, memberships, columns (who made each), cards (with their priority, due date, block reason and assignee), comments, handoffs, GitHub links, dependencies between cards (who linked them, through which client, when), checklist items and acceptance criteria (a met criterion's evidence: a note and a link) | `workspaces`, `memberships`, `columns`, `cards`, `comments`, `card_links`, `card_dependencies`, `checklist_items` | the service (contract) | until deleted; see deletion below |
 | Card claims: who holds a card, through which client, since when and until when | `card_claims` | keep two sessions off the same card (contract) | until released or taken over, or the person leaves its workspace; an expired one, already shown to no one, until the next `next_card` in its workspace, a new claim on the card, or the card's archive or move to the done column; and with the card or the account |
 | Activity: who changed what, through which client | `activity` | attribution, a rule of the project (contract) | as long as its workspace |
 | Notifications: the activity rows about cards the person created or is assigned (each row names the card's author and assignee at the time), and which they have read | `activity`, `notification_marks`, `notification_reads` | show what others and the person's own MCP clients did to their cards (contract) | the rows as long as their workspace; the read state until the account is deleted |
@@ -38,7 +38,7 @@ site and Supabase).
 
 The account page (`/account`) exports everything the database holds about the person, as one
 JSON file (`export_my_data()`): the account with its sign-in metadata, identities (the GitHub
-profile included) and sessions (IP address and browser), the profile, memberships, and every card,
+profile included) and sessions (IP address and browser), the profile, memberships, and every column, card,
 comment, GitHub link, label, label put on a card, milestone, dependency, checklist item, activity row and grant they wrote, the cards assigned to them (id, title
 and workspace), the activity rows that name them: an assignment someone else made, an
 ownership handed to them, and every notification, with their read marker and the items they
@@ -46,7 +46,7 @@ opened, their grant history, when each of their clients was last used, their cla
 refuse an MCP client's token. Deleting:
 
 - removes every workspace the person alone belongs to, with its cards, comments, links and activity;
-- in a workspace shared with others, keeps their cards, comments, links, labels, milestones, dependencies and checklist items with no author ("a deleted
+- in a workspace shared with others, keeps their columns, cards, comments, links, labels, milestones, dependencies and checklist items with no author ("a deleted
   user"), makes the longest-standing other member the owner if the person owned it, and logs both
   in the workspace's activity;
 - unassigns the person from every card left, quietly (no activity row, the card's last change

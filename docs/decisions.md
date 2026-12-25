@@ -2139,3 +2139,58 @@ approved its look from screenshots in both languages and themes and at 320 px.
 The owner ruled the not-found and failed states, their strings and the signed-out not-found, and
 the reconnecting state and its text. The first-load not-found for a missing workspace, the consent
 mapping, the home heading and the no-retry final failure follow from the owner's brief.
+
+## 2026-12-25 · Data layer on TanStack Query
+
+The web app's server state runs on TanStack Query (`@tanstack/react-query` 5.108.9), through hooks
+in `src/query/`; `src/db/` stays the one query layer, shared with the MCP server, and is called
+with the person's own client. The design is `docs/plans/data-layer.md`, which the owner approved.
+
+- Only card and column moves are optimistic, each rolled back on its own when refused; a checklist
+  tick waits for the database (the owner's ruling): a tick said before it is saved could be wrong.
+- Moves of one board reach the database one at a time, in the order they were made, and a board
+  refresh asked for while a move is pending waits for the last one, including a move that starts
+  while the refresh waits for a fetch already running: a refetch between two moves draws the tile
+  back, then forward, and drops its focus.
+- The board, the open card and the notifications are kept fresh by Realtime, so they never go
+  stale on a timer; a reconnect of the browser or of the channel refetches them, and only the
+  notifications also refetch on focus.
+- A request that gets no answer fails after 30 seconds, so a hung fetch never holds the queries
+  that join it.
+
+## 2026-12-25 · Retry-safe additions
+
+A save whose answer is lost can be tried again without adding a second row (the owner's ruling,
+"everything"). Each addition sends its new row's id, minted at the first submit and kept until the
+addition is confirmed made or its field is emptied (a row on the board is no confirmation: the
+board shows a row whose answer was lost); the database returns the caller's own row for an id already used, with
+nothing written (`supabase/migrations/20261225010000_retry_safe_additions.sql`, `src/lib/attempt.ts`).
+
+- **Edited before the retry** — the retry returns the row the first try made, and the web updates
+  only the fields the person changed since, and only where the stored field still holds what the
+  first try sent: a field someone else changed meanwhile stays theirs (the owner's design check).
+- **Comments** — a comment has no edit, so an edited comment stays in the box, with "Your earlier
+  version was posted.", for the person to post or not (the owner's ruling).
+- **Links and dependencies** — on the web's retry, one already there counts as made, whoever added
+  it (the owner's ruling); agents keep the refusal that tells them it was there.
+- **Claims** — the web's own live claim (the same person, no OAuth client) counts as the claim
+  asked for; any other stays a refusal. A label-to-milestone conversion stays a refusal (the
+  owner's ruling).
+- **An id taken by another row** — one refusal, "that id is already in use", whatever the row
+  and whether the caller may read it. A collision cannot help but tell a taken id from a free one;
+  ids are random UUIDs, and it reveals nothing else.
+- **Column authors** — columns record who made them, as every other authored row does: set to
+  null when the account goes, in the export and the privacy notice; columns made before have none
+  (the owner's design check). Recording the OAuth client on cards and columns is out of scope (the
+  owner's ruling).
+
+Still open:
+
+- A retry returns the caller's own row without checking that they may still write there: a member
+  made a viewer, a client whose grant lost the write, or an agent calling `create_workspace` with
+  a workspace it made on the web, each gets the existing row back as a success. Nothing is written
+  and nothing unreadable is shown; whether success is the right answer is the owner's call.
+- After a lost answer, text replaced in the field without emptying it reads as an edit, so the
+  row the first try made takes the new text instead of a second row being made; the web cannot
+  tell a fixed typo from a new idea. A palette pin keeps its attempt by title for as long as the
+  board is open. Whether either should change is the owner's call.
