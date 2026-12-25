@@ -5,6 +5,7 @@ import {
   connectedClient,
   expect,
   expectAccessible,
+  expectNoSidewaysScroll,
   makePerson,
   makeWorkspace,
   REDIRECT,
@@ -26,12 +27,7 @@ for (const theme of THEMES) {
     const both = async (label: string) => {
       for (const size of [PHONE, DESKTOP]) {
         await page.setViewportSize(size);
-        // The page takes a moment to lay out at its new width.
-        await expect
-          .poll(() => page.evaluate(() => document.documentElement.scrollWidth), {
-            message: `${label} scrolls sideways`,
-          })
-          .toBeLessThanOrEqual(size.width);
+        await expectNoSidewaysScroll(page);
         await expectAccessible(page, `${label} (${theme}, ${size.width})`);
       }
     };

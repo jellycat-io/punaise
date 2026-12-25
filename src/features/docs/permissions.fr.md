@@ -16,7 +16,7 @@ Un agent obtient son accès sur la page de consentement de Punaise, la première
 | Gérer les cartes | Déplacer, archiver et modifier les cartes, leurs listes de contrôle et leurs critères d’acceptation, et les dépendances entre elles. |
 | Créer | Créer des cartes, avec leurs étiquettes, leur liste de contrôle et leurs critères d’acceptation dans le même appel. |
 | Gérer le tableau | Les colonnes, les étiquettes et les jalons. |
-| Transmettre la consommation de tokens | Envoyer le nombre de tokens qu’une session a utilisés pendant qu’elle avait une carte en charge, par modèle. Uniquement avec le plugin Claude Code. |
+| Trans&shy;mettre la consom&shy;mation de tokens | Envoyer le nombre de tokens qu’une session a utilisés pendant qu’elle avait une carte en charge, par modèle. Uniquement avec le plugin Claude Code. |
 
 La page coche d’abord Lire, Commenter, Prendre en charge des cartes et Gérer les cartes, et laisse Créer, Gérer le tableau et Transmettre la consommation de tokens décochées. Aucun client ne restaure ni ne supprime une carte. Reprendre la prise en charge de quelqu’un d’autre se fait sur le web uniquement.
 
