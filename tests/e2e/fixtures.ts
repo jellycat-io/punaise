@@ -66,15 +66,32 @@ export async function signIn(page: Page, person: Person): Promise<void> {
 /** Scans the page as it stands for WCAG 2.2 AA (and the A and AA criteria before it); any violation fails. */
 export async function expectAccessible(page: Page, label: string): Promise<void> {
   // A sheet or tooltip fading in is half transparent: the scan reads the page once it has settled.
-  // A paused animation changes nothing and never finishes, so only running ones are awaited.
-  await page.evaluate(() =>
-    Promise.all(
-      document
+  // Base UI starts a transition a frame after the element shows, so the wait begins two frames
+  // later, and goes on until no finite animation runs (one may start as another ends). A paused
+  // animation changes nothing and never finishes, so only running ones are awaited. A page that
+  // keeps starting them (the landing demo, unpaused with motion on) fails here, naming them.
+  await page.evaluate(async () => {
+    const deadline = performance.now() + 5000;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    for (;;) {
+      const running = document
         .getAnimations()
-        .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity)
-        .map((a) => a.finished.catch(() => undefined)),
-    ),
-  );
+        .filter((a) => a.playState === 'running' && a.effect?.getComputedTiming().iterations !== Infinity);
+      if (running.length === 0) return;
+      if (performance.now() > deadline)
+        throw new Error(
+          `animations still running after 5 s: ${running
+            .map(
+              (a) =>
+                `${(a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? a.id} on ${(a.effect as KeyframeEffect | null)?.target?.tagName ?? '?'}`,
+            )
+            .join(', ')}`,
+        );
+      await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
+      await new Promise(requestAnimationFrame);
+    }
+  });
   // Base UI's focus guards take role="button" with no name in WebKit on Apple platforms, for
   // VoiceOver's cursor, and axe reports aria-command-name. Upstream, not ours:
   // https://github.com/mui/base-ui/blob/v1.10.0/packages/react/src/utils/popups/focus/FocusGuard.tsx
