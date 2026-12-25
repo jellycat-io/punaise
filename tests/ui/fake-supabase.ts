@@ -64,8 +64,11 @@ mock.module('@/lib/supabase.ts', () => ({
       channels.set(name, made);
       return made;
     },
+    // As Supabase does: the channel reports CLOSED once the server has seen it leave.
     removeChannel: async (channel: FakeChannel) => {
       if (channels.get(channel.name) === channel) channels.delete(channel.name);
+      await Promise.resolve();
+      channel.report('CLOSED');
       return 'ok';
     },
   },

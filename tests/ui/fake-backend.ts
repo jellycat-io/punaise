@@ -61,6 +61,9 @@ export const backend = {
   cards: [] as BoardCard[],
   /** The next write is refused with this error, once. */
   refuseNext: null as Error | null,
+  /** The person's unread notifications, and how often the count was loaded. */
+  unread: 0,
+  notificationLoads: 0,
   /** While true, writes wait until `release()`; each lands in the order it was asked for. */
   holdWrites: false,
   /** Each write, as the board asked for it. */
@@ -74,6 +77,8 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.cards = boardCards;
   backend.refuseNext = null;
   backend.holdWrites = false;
+  backend.unread = 0;
+  backend.notificationLoads = 0;
   held.length = 0;
   backend.writes = [];
 }
@@ -140,7 +145,10 @@ export { auth } from './fake-supabase.ts';
 mock.module('@/db/notifications.ts', () => ({
   ...notificationsActual,
   listNotifications: async () => [],
-  unreadNotificationCount: async () => 0,
+  unreadNotificationCount: async () => {
+    backend.notificationLoads += 1;
+    return backend.unread;
+  },
   readCardNotifications: async () => {},
   readNotifications: async () => {},
   readAllNotifications: async () => {},

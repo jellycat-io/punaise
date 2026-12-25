@@ -15,7 +15,18 @@ import {
 import { coalesce, type Coalesced } from '@/lib/coalesce.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { useRealtime } from '@/query/realtime.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
+
+/** What a notification's activity row carries for the filter, as Realtime delivers it. */
+type ActivityRow = {
+  card_creator?: string | null;
+  card_assignee?: string | null;
+  actor_id?: string | null;
+  client_id?: string | null;
+  kind?: string;
+  data?: { completes?: boolean } | null;
+};
 
 export type NotificationsState = {
   items: Notification[];
@@ -80,25 +91,6 @@ export function useNotifications(userId: string) {
     const reload = coalesce(load);
     refresh.current = reload;
     reload.request();
-    // Only rows that may concern this person: naming them as the card's author or assignee, and
-    // not their own web work. The database decides the rest.
-    const channel = supabase
-      .channel(`notifications:${userId}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'activity' }, (payload) => {
-        const row = payload.new as {
-          card_creator?: string | null;
-          card_assignee?: string | null;
-          actor_id?: string | null;
-          client_id?: string | null;
-          kind?: string;
-          data?: { completes?: boolean } | null;
-        };
-        const own = row.actor_id === userId && !row.client_id;
-        const quietChecklist =
-          (row.kind === 'checklist.item_checked' || row.kind === 'checklist.item_removed') && !row.data?.completes;
-        if (!own && !quietChecklist && (row.card_creator === userId || row.card_assignee === userId)) reload.request();
-      })
-      .subscribe();
     // Another tab may have read some: the count is checked again when this one comes back.
     const onVisible = () => document.visibilityState === 'visible' && reload.request();
     document.addEventListener('visibilitychange', onVisible);
@@ -107,9 +99,23 @@ export function useNotifications(userId: string) {
       reload.stop();
       refresh.current = null;
       document.removeEventListener('visibilitychange', onVisible);
-      void supabase.removeChannel(channel);
     };
   }, [userId, t, sayError]);
+
+  // Only rows that may concern this person: naming them as the card's author or assignee, and
+  // not their own web work. The database decides the rest.
+  useRealtime(
+    `notifications:${userId}`,
+    [{ table: 'activity' }],
+    (_table, row: ActivityRow) => {
+      const own = row.actor_id === userId && !row.client_id;
+      const quietChecklist =
+        (row.kind === 'checklist.item_checked' || row.kind === 'checklist.item_removed') && !row.data?.completes;
+      if (!own && !quietChecklist && (row.card_creator === userId || row.card_assignee === userId))
+        refresh.current?.request();
+    },
+    () => refresh.current?.request(),
+  );
 
   const reload = useCallback(() => refresh.current?.request(), []);
 

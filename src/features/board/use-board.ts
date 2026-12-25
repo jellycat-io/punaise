@@ -22,7 +22,8 @@ import {
   type Workspace,
 } from '@/db/board.ts';
 import { dismissNotice, notifyError } from '@/lib/notify.ts';
-import { coalesce } from '@/lib/coalesce.ts';
+import { coalesce, type Coalesced } from '@/lib/coalesce.ts';
+import { useRealtime } from '@/query/realtime.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { ShownError, useErrorMessage } from '@/lib/errors.ts';
 
@@ -122,6 +123,7 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   // least as new as its own fetch, so a focus move after it finds what it looks for.
   const latest = useRef(0);
   const applied = useRef(0);
+  const refresher = useRef<Coalesced | null>(null);
 
   const reload = useCallback(() => {
     const mine = ++latest.current;
@@ -174,27 +176,26 @@ export function useBoard(workspaceId: string, cardId: string | null) {
               })),
       );
     });
-    const channel = supabase
-      .channel(`activity:${workspaceId}`)
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'activity', filter: `workspace_id=eq.${workspaceId}` },
-        refresh.request,
-      )
-      // The GitHub App changed a linked pull request's status; it writes no activity row for that.
-      .on(
-        'postgres_changes',
-        { event: 'INSERT', schema: 'public', table: 'github_card_signals', filter: `workspace_id=eq.${workspaceId}` },
-        refresh.request,
-      )
-      .subscribe();
+    refresher.current = refresh;
     return () => {
       live = false;
       refresh.stop();
+      refresher.current = null;
       dismissNotice(REFRESH_FAILED);
-      void supabase.removeChannel(channel);
     };
   }, [workspaceId, cardId]);
+
+  // Every change writes an activity row; the GitHub App's status changes write a signal instead.
+  const scoped = `workspace_id=eq.${workspaceId}`;
+  useRealtime(
+    `activity:${workspaceId}`,
+    [
+      { table: 'activity', filter: scoped },
+      { table: 'github_card_signals', filter: scoped },
+    ],
+    () => refresher.current?.request(),
+    () => refresher.current?.request(),
+  );
 
   // A renewal writes no activity row, so when the first shown claim runs out the board refetches
   // rather than hiding it: it may have been renewed. Each fetch sets the timer again, at least 5 s
