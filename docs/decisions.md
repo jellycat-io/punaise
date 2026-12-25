@@ -454,6 +454,8 @@ that no longer holds is in git, not here.
 - **Semantic versioning, from 0.1.0.** While the major is 0, a minor marks a new capability or a
   change that breaks an MCP tool, and a patch anything else. 1.0.0 waits for outside users whose
   clients depend on the tools. Tags and releases are the owner's go. (2026-12-20)
+- **The MCP server gives the app's version**, from `package.json`, because they ship together. The Claude
+  Code plugin keeps its own, because it changes on its own schedule. (2026-12-25)
 - **The footer shows the version and the commit**, with `-dev` for uncommitted changes. (2026-12-20)
 - **Production migrations run from a clean clone of the commit being shipped.** `supabase db push`
   reads the folder, not git, so a migration still being written would run too, and one that has run

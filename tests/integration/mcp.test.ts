@@ -5,6 +5,7 @@ import { SQL } from 'bun';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import app from '../../package.json' with { type: 'json' };
 import * as board from '../../src/db/board.ts';
 import { EMPTY_VIEW } from '../../src/domain/card-filter.ts';
 import { cardLink } from '../../src/domain/card-ref.ts';
@@ -86,6 +87,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     const card = await board.createCard(max.db, { workspaceId: marrow.id, title: 'Fix the save migration' });
     const claude = await grantedClient(max, 'Claude Code', marrow.id, ['read', 'comment', 'manage_cards']);
     const mcp = await connect(claude.token);
+    expect(mcp.getServerVersion()).toMatchObject({ name: 'punaise', version: app.version });
 
     const listed = json(await call(mcp, 'list_workspaces')) as { name: string; repository: string | null }[];
     expect(listed.map((w) => [w.name, w.repository])).toEqual([['Marrow', 'salty-max/marrow']]);

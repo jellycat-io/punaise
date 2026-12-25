@@ -5,6 +5,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { createClient } from '@supabase/supabase-js';
 import { z } from 'zod';
+import app from '../package.json' with { type: 'json' };
 import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
 import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
@@ -1533,7 +1534,7 @@ export function createMcpHandler(config: McpConfig): (req: Request) => Promise<R
       const touching = touch(caller);
 
       // Stateless (no session id generator): a server and a transport per request, nothing kept.
-      const server = new McpServer({ name: 'punaise', version: '0.0.0' });
+      const server = new McpServer({ name: 'punaise', version: app.version });
       tools(server, caller, config);
       const transport = new WebStandardStreamableHTTPServerTransport({
         enableJsonResponse: true,
