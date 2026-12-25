@@ -43,9 +43,10 @@ member, and this client holds a grant for that workspace and action. Each client
 | `claim` | claim a card, renew and release its own claim | yes |
 | `manage_cards` | edit, move and archive cards, with their checklist, criteria, labels and dependencies | yes |
 | `manage_board` | change columns, the label palette and milestones | no |
+| `report_usage` | send the token counts of a claim it holds, which Claude Code's plugin does by itself | no |
 
 Every tool also needs `read`, except those that claim a named card, renew a claim or release one,
-because the others read the card or the board first. No client restores or deletes a card, deletes a milestone, takes over someone else's claim, or
+because the others read the card or the board first. `report_usage` needs only its own grant. No client restores or deletes a card, deletes a milestone, takes over someone else's claim, or
 touches a workspace's name, repository or members. `docs/board.md` has the full table.
 
 **Changing it.** Connections lists each client, when it was connected and when it was last used. You can

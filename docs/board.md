@@ -22,6 +22,7 @@ triggers check and stamp what is written, and log triggers write the activity.
 | `card_links` | pull requests, as owner, repository and number |
 | `card_dependencies` | which card waits on which |
 | `card_claims` | who holds a card, through which client, until when |
+| `claim_usage`, `claim_usage_models` | the tokens a claim's session used, by model; reached through functions only |
 | `activity` | one row per change, written by triggers only |
 
 Five views feed the screens and the tools: `live_claims`, `milestone_progress`,
@@ -41,13 +42,15 @@ workspace, with no check to forget.
 | Remove a pull request link | any member | `comment`, and only a link the same person added through the same client |
 | Claim a card, renew and release one's own claim | any member | `claim` |
 | Release or take over someone else's claim | any member | no |
+| Report the tokens of a claim one holds | no | `report_usage` |
+| Read what cards cost | any member | no |
 | Columns, label palette, milestones | any member | `manage_board`, except deleting a milestone |
 | Restore a card | any member | no |
 | Delete a card | its author or a workspace owner | no |
 | Rename or delete the workspace, set its repository | a workspace owner | no |
 
-Over MCP, `read` is needed beside the grant in the table, except to claim a named card, renew a claim or
-release one. A client's grant never gives more than its person has.
+Over MCP, `read` is needed beside the grant in the table, except to claim a named card, renew a claim,
+release one or report its tokens. A client's grant never gives more than its person has.
 
 ## Order
 
@@ -126,6 +129,39 @@ time and names the old holder, not whoever met the row.
 **Release.** Moving the card to the done column or archiving it releases the claim, with the reason
 recorded. So does the holder leaving the workspace.
 
+## Token counts
+
+A card shows what it cost at least: the tokens Claude Code used while it held the card, at Anthropic's
+public API prices. Punaise can't check a count, so it feeds no limit, alert, order or comparison.
+
+**Counting.** The Claude Code plugin (`plugins/punaise/README.md`) counts what its session uses after a
+claim answered with `report_usage: true`, and sends running totals through the MCP tool of that name.
+The tool is hidden from the model.
+
+**Storing.** A claim made by a client with the `report_usage` grant opens a row in `claim_usage`; a
+claim on the web, or without the grant, opens none, so it stores nothing. `report_usage()` takes totals
+from that claim's person and client only:
+
+- each count keeps the larger of the stored and the sent one, so a repeat, a late report or a rewound
+  session does no harm;
+- it takes them until ten minutes after the claim ends, which for an expired claim is its expiry;
+- at most 8 models, and whole counts up to five billion;
+- every refusal is the same `false`, which says nothing about someone else's claim.
+
+A report writes no activity row and doesn't renew the claim: one a minute would bury the card's history.
+`delete_my_usage()` writes none either.
+
+**Reading.** `card_costs(workspace)` gives members on the web one entry per card and model, archived cards
+included, with days instead of times and no person, client or claim. That blurs who used which model
+and doesn't hide it: the activity names whoever claimed the card.
+
+**Pricing.** Only tokens are stored. `src/domain/prices.ts` holds the prices with the day each took
+effect, and an amount takes the lowest in force between the claims' first and last day. A new price is a
+new entry, so old cards keep their figure. A model with no price shows its tokens and stays out of the
+estimate. Amounts are cut to the cent, never rounded up.
+
+Until one card of the workspace is measured, no cost shows anywhere.
+
 ## Dependencies
 
 A row says that one card waits on another. It is open while the blocker is live and outside the done
@@ -156,14 +192,16 @@ A new path that locks more than one of these keeps this order, or it can deadloc
 2. `punaise.checklist:<card>`, held by the done check and by adding, removing, ticking or unticking an
    item; while holding it,
    take nothing stronger than `key share` on that card;
-3. `punaise.ready:<card>`, in id order.
+3. `punaise.ready:<card>`, in id order;
+4. the `claim_usage` rows of claims that end or whose counts are deleted, in claim id order.
 
 `punaise.dependency:<workspace>` is taken only when adding a link, and `punaise.claim:<card>` only by
 `next_card`, which never waits for it.
 
 ## Activity
 
-Triggers write it, so a call straight to PostgREST leaves the same trace as the app. The actor and
+Triggers write it, so a call straight to PostgREST leaves the same trace as the app. Token counts are the one
+write that leaves no row ("Token counts"). The actor and
 the client come from the token. `activity.source` is `github` for what the GitHub App does, with no
 actor.
 

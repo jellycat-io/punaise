@@ -7,6 +7,18 @@ says when each number moves.
 
 ## [Unreleased]
 
+### Added
+
+- What a card cost at least, estimated at Anthropic's public API prices from the tokens Claude Code used
+  while it held the card, with totals for each milestone and the whole board. Off until you tick "Report
+  token usage" for a client, and "Delete my counts" on the Account page removes what was sent.
+- The Claude Code plugin, 0.3.0, counts those tokens and sends them by itself.
+
+### Changed
+
+- `move_card` and `archive_card` say which claim they released.
+- The `pickup` skill, `claim_card` and `next_card` say to claim from the session that does the work.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

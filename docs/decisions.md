@@ -118,6 +118,8 @@ that no longer holds is in git, not here.
   affected. (2026-12-20)
 - **No waitlist or beta form.** Collecting emails needs a GDPR basis, a retention period and a line
   in the privacy notice first. (2026-12-25)
+- **Token counts start with the owner's own workspaces.** Before a team gets them, a lawyer answers on
+  employee monitoring (`docs/privacy.md`, "Still open"). (2026-12-25)
 
 ## Workspaces
 
@@ -224,6 +226,19 @@ that no longer holds is in git, not here.
 - **When the last open blocker closes, the card says "Ready"** and tells its assignee and its creator.
   Adding and removing a link notifies no one. (2026-12-23)
 
+## Card costs
+
+- **A cost reads "At least", in dollars, "Estimated at API list prices. Not a bill."** Why: the last
+  replies can be missing, and someone on a subscription doesn't pay these amounts. (2026-12-25)
+- **Prices are those of the day the work was done**, so a finished card's figure doesn't move when a price
+  changes. (2026-12-25)
+- **Counting is per person, client and workspace, and unticked by default.** Why: the card's activity
+  shows who claimed it, so a count can give away one person's usage. (2026-12-25)
+- **Each milestone and the whole board have a total**, in the Milestones sheet. (2026-12-25)
+- **"Delete my counts" is on the Account page**, so taking part can be undone. (2026-12-25)
+- **No cost shows where nothing in the workspace has been measured.** "Not measured" appears once one card
+  is, so people who never turn it on never see it. (2026-12-25)
+
 ## Card sheet
 
 - **The card is a modal sheet at every width.** Escape, a click outside and the close button close it,
@@ -283,6 +298,14 @@ that no longer holds is in git, not here.
   (2026-12-25)
 - **A claim says "Claude Code" without the plugin's name after it.** The full name, which tells two
   clients apart, shows on Connections, the consent page and in the activity. (2026-12-25)
+- **The plugin counts tokens and sends them by itself.** That one call skips permission prompts,
+  permission rules and auto mode's check. It carries only the claim's id, model names and token counts,
+  and only with the box ticked. Why: a total passed through Claude would cost a prompt each time and
+  could be wrong. The exception covers this call and nothing else. (2026-12-25)
+- **The rule for the counting tool is that Claude can't use it**, not that Claude never sees its name:
+  after a compaction, Claude Code's own summary can name it. (2026-12-25)
+- **A report, or deleting one's counts, writes no activity row**, the one exception to "every write
+  leaves one". Why: a report a minute would bury the card's history. (2026-12-25)
 
 ## GitHub
 

@@ -12,6 +12,7 @@ The publisher's identity, there and on `/legal`, comes from the build environmen
 | Display name, avatar URL (from GitHub, or the email's local part) | `profiles` | show who wrote what (contract) | until the account is deleted |
 | Workspaces, memberships, columns, labels and milestones (who made each), cards (with their priority, due date, block reason and assignee), comments, handoffs, GitHub links, dependencies between cards (who linked them, through which client, when), checklist items and acceptance criteria (a met criterion's evidence: a note and a link) | `workspaces`, `memberships`, `columns`, `labels`, `card_labels`, `milestones`, `cards`, `comments`, `card_links`, `card_dependencies`, `checklist_items` | the service (contract) | until deleted; see deletion below |
 | Card claims: who holds a card, through which client, since when and until when | `card_claims` | keep two sessions off the same card, and show the workspace's members when the client holding it was last active (contract) | until released or taken over, or the person leaves its workspace; an expired one, already shown to no one, until the next `next_card` in its workspace, a new claim on the card, or the card's archive or move to the done column; and with the card or the account |
+| Token counts per claim and model, only with the `report_usage` grant. Members read them by card, never by person; the claim activity can still identify one | `claim_usage`, `claim_usage_models` | show what a card cost at least, where the person turned it on (contract) | as long as the card, or until the person deletes them; after the account is deleted, with no person or client |
 | Activity: who changed what, through which client | `activity` | attribution, a rule of the project (contract) | as long as its workspace |
 | Notifications: the activity rows about cards the person created or is assigned (each row names the card's author and assignee at the time), and which they have read | `activity`, `notification_marks`, `notification_reads` | show what others and the person's own MCP clients did to their cards (contract) | the rows as long as their workspace; the read state until the account is deleted |
 | MCP client grants and client names | `mcp_grants`, Supabase's `auth.oauth_*` | enforce what each client may do (contract) | until revoked or the account is deleted |
@@ -58,6 +59,10 @@ refuse an MCP client's token. Deleting:
   (leaving a workspace removes those too, with an activity row); activity rows that named the person as a card's author or assignee
   keep no id, nor do the rows of a claim of theirs released or taken over by someone else.
 
+The export holds the caller's own token counts. `delete_my_usage()` removes them, in every workspace,
+and closes their claims to further reports; the account page offers it. Account deletion clears
+`user_id` and `client_id` and keeps the tokens with the card.
+
 A workspace owner can also delete one workspace from its settings page: its columns, cards,
 comments, links, activity, memberships and MCP grants go at once, for every member, with no copy
 kept.
@@ -90,5 +95,10 @@ EU but do not remove the transfer question for support access.
 
 - Whether a processing agreement is in force with each processor (`docs/decisions.md`, "Still open").
 - Retention follows the plans: Supabase free and Vercel Pro, as checked on 2026-12-20.
+- Token counts, before anyone but the owner is offered them, are for a lawyer: whether the contract is
+  enough or they need consent; whether an employer asking staff to tick the box is employee monitoring,
+  with prior information and, in France, the works council; and whether tokens left on a card after an
+  account is deleted are anonymous when one person claimed it and the activity remains, since
+  `claim_usage.claim_id` still matches that activity row, whose person is gone.
 - A record of processing activities (GDPR article 30) is expected of the publisher. This file is a
   start, not that record.

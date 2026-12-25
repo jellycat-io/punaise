@@ -104,7 +104,7 @@ build writes the titles and tags into it, one file per page and language (`build
 - **Header:** the title, Hand to agent, Archive or Restore, Delete, Close.
 - **Content:** description, acceptance criteria, checklist, links, then Comments and Activity as tabs.
 - **Rail:** column, claim, priority, assignee, milestone, due date, labels, then the blocked mark and
-  the dependencies.
+  the dependencies, then the cost once a card of the workspace is measured.
 
 The rail comes first in the document. Below `lg` it sits above the content; from `lg` it is on the
 right, and focus still reaches it first.

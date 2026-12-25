@@ -20,6 +20,8 @@ Lancez ensuite `/mcp`, choisissez `plugin:punaise:punaise` et connectez-vous. Cl
 - `/punaise:pickup <lien ou id de la carte>` lit la carte, dit ce que « terminé » veut dire et par où commencer. Sans carte, il propose de prendre en charge la suivante.
 - `/punaise:handoff` coche les critères d’acceptation que le travail remplit, avec leur preuve, et publie une passation pour la session suivante.
 
+**Coût des cartes.** Cochez *Transmettre la consommation de tokens* pour Claude Code dans Connexions, et chaque carte indique ce qu’elle a coûté au moins. Seule la session qui a pris la carte en charge est comptée, et tout ce qu’elle fait pendant ce temps compte. Le plugin envoie de lui-même, sans demander à chaque fois, le nombre de tokens et le nom des modèles, et rien de ce que vous avez écrit. Il faut Claude Code 2.1.287, ou 2.1.286 dans l’application de bureau.
+
 Pour ajouter le serveur sans les compétences :
 
 ```bash

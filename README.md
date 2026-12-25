@@ -55,13 +55,15 @@ or its link.
 | `claim` | `next_card`, `claim_card`, `renew_claim`, `release_card` |
 | `manage_cards` | `update_card`, `move_card`, `archive_card`, `add_checklist_item`, `update_checklist_item`, `remove_checklist_item`, `add_dependency`, `remove_dependency` |
 | `manage_board` | `create_column`, `update_column`, `move_column`, `delete_column`, `create_label`, `update_label`, `delete_label`, `create_milestone`, `update_milestone` |
+| `report_usage` | `report_usage`, which Claude Code's plugin calls by itself and the model can't |
 
-Every tool also needs `read`, except `claim_card`, `renew_claim` and `release_card`. No tool deletes a
+Every tool also needs `read`, except `claim_card`, `renew_claim`, `release_card` and `report_usage`. No tool deletes a
 card or touches a workspace itself.
 
 To connect an agent, follow [Connect your agent](https://punaise.jellycat.fr/docs/setup). What each grant
 covers is on [Permissions](https://punaise.jellycat.fr/docs/permissions). The Claude Code plugin in
-`plugins/punaise/` adds two skills, `pickup` and `handoff`.
+`plugins/punaise/` adds two skills, `pickup` and `handoff`, and counts tokens for a card's cost once you
+tick the box ([its README](plugins/punaise/README.md)).
 
 ## Run it
 
@@ -99,8 +101,8 @@ GitHub Actions runs all three on every push to `main` and every pull request. It
 in Safari a click doesn't give a button the focus, but WebKit on Linux does give it. That path is tested
 only when the WebKit run happens on a Mac.
 
-After a migration, `bun run db:types` regenerates the database types. The plugin is validated by hand:
-`claude plugin validate plugins/punaise --strict`.
+After a migration, `bun run db:types` regenerates the database types. The plugin is validated and
+tested in the installed Claude Code by hand: `bun run test:plugin`.
 
 **What the first version proved.** A person creates a card in the browser. Claude Code reads it through
 MCP and records what changed, what was decided and the next step. A fresh Codex session, given only the

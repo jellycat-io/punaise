@@ -37,6 +37,13 @@ export function PrivacyNoticeEn() {
             basis.
           </li>
           <li>
+            Token counts, if you turn them on for a client: how many tokens it used while it held a card, by model, and
+            when. To show what a card cost at least. Members of the workspace see the card&apos;s total without your
+            name, but the card&apos;s activity shows who claimed it. Punaise receives no prompt, answer or file this
+            way. The counts are deleted with the card, or when you delete them on your account page. If you delete your
+            account, they stay on the card with no link to you. Same legal basis.
+          </li>
+          <li>
             Your notifications: worked out from the activity log, plus which ones you have read. To show what others,
             and your own MCP clients, did to the cards you created or are assigned. Same basis.
           </li>
@@ -123,11 +130,11 @@ export function PrivacyNoticeEn() {
             account page
           </AppLink>{' '}
           deletes your account, and exports a file with your account, its sign-in identities and sessions, what you
-          wrote and did, the cards assigned to you, your claims, your notifications in the workspaces you belong to, the
-          MCP clients you authorized with your grant history, and the GitHub links you made. The file leaves out the
-          sign-in service&apos;s record of your sign-ins, its record of the consents you gave to MCP clients, a GitHub
-          App linking still in progress, and the technical logs. To ask for those, or for anything else, write to the
-          address above. You may also complain to the CNIL (
+          wrote and did, the cards assigned to you, your claims and token counts, your notifications in the workspaces
+          you belong to, the MCP clients you authorized with your grant history, and the GitHub links you made. The file
+          leaves out the sign-in service&apos;s record of your sign-ins, its record of the consents you gave to MCP
+          clients, a GitHub App linking still in progress, and the technical logs. To ask for those, or for anything
+          else, write to the address above. You may also complain to the CNIL (
           <a href="https://www.cnil.fr" className="underline">
             cnil.fr
           </a>

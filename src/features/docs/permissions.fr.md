@@ -16,12 +16,17 @@ Un agent obtient son accès sur la page de consentement de Punaise, la première
 | Gérer les cartes | Déplacer, archiver et modifier les cartes, leurs listes de contrôle et leurs critères d’acceptation, et les dépendances entre elles. |
 | Créer | Créer des cartes, avec leurs étiquettes, leur liste de contrôle et leurs critères d’acceptation dans le même appel. |
 | Gérer le tableau | Les colonnes, les étiquettes et les jalons. |
+| Transmettre la consommation de tokens | Envoyer le nombre de tokens qu’une session a utilisés pendant qu’elle avait une carte en charge, par modèle. Uniquement avec le plugin Claude Code. |
 
-La page coche d’abord Lire, Commenter, Prendre en charge des cartes et Gérer les cartes, et laisse Créer et Gérer le tableau décochées. Aucun client ne restaure ni ne supprime une carte. Reprendre la prise en charge de quelqu’un d’autre se fait sur le web uniquement.
+La page coche d’abord Lire, Commenter, Prendre en charge des cartes et Gérer les cartes, et laisse Créer, Gérer le tableau et Transmettre la consommation de tokens décochées. Aucun client ne restaure ni ne supprime une carte. Reprendre la prise en charge de quelqu’un d’autre se fait sur le web uniquement.
 
 ## Chaque requête vérifie les deux
 
 Chaque requête porte un jeton qui vous nomme, vous et le client. La base de données ne la laisse passer que si vous êtes membre de l’espace de travail et que ce client détient l’autorisation pour cette action dans cet espace. Claude Code et Codex ont chacun leurs propres autorisations.
+
+## Les relevés de tokens
+
+Quand **Transmettre la consommation de tokens** est cochée, le plugin Claude Code envoie de lui-même le nombre de tokens utilisés, et chaque carte peut indiquer ce qu’elle a coûté au moins. Tous les membres de l’espace de travail voient le total de la carte sans votre nom, mais l’activité de la carte indique qui l’a prise en charge. Décocher la case arrête l’envoi dès le relevé suivant. Ce qui a déjà été envoyé reste sur les cartes jusqu’à ce que vous le supprimiez, sur votre page de compte.
 
 ## Modifier et révoquer
 
@@ -29,7 +34,7 @@ La page Connexions liste chaque client, avec la date de sa connexion et de sa de
 
 ## Qui a fait quoi
 
-La base de données attribue chaque écriture à la personne et au client nommés dans le jeton, jamais à ce que dit la requête, et chaque écriture laisse une ligne dans l’activité de la carte. Un agent ne peut pas écrire sous un autre nom. Le serveur MCP refuse le jeton d’une session web : toute modification faite par lui nomme un client.
+La base de données attribue chaque écriture à la personne et au client nommés dans le jeton, jamais à ce que dit la requête, et chaque écriture laisse une ligne dans l’activité de la carte, sauf les relevés de tokens. Un agent ne peut pas écrire sous un autre nom. Le serveur MCP refuse le jeton d’une session web : toute modification faite par lui nomme un client.
 
 ## Pull requests et GitHub
 

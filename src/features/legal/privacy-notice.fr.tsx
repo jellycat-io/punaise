@@ -39,6 +39,14 @@ export function PrivacyNoticeFr() {
             aussi supprimée avec la carte ou avec votre compte. Même base légale.
           </li>
           <li>
+            Les relevés de tokens, si vous les activez pour un client&nbsp;: le nombre de tokens qu’il a utilisés
+            pendant qu’il avait une carte en charge, par modèle, et quand. Pour indiquer ce qu’une carte a coûté au
+            moins. Les membres de l’espace de travail voient le total de la carte sans votre nom, mais l’activité de la
+            carte indique qui l’a prise en charge. Punaise ne reçoit ainsi ni demande, ni réponse, ni fichier. Les
+            relevés sont supprimés avec la carte, ou quand vous les supprimez sur votre page de compte. Si vous
+            supprimez votre compte, ils restent sur la carte sans lien avec vous. Même base légale.
+          </li>
+          <li>
             Vos notifications&nbsp;: déduites du journal d’activité, et l’indication de celles que vous avez lues. Pour
             vous montrer ce que d’autres personnes, et vos propres clients MCP, ont fait sur les cartes que vous avez
             créées ou qui vous sont assignées. Même base légale.
@@ -141,13 +149,13 @@ export function PrivacyNoticeFr() {
             page de compte
           </AppLink>{' '}
           supprime votre compte et exporte un fichier contenant votre compte, ses identités de connexion et ses
-          sessions, ce que vous avez écrit et fait, les cartes qui vous sont assignées, vos prises en charge, vos
-          notifications dans les espaces de travail dont vous êtes membre, les clients MCP que vous avez autorisés avec
-          l’historique de vos autorisations, et les liens GitHub que vous avez créés. Ce fichier ne contient ni
-          l’historique de vos connexions tenu par le service de connexion, ni son enregistrement des consentements
-          donnés aux clients MCP, ni une liaison de l’application GitHub encore en cours, ni les journaux techniques.
-          Pour les demander, ou pour toute autre demande, écrivez à l’adresse ci-dessus. Vous pouvez aussi introduire
-          une réclamation auprès de la CNIL (
+          sessions, ce que vous avez écrit et fait, les cartes qui vous sont assignées, vos prises en charge et vos
+          relevés de tokens, vos notifications dans les espaces de travail dont vous êtes membre, les clients MCP que
+          vous avez autorisés avec l’historique de vos autorisations, et les liens GitHub que vous avez créés. Ce
+          fichier ne contient ni l’historique de vos connexions tenu par le service de connexion, ni son enregistrement
+          des consentements donnés aux clients MCP, ni une liaison de l’application GitHub encore en cours, ni les
+          journaux techniques. Pour les demander, ou pour toute autre demande, écrivez à l’adresse ci-dessus. Vous
+          pouvez aussi introduire une réclamation auprès de la CNIL (
           <a href="https://www.cnil.fr" className="underline">
             cnil.fr
           </a>
