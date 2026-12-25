@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { backend, card, column, seed, WORKSPACE_ID } from './fake-backend.ts';
 
 // After the fakes: a static import would bind the real client before its mock is registered.
+const { WithQuery } = await import('./query.tsx');
 const { Board } = await import('@/features/board/board.tsx');
 const { Toaster } = await import('@/components/ui/sonner');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
@@ -17,12 +18,14 @@ const doing = column('Doing', 2);
 
 function renderBoard() {
   render(
-    <WorkspacesContext value={{ workspaces: backend.workspaces, error: null, reload: async () => {} }}>
-      <TooltipProvider>
-        <Board workspaceId={WORKSPACE_ID} cardId={null} />
-      </TooltipProvider>
-      <Toaster />
-    </WorkspacesContext>,
+    <WithQuery>
+      <WorkspacesContext value={{ workspaces: backend.workspaces, error: null, reload: async () => {} }}>
+        <TooltipProvider>
+          <Board workspaceId={WORKSPACE_ID} cardId={null} />
+        </TooltipProvider>
+        <Toaster />
+      </WorkspacesContext>
+    </WithQuery>,
   );
 }
 

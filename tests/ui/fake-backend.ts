@@ -61,6 +61,8 @@ export const backend = {
   cards: [] as BoardCard[],
   /** The next write is refused with this error, once. */
   refuseNext: null as Error | null,
+  /** While true, writes wait until `release()`; each lands in the order it was asked for. */
+  holdWrites: false,
   /** Each write, as the board asked for it. */
   writes: [] as { fn: string; args: unknown[] }[],
 };
@@ -71,16 +73,29 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.columns = columns;
   backend.cards = boardCards;
   backend.refuseNext = null;
+  backend.holdWrites = false;
+  held.length = 0;
   backend.writes = [];
 }
 
 const sorted = (list: BoardCard[]) => list.toSorted((a, b) => a.position - b.position);
 
+const held: (() => void)[] = [];
+
+/** Lets every held write land, one after the other, in the order they were asked for. */
+export async function release(): Promise<void> {
+  backend.holdWrites = false;
+  for (let next = held.shift(); next; next = held.shift()) next();
+  await Promise.resolve();
+}
+
 function write<T>(fn: string, args: unknown[], apply: () => T): Promise<T> {
   backend.writes.push({ fn, args });
   const refusal = backend.refuseNext;
   backend.refuseNext = null;
-  return refusal ? Promise.reject(refusal) : Promise.resolve(apply());
+  const land = () => (refusal ? Promise.reject(refusal) : Promise.resolve(apply()));
+  if (!backend.holdWrites) return land();
+  return new Promise<void>((resolve) => held.push(resolve)).then(land);
 }
 
 const positionOf = (id: string | null) => backend.cards.find((c) => c.id === id)?.position;

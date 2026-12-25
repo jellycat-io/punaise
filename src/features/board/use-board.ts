@@ -29,7 +29,7 @@ import { ShownError, useErrorMessage } from '@/lib/errors.ts';
 const REFRESH_FAILED = 'board-refresh';
 
 /** The workspace is not in the person's list: deleted, or they are no longer a member. */
-export class WorkspaceGoneError extends Error {}
+export class WorkspaceGoneError extends NotFoundError {}
 
 export type BoardData = {
   workspace: Workspace;

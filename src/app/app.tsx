@@ -20,6 +20,7 @@ import { ThemeControl } from '@/features/theme.tsx';
 import { Home } from '@/features/workspaces/home.tsx';
 import { WorkspaceSettings } from '@/features/workspaces/workspace-settings.tsx';
 import { cn } from '@/lib/utils.ts';
+import { QueryProvider } from '@/query/provider.tsx';
 import { AppSidebar } from './app-sidebar.tsx';
 import { buttonVariants } from '@/components/ui/button';
 import { LanguageControl } from './language-control.tsx';
@@ -68,6 +69,14 @@ const pageKey = (route: Route) => (route.name === 'board' ? `board:${route.works
 
 /** `handedOver`: the app took over from the landing page, so its first page is a navigation. */
 export function App({ handedOver = false }: { handedOver?: boolean }) {
+  return (
+    <QueryProvider>
+      <Shell handedOver={handedOver} />
+    </QueryProvider>
+  );
+}
+
+function Shell({ handedOver }: { handedOver: boolean }) {
   const { t } = useTranslation();
   const session = useSession();
   const route = useRoute();

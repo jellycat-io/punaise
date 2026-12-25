@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { ME, WORKSPACE_ID } from './fake-backend.ts';
 import type { Workspace } from '@/db/board.ts';
 
+const { WithQuery } = await import('./query.tsx');
 const { Home } = await import('@/features/workspaces/home.tsx');
 const { WorkspacesContext } = await import('@/app/workspaces.ts');
 const { rememberWorkspace } = await import('@/app/last-workspace.ts');
@@ -21,9 +22,11 @@ const workspace = (id: string, name: string): Workspace => ({
 
 function renderHome(workspaces: Workspace[], forwarded: string[] = []) {
   render(
-    <WorkspacesContext value={{ workspaces, error: null, reload: async () => {} }}>
-      <Home userId={ME.id} onForward={(id) => forwarded.push(id)} />
-    </WorkspacesContext>,
+    <WithQuery>
+      <WorkspacesContext value={{ workspaces, error: null, reload: async () => {} }}>
+        <Home userId={ME.id} onForward={(id) => forwarded.push(id)} />
+      </WorkspacesContext>
+    </WithQuery>,
   );
 }
 
