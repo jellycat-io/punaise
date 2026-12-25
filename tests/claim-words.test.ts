@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { claimText, clockTime, ownWebClaim } from '../src/domain/claim-words.ts';
+import { activeText, claimText, clockTime, ownWebClaim, workText } from '../src/domain/claim-words.ts';
 import { tFor } from './i18n-fixture.ts';
 
 const t = tFor('en', 'words');
@@ -46,6 +46,23 @@ describe('claim words', () => {
     expect(claimText(fr, { ...claim, client_name: null }, 'max', now, 'UTC')).toBe(
       'Prise en charge par vous depuis 14:02, jusqu’à 18:02',
     );
+  });
+
+  test("an agent's state and when it was last active, with the date on another day", () => {
+    const at = Date.parse('2026-12-23T14:32:00Z');
+    const day = new Date('2026-12-24T09:00:00Z');
+    expect(workText(t, 'Claude Code (plugin:punaise:punaise)', true)).toBe('Claude Code is working');
+    expect(workText(t, 'Codex', false)).toBe('Codex, quiet');
+    expect(activeText(t, at, true, now, 'UTC')).toBe('Last active at 14:32');
+    expect(activeText(t, at, false, now, 'UTC')).toBe('No activity since 14:32');
+    expect(activeText(t, at, true, day, 'UTC')).toBe('Last active on 23 Dec at 14:32');
+    expect(activeText(t, at, false, day, 'UTC')).toBe('No activity since 23 Dec at 14:32');
+    expect(workText(fr, 'Codex', true)).toBe('Codex travaille');
+    expect(workText(fr, 'Codex', false)).toBe('Codex, sans activité');
+    expect(activeText(fr, at, true, now, 'UTC')).toBe('Dernière activité à 14:32');
+    expect(activeText(fr, at, false, now, 'UTC')).toBe('Aucune activité depuis 14:32');
+    expect(activeText(fr, at, true, day, 'UTC')).toBe('Dernière activité le 23 déc. à 14:32');
+    expect(activeText(fr, at, false, day, 'UTC')).toBe('Aucune activité depuis le 23 déc. à 14:32');
   });
 
   test("the viewer's own web claim is the one released without asking", () => {

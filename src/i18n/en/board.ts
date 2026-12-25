@@ -89,7 +89,8 @@ export default {
     criteria: '{{met}} of {{total}} criteria met,',
     checklist: '{{done}} of {{total}} checklist items done,',
     assigned: 'Assigned to {{name}},',
-    claimedVia: 'Claimed via {{client}}',
+    working: '<name>{{client}}</name><state>is working</state>',
+    quiet: '<name>{{client}},</name><state>quiet</state>',
     claimedBy: 'Claimed by {{holder}}',
   },
   filter: {

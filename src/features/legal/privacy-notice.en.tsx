@@ -29,9 +29,10 @@ export function PrivacyNoticeEn() {
           </li>
           <li>
             Your claims: which card you or one of your MCP clients is working on, since when and until when. To keep two
-            sessions off the same card. A claim goes when it is released or taken over, when you leave its workspace,
-            when the card is done or archived, and once it has run out, at the next pickup in its workspace; it also
-            goes with the card or your account. Same basis.
+            sessions off the same card, and to show the workspace’s members when the client was last active. A claim
+            goes when it is released or taken over, when you leave its workspace, when the card is done or archived, and
+            once it has run out, at the next pickup in its workspace; it also goes with the card or your account. Same
+            basis.
           </li>
           <li>
             Your notifications: worked out from the activity log, plus which ones you have read. To show what others,

@@ -27,6 +27,12 @@ async function openNewBoard(page: Page) {
 /** Whether the page takes its browser for a Mac's, as the app reads it for its shortcuts: the engine's profile says. */
 const isMac = (page: Page) => page.evaluate(() => /Mac/.test(navigator.userAgent));
 
+/**
+ * A tile with details is named by its title and described by the rest (docs/decisions.md, "The
+ * board"), where this axe rule wants every visible word in the name.
+ */
+const TILE_NAME = ['label-content-name-mismatch'];
+
 const column = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
 const tile = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true });
 
@@ -182,6 +188,50 @@ test('a browser that refuses the clipboard API alone still copies, by the old co
   await page.keyboard.press('ControlOrMeta+v');
   await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue(/^\/punaise:pickup http/);
 });
+
+for (const theme of THEMES)
+  test(`an agent's claim goes quiet as its hour passes, and passes axe in the ${theme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    const me = await makePerson('max');
+    const workspaceId = await makeWorkspace(me, 'Stargate');
+    const [first] = (await me.db.from('columns').select('id').eq('workspace_id', workspaceId).order('position')).data!;
+    const made = await me.db
+      .from('cards')
+      .insert({ workspace_id: workspaceId, column_id: first!.id, title: 'Fix login', position: 1 })
+      .select('id')
+      .single();
+    expect((await me.db.rpc('claim_card', { card: made.data!.id })).error).toBeNull();
+    // The person's own claim, answered as if a client had made it: a client needs its consent flow.
+    await page.route('**/rest/v1/live_claims*', async (route) => {
+      const response = await route.fetch();
+      const claims = (await response.json()) as object[];
+      await route.fulfill({ response, json: claims.map((k) => ({ ...k, client_name: 'Claude Code (plugin:x:y)' })) });
+    });
+    await page.clock.install();
+    await signIn(page, me);
+    await page.goto(`/w/${workspaceId}/c/${made.data!.id}`);
+    const sheet = page.getByRole('dialog', { name: 'Fix login' });
+    await expect(sheet.getByText('Claude Code is working')).toBeVisible();
+    await expectAccessible(page, `sheet, agent working (${theme})`);
+    await page.keyboard.press('Escape');
+    await expect(tile(page, 'Fix login')).toHaveAccessibleDescription(/Claude Code is working/);
+    await expectAccessible(page, `board, agent working (${theme})`, TILE_NAME);
+    const ring = tile(page, 'Fix login').locator('[class*="animate-ping"]');
+    const pulse = () =>
+      ring.evaluate((dot) => {
+        const { animationName, animationDuration, animationIterationCount } = getComputedStyle(dot);
+        return animationName === 'none' ? 0 : parseFloat(animationDuration) * Number(animationIterationCount);
+      });
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'no-preference' });
+    // It ends within the five seconds WCAG 2.2.2 allows.
+    expect(await pulse()).toBe(3);
+    await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
+    expect(await pulse()).toBe(0);
+    // As a computer that slept: every timer due fires once, late.
+    await page.clock.fastForward('01:01:00');
+    await expect(tile(page, 'Fix login')).toHaveAccessibleDescription(/Claude Code, quiet/);
+    await expectAccessible(page, `board, agent quiet (${theme})`, TILE_NAME);
+  });
 
 test('the board reflows at 320 px: the page never scrolls sideways, the lane scrolls inside itself', async ({
   page,

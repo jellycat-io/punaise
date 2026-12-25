@@ -1525,7 +1525,7 @@ each slice's own entry says what it built.
   the triggers stamp the holder and the client from the token, never from the request.
 - The holder's own writes on the card renew its claim, at most once every five minutes; a claim's
   own rows do not count. A renewal writes no activity row; the board refetches when the first
-  claim it shows runs out, in case it was renewed.
+  claim it shows runs out, or an agent's goes quiet, in case it was renewed.
 - An expired claim is noticed, logged as `card.claim_expired` under its holder's name, and removed
   by the next `next_card` in the workspace, a new claim on the card, or its archive or move to the
   done column. Released and taken-over rows name the holder; account deletion removes that id.
@@ -1544,7 +1544,7 @@ each slice's own entry says what it built.
   under its other grants, and its claim runs out.
 - When `next_card` finds nothing, its result counts the cards it passed over in that column:
   blocked, claimed, assigned to others, and with `assignee: me` the unassigned ones.
-- The board sets a timer for the first claim it shows to run out and refetches then, again at
+- The board sets a timer for the first claim it shows to run out or go quiet and refetches then, again at
   each fetch, at least five seconds apart, so a browser clock ahead of the server's never leaves
   an expired claim on screen.
 - On the web, a person claims a card and releases their own web claim in one press, from the card
@@ -2231,3 +2231,32 @@ already used, with nothing written (`supabase/migrations/20261225010000_retry_sa
   comments and notifications.
 - **A claimed card** keeps the menu, with the claim's line on top: the pickup itself says who holds
   the card and asks before going on. **An archived card** has no button: it can't be claimed.
+
+## 2026-12-25 · Show when an agent is working on a card
+
+- **An agent's claim shows as "Claude Code is working"** on the card's tile and in its sheet, with a
+  dot, while its client was active on the card in the last 60 minutes; then as "Claude Code, quiet",
+  in grey; and not at all once the claim ends. The sheet adds when it was last active. A claim made
+  on the web reads as before: a person needs no sign.
+- **Sixty minutes**, from 111 gaps between writes under real claims: agents write in bursts, then go
+  silent while they work. 55 gaps are under two minutes, and the 56 longer ones have a median of 53
+  minutes. At 60 minutes the sign is on for 77% of the claimed time (gaps of up to four hours
+  counted), where 15 minutes would give 27%. The cost: a session that died shows as working for up
+  to an hour.
+- **No heartbeat, and nothing new stored.** Claiming, renewing and writing on the card each restart
+  the claim's lease, so `expires_at - lease` is the last activity. That is why the words say
+  "active" and not "wrote". A write restarts the lease only once it has run five minutes, so the
+  time can be up to five minutes behind. Each claim carries its own lease, so claims of different
+  lengths compare the same way, and a takeover on the web makes the claim a person's.
+- **The tile and the sheet show the same read of a claim through the same function**
+  (`agent-work.ts`): the later one, when the board and the open card read it at different times.
+  Members already read the claims, so no one sees more than before.
+- **It goes quiet by itself**: the board checks once a minute, and when the page shows again, since
+  a sleeping computer's timers run late. It also reads the claims again at that moment, because a
+  renewal with no write sends no event. A quiet agent that renews without writing stays shown as
+  quiet until the board or its card is next read; the handoff skill renews beside a write,
+  which does send one.
+- **Never by colour or movement alone**: the state is written out, and a change of state isn't
+  announced, so a busy board doesn't talk over a screen reader. The dot's ring pulses three times as
+  it appears, three seconds in all, then rests: WCAG 2.2.2 wants a way to stop anything that moves by
+  itself for more than five, which reduced motion alone isn't. Under reduced motion it never moves.

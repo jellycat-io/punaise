@@ -38,6 +38,25 @@ export function claimText(t: Words, claim: ClaimLike, me: string, now: Date = ne
     : t('claim.text', words);
 }
 
+/** Whether the agent holding the claim is at work: "Claude Code is working", "Claude Code, quiet". */
+export const workText = (t: Words, clientName: string, working: boolean): string =>
+  t(working ? 'claim.working' : 'claim.quiet', { client: clientShortName(clientName) });
+
+/** When that agent was last active: "Last active at 14:32", with the date on another day. */
+export function activeText(
+  t: Words,
+  lastActive: number,
+  working: boolean,
+  now: Date = new Date(),
+  timeZone?: string,
+): string {
+  const at = new Date(lastActive).toISOString();
+  const time = clock(at, timeZone);
+  if (dayKey(at, timeZone) === dayKey(now, timeZone))
+    return t(working ? 'claim.activeAt' : 'claim.quietSince', { time });
+  return t(working ? 'claim.activeOn' : 'claim.quietSinceDay', { date: dayMonth(t, at, timeZone), time });
+}
+
 /** Whether the viewer's own web session holds the claim: the one they release without asking. */
 export const ownWebClaim = (claim: ClaimLike, me: string): boolean =>
   claim.user_id === me && claim.client_name === null;

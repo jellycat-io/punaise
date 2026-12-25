@@ -47,6 +47,12 @@ export default {
     you: 'you',
     text: 'Claimed by {{holder}} since {{since}}, until {{until}}',
     textVia: 'Claimed by {{holder}} via {{client}} since {{since}}, until {{until}}',
+    working: '{{client}} is working',
+    quiet: '{{client}}, quiet',
+    activeAt: 'Last active at {{time}}',
+    activeOn: 'Last active on {{date}} at {{time}}',
+    quietSince: 'No activity since {{time}}',
+    quietSinceDay: 'No activity since {{date}} at {{time}}',
   },
   milestone: {
     noDone: 'No done column',

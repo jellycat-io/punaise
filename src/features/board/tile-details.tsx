@@ -16,7 +16,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import type { BoardCard, Claim, Label, Milestone, Profile } from '@/db/board.ts';
 import { clientShortName } from '@/domain/clients.ts';
-import { claimHolder, claimText } from '@/domain/claim-words.ts';
+import { claimHolder, claimText, workText } from '@/domain/claim-words.ts';
 import { openBlockers, waitingWords } from '@/domain/dependencies.ts';
 import { formatDue, isOverdue } from '@/domain/due.ts';
 import { TileLinks } from './card-links.tsx';
@@ -24,6 +24,7 @@ import { LabelChip } from './label-chip.tsx';
 import { labelsOf } from './labels.ts';
 import { priorityLabel } from '@/domain/card-words.ts';
 import { showsDetails } from './tile.ts';
+import { WorkingDot } from './working-dot.tsx';
 
 export function TileDetails(props: {
   id: string;
@@ -36,6 +37,8 @@ export function TileDetails(props: {
   inDoneColumn: boolean;
   /** The card's live claim, if any, and who is looking, for "you". */
   claim: Claim | undefined;
+  /** The ids of the claims whose agent is at work. */
+  working: ReadonlySet<string>;
   me: string;
 }) {
   const { t } = useTranslation('board');
@@ -49,6 +52,10 @@ export function TileDetails(props: {
   const progress = card.checklist[0];
   const milestone = card.milestone_id ? props.milestones.find((m) => m.id === card.milestone_id) : undefined;
   const waiting = openBlockers(card);
+  const working = !!claim && props.working.has(claim.id);
+  const claimWords = claim
+    ? [claimText(tw, claim, props.me), ...(claim.client_name ? [workText(tw, claim.client_name, working)] : [])]
+    : [];
   return (
     <span id={props.id} className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       {labels.length > 0 && (
@@ -124,20 +131,32 @@ export function TileDetails(props: {
       )}
       {claim && (
         <span
-          className={`inline-flex min-w-0 items-center gap-1 ${claim.client_name ? 'text-agent' : ''}`}
-          title={claimText(tw, claim, props.me)}
+          className={`inline-flex min-w-0 items-center ${working ? 'gap-1.5 font-medium text-agent' : 'gap-1'}`}
+          title={claimWords.join(', ')}
         >
-          {claim.client_name ? (
+          {working ? (
+            <WorkingDot />
+          ) : claim.client_name ? (
             <Bot aria-hidden="true" className="size-3.5 shrink-0" />
           ) : (
             <Hand aria-hidden="true" className="size-3.5 shrink-0" />
           )}
-          <span aria-hidden="true" className="truncate">
-            {claim.client_name
-              ? t('tile.claimedVia', { client: clientShortName(claim.client_name) })
-              : t('tile.claimedBy', { holder: claimHolder(tw, claim, props.me) })}
-          </span>
-          <span className="sr-only">{claimText(tw, claim, props.me)},</span>
+          {claim.client_name ? (
+            // The name shortens where the tile is narrow, never the state.
+            <span aria-hidden="true" className="inline-flex min-w-0 gap-1">
+              <Trans
+                t={t}
+                i18nKey={working ? 'tile.working' : 'tile.quiet'}
+                values={{ client: clientShortName(claim.client_name) }}
+                components={{ name: <span className="truncate" />, state: <span className="shrink-0" /> }}
+              />
+            </span>
+          ) : (
+            <span aria-hidden="true" className="truncate">
+              {t('tile.claimedBy', { holder: claimHolder(tw, claim, props.me) })}
+            </span>
+          )}
+          <span className="sr-only">{claimWords.join(', ')},</span>
         </span>
       )}
       {waiting > 0 && (

@@ -94,7 +94,8 @@ export default {
     criteria: 'Critères remplis\u00a0: {{met}} sur {{total}},',
     checklist: 'Liste de contrôle\u00a0: {{done}} sur {{total}},',
     assigned: 'Assignée à {{name}},',
-    claimedVia: 'Prise en charge via {{client}}',
+    working: '<name>{{client}}</name><state>travaille</state>',
+    quiet: '<name>{{client}},</name><state>sans activité</state>',
     claimedBy: 'Prise en charge par {{holder}}',
   },
   filter: {

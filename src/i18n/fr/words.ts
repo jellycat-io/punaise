@@ -48,6 +48,12 @@ export default {
     you: 'vous',
     text: 'Prise en charge par {{holder}} depuis {{since}}, jusqu’à {{until}}',
     textVia: 'Prise en charge par {{holder}} via {{client}} depuis {{since}}, jusqu’à {{until}}',
+    working: '{{client}} travaille',
+    quiet: '{{client}}, sans activité',
+    activeAt: 'Dernière activité à {{time}}',
+    activeOn: 'Dernière activité le {{date}} à {{time}}',
+    quietSince: 'Aucune activité depuis {{time}}',
+    quietSinceDay: 'Aucune activité depuis le {{date}} à {{time}}',
   },
   milestone: {
     noDone: 'Aucune colonne des cartes terminées',

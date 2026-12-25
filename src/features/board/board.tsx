@@ -57,7 +57,9 @@ import { boardBridge, type BoardBridge } from './board-bridge.ts';
 import { CardPanel } from './card-panel.tsx';
 import { useDoneCheck } from './done-check.tsx';
 import { useBoard } from './use-board.ts';
+import { lastActive } from '@/domain/agent-work.ts';
 import { useToday } from './use-today.ts';
+import { useWorkingClaims } from './use-working-claims.ts';
 import {
   cardTargetAt,
   columnTargetAt,
@@ -159,7 +161,14 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   // The card whose sheet is mounted: it outlives the card's URL until the sheet has slid out.
   const [shown, setShown] = useState(cardId);
   if (cardId && cardId !== shown) setShown(cardId);
-  const shownCard = shown && data?.open?.id === shown ? data.open : null;
+  const opened = shown && data?.open?.id === shown ? data.open : null;
+  // The sheet shows the board's row of its claim, as the tile does: a renewal sends no event, so the
+  // two may have been read at different times, and useBoard gives the board the later read.
+  const claims = data?.claims ?? [];
+  const heldBy = opened?.claim ? (claims.find((k) => k.id === opened.claim?.id) ?? opened.claim) : null;
+  const shownCard = opened && opened.claim !== heldBy ? { ...opened, claim: heldBy } : opened;
+  const working = useWorkingClaims(heldBy && !claims.includes(heldBy) ? [...claims, heldBy] : claims);
+  const work = heldBy ? { working: working.has(heldBy.id), lastActive: lastActive(heldBy) } : null;
 
   // Closing a card puts focus on its tile a frame later; a card opened before then keeps it.
   const tileFocus = useRef(0);
@@ -581,7 +590,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 members={data.members}
                 labels={data.labels}
                 milestones={data.milestones}
-                claims={data.claims}
+                claims={claims}
+                working={working}
                 me={data.me.id}
                 today={today}
                 hidden={columnDrag.drag?.id === column.id}
@@ -679,7 +689,8 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 milestones={data.milestones}
                 today={today}
                 inDoneColumn={data.columns.some((c) => c.done && c.id === dragged.column_id)}
-                claim={data.claims.find((k) => k.card_id === dragged.id)}
+                claim={claims.find((k) => k.card_id === dragged.id)}
+                working={working}
                 me={data.me.id}
               />
             </div>
@@ -699,6 +710,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           labels={data.labels}
           milestones={data.milestones}
           me={data.me.id}
+          work={work}
           repository={data.workspace.repository}
           cards={data.cards}
           cardHref={(id) => cardPath(workspaceId, id, query)}
@@ -742,6 +754,8 @@ function BoardColumn(props: {
   labels: Label[];
   milestones: Milestone[];
   claims: Claim[];
+  /** The ids of the claims whose agent is at work. */
+  working: ReadonlySet<string>;
   me: string;
   /** The viewer's local date, `YYYY-MM-DD`, for overdue. */
   today: string;
@@ -877,6 +891,7 @@ function BoardColumn(props: {
                   today={props.today}
                   inDoneColumn={props.column.done}
                   claim={props.claims.find((k) => k.card_id === card.id)}
+                  working={props.working}
                   me={props.me}
                 />
               </button>

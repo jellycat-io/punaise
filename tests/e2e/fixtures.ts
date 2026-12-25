@@ -63,8 +63,11 @@ export async function signIn(page: Page, person: Person): Promise<void> {
   );
 }
 
-/** Scans the page as it stands for WCAG 2.2 AA (and the A and AA criteria before it); any violation fails. */
-export async function expectAccessible(page: Page, label: string): Promise<void> {
+/**
+ * Scans the page as it stands for WCAG 2.2 AA (and the A and AA criteria before it); any violation
+ * fails, but for the axe rules in `except`, which the caller explains.
+ */
+export async function expectAccessible(page: Page, label: string, except: string[] = []): Promise<void> {
   // A sheet or tooltip fading in is half transparent: the scan reads the page once it has settled.
   // Base UI starts a transition a frame after the element shows, so the wait begins two frames
   // later, and goes on until no finite animation runs (one may start as another ends). A paused
@@ -123,6 +126,7 @@ export async function expectAccessible(page: Page, label: string): Promise<void>
     const results = await new AxeBuilder({ page })
       .exclude('[data-base-ui-focus-guard]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
+      .disableRules(except)
       .analyze();
     const nodes = results.violations.flatMap((v) =>
       v.nodes.map((n) => ({

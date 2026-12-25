@@ -38,7 +38,7 @@ import { supabase } from '@/lib/supabase.ts';
 import { when } from './activity-words.ts';
 import { CardActivity, Who } from './card-activity.tsx';
 import { CardChecklist } from './card-checklist.tsx';
-import { CardClaim } from './card-claim.tsx';
+import { CardClaim, type AgentWork } from './card-claim.tsx';
 import { CardDependencies } from './card-dependencies.tsx';
 import { CardBlock, CardDetails, PropertyRow } from './card-details.tsx';
 import { useCardSaver } from './card-saver.ts';
@@ -88,6 +88,8 @@ export function CardPanel(props: {
   milestones: Milestone[];
   /** Who is looking: a claim of their own reads "you". */
   me: string;
+  /** The state of whoever holds the card, as its tile shows it. */
+  work: AgentWork | null;
   /** The workspace's GitHub repository, `owner/name`, if its owner named one. */
   repository: string | null;
   /** The board's live cards, for the dependency picker. */
@@ -122,6 +124,9 @@ export function CardPanel(props: {
   const [kept, setKept] = useState(props.card);
   if (props.card && props.card !== kept) setKept(props.card);
   const card = props.card ?? kept;
+  const [keptWork, setKeptWork] = useState(props.work);
+  if (props.card && props.work !== keptWork) setKeptWork(props.work);
+  const work = props.card ? props.work : keptWork;
   // Asked of the kept card, so the Delete button stays while the sheet slides out.
   const mayDelete = card ? props.canDelete(card) : false;
 
@@ -471,7 +476,7 @@ export function CardPanel(props: {
                   </div>
                 </PropertyRow>
                 <PropertyRow label={t('sheet.claim')} top>
-                  <CardClaim card={card} me={props.me} onError={setError} />
+                  <CardClaim card={card} work={work} me={props.me} onError={setError} />
                 </PropertyRow>
                 <CardDetails
                   card={card}

@@ -31,10 +31,11 @@ export function PrivacyNoticeFr() {
           </li>
           <li>
             Vos prises en charge&nbsp;: la carte sur laquelle vous ou l’un de vos clients MCP travaillez, depuis quand
-            et jusqu’à quand. Pour éviter que deux sessions travaillent sur la même carte. Une prise en charge est
-            supprimée quand elle est libérée ou reprise, quand vous quittez son espace de travail, quand la carte est
-            terminée ou archivée et, une fois expirée, à la prochaine prise de carte dans son espace de travail&#8239;;
-            elle est aussi supprimée avec la carte ou avec votre compte. Même base légale.
+            et jusqu’à quand. Pour éviter que deux sessions travaillent sur la même carte et pour montrer aux membres de
+            l’espace de travail quand le client a été actif pour la dernière fois. Une prise en charge est supprimée
+            quand elle est libérée ou reprise, quand vous quittez son espace de travail, quand la carte est terminée ou
+            archivée et, une fois expirée, à la prochaine prise de carte dans son espace de travail&#8239;; elle est
+            aussi supprimée avec la carte ou avec votre compte. Même base légale.
           </li>
           <li>
             Vos notifications&nbsp;: déduites du journal d’activité, et l’indication de celles que vous avez lues. Pour

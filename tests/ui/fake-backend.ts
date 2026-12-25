@@ -12,6 +12,7 @@ import type {
   Card,
   CardDetail,
   ChecklistItem,
+  Claim,
   Column,
   Label,
   LabelColor,
@@ -77,6 +78,8 @@ export const backend = {
   refuseNext: null as Error | null,
   labels: [] as Label[],
   milestones: [] as MilestoneWithProgress[],
+  /** The workspace's live claims. */
+  claims: [] as Claim[],
   /** The person's unread notifications, and how often the count was loaded. */
   unread: 0,
   notificationLoads: 0,
@@ -121,6 +124,7 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.refuseNext = null;
   backend.labels = [];
   backend.milestones = [];
+  backend.claims = [];
   backend.holdWrites = false;
   backend.loseNextAnswer = false;
   backend.unread = 0;
@@ -350,7 +354,7 @@ mock.module('@/db/board.ts', () => ({
       found.repository = repository;
       return structuredClone(found);
     }),
-  listClaims: async () => [],
+  listClaims: async () => structuredClone(backend.claims),
   listArchivedCards: async () => structuredClone(backend.archived),
   restoreCard: (_db: unknown, cardId: string, columnId?: string) =>
     write('restoreCard', [cardId, columnId], () => {

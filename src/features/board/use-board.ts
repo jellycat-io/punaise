@@ -5,6 +5,7 @@ import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { CardDetail } from '@/db/board.ts';
 import { useMe } from '@/app/me.ts';
+import { fresher } from '@/domain/agent-work.ts';
 import { claimWait } from '@/domain/claim-expiry.ts';
 import { dismissNotice, notifyError } from '@/lib/notify.ts';
 import {
@@ -66,15 +67,29 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   }, [stale, t]);
   useEffect(() => () => dismissNotice(REFRESH_FAILED), []);
 
+  // A renewal sends no event, so the open card may have read a claim later than the board did: the
+  // board takes that read, and keeps it once the card closes.
+  const opened = card.data?.claim;
+  useEffect(() => {
+    const held = client.getQueryData<Board>(keys.board(workspaceId));
+    if (!opened || !held?.claims.some((k) => k.id === opened.id && fresher(k, opened) === opened)) return;
+    client.setQueryData<Board>(keys.board(workspaceId), {
+      ...held,
+      claims: held.claims.map((k) => (k.id === opened.id ? opened : k)),
+    });
+  }, [opened, client, workspaceId]);
+
   // A timer, not a query interval: it fires in a hidden tab too, and refreshes the open card's
   // claim with the board's, after any pending move.
   const claims = board.data?.claims;
+  // Claims that came back unchanged are the same object, so each load sets the timer again.
+  const loadedAt = board.dataUpdatedAt;
   useEffect(() => {
-    const wait = claimWait(claims);
+    const wait = loadedAt ? claimWait(claims) : false;
     if (wait === false) return;
     const timer = setTimeout(() => void refreshBoard(client, workspaceId), wait);
     return () => clearTimeout(timer);
-  }, [claims, client, workspaceId]);
+  }, [claims, loadedAt, client, workspaceId]);
 
   /**
    * The board as the cache holds it now, every move drawn so far included: a handler reads it

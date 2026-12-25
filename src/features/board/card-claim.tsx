@@ -16,18 +16,24 @@ import {
 import { Button } from '@/components/ui/button';
 import { claimCardOnWeb, releaseClaim, takeOverClaim, type CardDetail } from '@/db/board.ts';
 import { clientShortName } from '@/domain/clients.ts';
-import { claimHolder, claimText, ownWebClaim } from '@/domain/claim-words.ts';
+import { activeText, claimHolder, claimText, ownWebClaim, workText } from '@/domain/claim-words.ts';
 import { moment } from '@/domain/when.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { useCardWrite } from '@/query/card.ts';
 import { claimAsk } from './board-bridge.ts';
+import { WorkingDot } from './working-dot.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
+
+/** Whether the agent holding a card is at work, and when it was last active, in milliseconds. */
+export type AgentWork = { working: boolean; lastActive: number };
 
 type Ask = 'release' | 'take-over' | null;
 
 export function CardClaim(props: {
   card: CardDetail;
+  /** The state of whoever holds the card, shown for an agent; null when no one does. */
+  work: AgentWork | null;
   me: string;
   /** A refusal, said in the sheet's alert. */
   onError: (message: string | null) => void;
@@ -92,12 +98,23 @@ export function CardClaim(props: {
   const session = claim.client_name ? clientShortName(claim.client_name) : t('claim.webSession', { holder });
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <p
-        className={`min-w-0 flex-1 basis-60 ${claim.client_name ? 'text-agent' : ''}`}
-        title={t('claim.until', { time: moment(tw, claim.expires_at) })}
-      >
-        {text}
-      </p>
+      <div className="min-w-0 flex-1 basis-60 space-y-2">
+        <p
+          className={claim.client_name ? 'text-agent' : undefined}
+          title={t('claim.until', { time: moment(tw, claim.expires_at) })}
+        >
+          {text}
+        </p>
+        {claim.client_name && props.work && (
+          <div className="text-muted-foreground">
+            <p className={props.work.working ? 'flex items-center gap-1.5 font-medium text-agent' : undefined}>
+              {props.work.working && <WorkingDot />}
+              {workText(tw, claim.client_name, props.work.working)}
+            </p>
+            <p>{activeText(tw, props.work.lastActive, props.work.working)}</p>
+          </div>
+        )}
+      </div>
       <div className="flex flex-wrap gap-2">
         {own ? (
           <Button
