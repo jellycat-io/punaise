@@ -2163,14 +2163,22 @@ with the person's own client. The design is `docs/plans/data-layer.md`, which th
 A save whose answer is lost can be tried again without adding a second row (the owner's ruling,
 "everything"). Each addition sends its new row's id, minted at the first submit and kept until the
 addition is confirmed made or its field is emptied (a row on the board is no confirmation: the
-board shows a row whose answer was lost); the database returns the caller's own row for an id already used, with
-nothing written (`supabase/migrations/20261225010000_retry_safe_additions.sql`, `src/lib/attempt.ts`).
+board shows a row whose answer was lost); the database returns the caller's own row for an id
+already used, with nothing written (`supabase/migrations/20261225010000_retry_safe_additions.sql`, `src/lib/attempt.ts`).
 
-- **Edited before the retry** — the retry returns the row the first try made, and the web updates
-  only the fields the person changed since, and only where the stored field still holds what the
-  first try sent: a field someone else changed meanwhile stays theirs (the owner's design check).
-- **Comments** — a comment has no edit, so an edited comment stays in the box, with "Your earlier
-  version was posted.", for the person to post or not (the owner's ruling).
+- **Edited before the retry** — when the retry returns the row the first try made and the draft
+  has changed since in any field, that row stays as it is: the draft stays in its field, with
+  focus, under a new id, and "Your earlier version was added. This one is still in the field." is
+  said politely, for the person to add it as a row of its own or not. It holds for cards, columns,
+  checklist items, comments, labels, milestones and workspaces; a draft unchanged since the first
+  try is a plain success, whoever edited the row meanwhile (the owner's ruling, "never rename,
+  tell them"). A label whose colour alone, or a milestone whose date alone, changed meets the
+  first try's name on the next submit and is refused there, names being unique in a workspace;
+  the message has said the first exists.
+- **The palette** — it keeps no draft, so a pin not known to be made, still out or failed, keeps
+  its attempt for the palette's next opening only: a pin of the same title chosen then is the
+  retry; any other command, or an opening closed with none, ends it, and a later pin of that title
+  is a card of its own. Its pins share one attempt per board.
 - **Links and dependencies** — on the web's retry, one already there counts as made, whoever added
   it (the owner's ruling); agents keep the refusal that tells them it was there.
 - **Claims** — the web's own live claim (the same person, no OAuth client) counts as the claim
@@ -2182,16 +2190,9 @@ nothing written (`supabase/migrations/20261225010000_retry_safe_additions.sql`, 
 - **Column authors** — columns record who made them, as every other authored row does: set to
   null when the account goes, in the export and the privacy notice; columns made before have none
   (the owner's design check). An update may not change the author, only the set null that follows
-  the account's deletion, as for labels (`20261225020000_column_author_guard.sql`). Recording the OAuth client on cards and columns is out of scope (the
-  owner's ruling).
+  the account's deletion, as for labels (`20261225020000_column_author_guard.sql`). Recording the
+  OAuth client on cards and columns is out of scope (the owner's ruling).
 - **A retry and write rights** — a retry returns the caller's own row without checking that they
   may still write there (a member made a viewer, a client whose grant lost the write, an agent
   retrying `create_workspace` for a workspace made on the web): nothing is written and nothing
   unreadable is shown, so success is the answer (the dispatch's ruling).
-
-Still open:
-
-- After a lost answer, text replaced in the field without emptying it reads as an edit, so the
-  row the first try made takes the new text instead of a second row being made; the web cannot
-  tell a fixed typo from a new idea. A palette pin keeps its attempt by title for as long as the
-  board is open. Whether either should change is the owner's call.
