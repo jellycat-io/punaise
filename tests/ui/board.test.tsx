@@ -3,6 +3,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import type { BoardCard, CardDetail } from '@/db/board.ts';
 import { backend, card, column, ME, release, releaseNext, seed, WORKSPACE_ID } from './fake-backend.ts';
 import { channels } from './fake-supabase.ts';
 
@@ -14,16 +16,18 @@ const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { MeContext } = await import('@/app/me.ts');
 const { refused } = await import('@/db/refusal.ts');
 const { realtimeTrouble } = await import('@/query/realtime.ts');
+const { useCardWrite } = await import('@/query/card.ts');
 
 const backlog = column('Backlog', 1);
 const doing = column('Doing', 2);
 
-function renderBoard(cardId: string | null = null) {
+function renderBoard(cardId: string | null = null, beside: ReactNode = null) {
   render(
     <WithQuery>
       <MeContext value={ME.id}>
         <TooltipProvider>
           <Board workspaceId={WORKSPACE_ID} cardId={cardId} />
+          {beside}
         </TooltipProvider>
         <Toaster />
       </MeContext>
@@ -275,5 +279,41 @@ describe('a workspace that went', () => {
     await waitFor(() => expect(location.pathname).toBe('/'));
     expect(await screen.findByText('That workspace was deleted, or you are no longer a member.')).toBeInTheDocument();
     expect(screen.queryByText('That card was deleted, or you can no longer see it.')).not.toBeInTheDocument();
+  });
+});
+
+/** The card as its sheet reads it, with nothing on it yet. */
+const detailOf = (boardCard: BoardCard): CardDetail => ({
+  ...boardCard,
+  column: { id: backlog.id, name: backlog.name },
+  claim: null,
+  labels: [],
+  checklist: [],
+  criteria: [],
+  comments: [],
+  links: [],
+  activity: [],
+});
+
+describe('the card sheet', () => {
+  test('a palette change shows its refusal in the sheet, even with a later one pending, and a success clears it', async () => {
+    const fix = backend.cards.find((c) => c.title === 'Fix login');
+    if (!fix) throw new Error('no card');
+    backend.details.set(fix.id, detailOf(fix));
+    let paletteWrite: ReturnType<typeof useCardWrite>['write'] | null = null;
+    function Palette() {
+      paletteWrite = useCardWrite(WORKSPACE_ID, fix!.id, { from: 'palette' }).write;
+      return null;
+    }
+    renderBoard(fix.id, <Palette />);
+    const sheet = await screen.findByRole('dialog', { name: 'Fix login' });
+    const later = Promise.withResolvers<void>();
+    await act(async () => {
+      void paletteWrite?.(() => Promise.reject(refused('update card', 'notGranted'))).catch(() => undefined);
+      void paletteWrite?.(() => later.promise);
+    });
+    expect(await within(sheet).findByText(/not granted/i, { selector: '[role=alert]' })).toBeInTheDocument();
+    await act(async () => later.resolve());
+    await waitFor(() => expect(within(sheet).queryByText(/not granted/i)).toBeNull());
   });
 });

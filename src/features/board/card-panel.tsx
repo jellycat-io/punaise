@@ -42,6 +42,8 @@ import { CardClaim } from './card-claim.tsx';
 import { CardDependencies } from './card-dependencies.tsx';
 import { CardBlock, CardDetails, PropertyRow } from './card-details.tsx';
 import { useCardSaver } from './card-saver.ts';
+import { cardWriteKey, useCardWrite, type CardWriteMeta } from '@/query/card.ts';
+import { useMutationState } from '@tanstack/react-query';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
 import { SheetSection } from './sheet-section.tsx';
@@ -69,6 +71,7 @@ function blurActive() {
  * the board keeps it mounted while `open` is false, until `onClosed` says the exit has played.
  */
 export function CardPanel(props: {
+  workspaceId: string;
   cardId: string;
   open: boolean;
   card: CardDetail | null;
@@ -97,7 +100,6 @@ export function CardPanel(props: {
   place: { index: number; count: number } | null;
   /** Moves the card one place up or down its column. */
   onShift: (by: 'up' | 'down') => void;
-  onChanged: () => Promise<void>;
   onClose: () => void;
   /** The exit animation is over: the board may unmount the panel. */
   onClosed: () => void;
@@ -122,6 +124,24 @@ export function CardPanel(props: {
     return () => cancelAnimationFrame(raf);
   }, []);
   const [error, setError] = useState<string | null>(null);
+  const { write } = useCardWrite(props.workspaceId, props.cardId);
+  // A field the palette changes is the sheet's as much as its own rows': its refusal shows in the
+  // sheet's alert, and its success clears one. The last one settled counts, so a later one still
+  // pending never hides a refusal.
+  const fromPalette = useMutationState({
+    filters: {
+      mutationKey: cardWriteKey(props.workspaceId, props.cardId),
+      predicate: (m) =>
+        (m.meta as CardWriteMeta | undefined)?.from === 'palette' &&
+        (m.state.status === 'success' || m.state.status === 'error'),
+    },
+    select: (m) => ({ id: m.mutationId, error: m.state.status === 'error' ? m.state.error : null }),
+  }).at(-1);
+  const [paletteSeen, setPaletteSeen] = useState(fromPalette?.id);
+  if (fromPalette && fromPalette.id !== paletteSeen) {
+    setPaletteSeen(fromPalette.id);
+    setError(fromPalette.error ? sayError(fromPalette.error) : null);
+  }
   const [comment, setCommentState] = useState(() => drafts.get(props.cardId) ?? '');
   const [description, setDescription] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
@@ -147,30 +167,25 @@ export function CardPanel(props: {
   async function submitComment(event: FormEvent) {
     event.preventDefault();
     if (!card || !comment.trim()) return;
-    try {
-      await addComment(supabase, card.id, comment.trim());
+    const body = comment.trim();
+    await write(async () => {
+      await addComment(supabase, card.id, body);
       setComment('');
       setError(null);
       notifySuccess(t('comments.posted'));
       // The emptied box disables the button that had focus: focus stays in the form instead.
       commentBox.current?.focus();
-      await props.onChanged();
-    } catch (e) {
-      setError(sayError(e));
-    }
+    }).catch((e: unknown) => setError(sayError(e)));
   }
 
   async function saveDescription() {
     if (description === null || !card || description === card.description) return setDescription(null);
-    try {
+    await write(async () => {
       await updateCard(supabase, card.id, { description });
       setDescription(null);
       setError(null);
       notifySuccess(t('sheet.descriptionSaved'));
-      await props.onChanged();
-    } catch (e) {
-      setError(sayError(e));
-    }
+    }).catch((e: unknown) => setError(sayError(e)));
   }
 
   // One request at a time: a double click would archive twice and offer two Undos. The button
@@ -199,15 +214,16 @@ export function CardPanel(props: {
         setError(t('sheet.chooseRestore'));
         return;
       }
-      await restoreCard(supabase, card.id, card.column_id ? undefined : (restoreTo ?? undefined));
-      setError(null);
-      const column = card.column ?? props.columns.find((c) => c.id === restoreTo);
-      notifySuccess(
-        column
-          ? t('sheet.restoredTo', { title: card.title, column: column.name })
-          : t('sheet.restored', { title: card.title }),
-      );
-      await props.onChanged();
+      await write(async () => {
+        await restoreCard(supabase, card.id, card.column_id ? undefined : (restoreTo ?? undefined));
+        setError(null);
+        const column = card.column ?? props.columns.find((c) => c.id === restoreTo);
+        notifySuccess(
+          column
+            ? t('sheet.restoredTo', { title: card.title, column: column.name })
+            : t('sheet.restored', { title: card.title }),
+        );
+      });
     } catch (e) {
       setError(sayError(e));
     } finally {
@@ -262,7 +278,7 @@ export function CardPanel(props: {
     </Sheet>
   );
 
-  const saver = useCardSaver(props.cardId, props.onChanged, setError);
+  const saver = useCardSaver(props.workspaceId, props.cardId, setError);
   const rowsId = useId();
 
   return frame(
@@ -432,7 +448,7 @@ export function CardPanel(props: {
                   </div>
                 </PropertyRow>
                 <PropertyRow label={t('sheet.claim')} top>
-                  <CardClaim card={card} me={props.me} onChanged={props.onChanged} onError={setError} />
+                  <CardClaim card={card} me={props.me} onError={setError} />
                 </PropertyRow>
                 <CardDetails
                   card={card}
@@ -450,7 +466,6 @@ export function CardPanel(props: {
                 columns={props.columns}
                 cardHref={props.cardHref}
                 onOpen={props.onOpenCard}
-                onChanged={props.onChanged}
                 onError={setError}
               >
                 <CardBlock card={card} saver={saver} />
@@ -470,14 +485,19 @@ export function CardPanel(props: {
                 />
               </SheetSection>
               <CardChecklist
+                workspaceId={props.workspaceId}
                 cardId={card.id}
                 kind="criterion"
                 items={card.criteria}
-                onChanged={props.onChanged}
                 onError={setError}
               />
-              <CardChecklist cardId={card.id} items={card.checklist} onChanged={props.onChanged} onError={setError} />
-              <CardLinks cardId={card.id} links={card.links} onChanged={props.onChanged} />
+              <CardChecklist
+                workspaceId={props.workspaceId}
+                cardId={card.id}
+                items={card.checklist}
+                onError={setError}
+              />
+              <CardLinks workspaceId={props.workspaceId} cardId={card.id} links={card.links} />
             </div>
 
             <Tabs defaultValue="comments" className="gap-3 px-5 pt-6 lg:col-start-1 lg:row-start-2">

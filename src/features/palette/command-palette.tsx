@@ -32,7 +32,8 @@ import {
 import { viewSearch } from '@/domain/card-filter.ts';
 import { ownWebClaim } from '@/domain/claim-words.ts';
 import { priorityLabel } from '@/domain/card-words.ts';
-import { boardBridge, cardFieldSave, claimAsk } from '@/features/board/board-bridge.ts';
+import { boardBridge, claimAsk } from '@/features/board/board-bridge.ts';
+import { useCardWrite } from '@/query/card.ts';
 import { useToday } from '@/features/board/use-today.ts';
 import { setTheme, useTheme } from '@/features/theme-store.ts';
 import { announceSuccess, notifyError } from '@/lib/notify.ts';
@@ -74,6 +75,8 @@ export function CommandPalette({ userId }: { userId: string }) {
   const { t: tw } = useTranslation('words');
   const open = overlay.use() === 'palette';
   const bridge = boardBridge.use();
+  const { write: writeCard } = useCardWrite(bridge?.workspaceId ?? '', bridge?.card?.id ?? '');
+  const { write: writeField } = useCardWrite(bridge?.workspaceId ?? '', bridge?.card?.id ?? '', { from: 'palette' });
   const theme = useTheme();
   const { workspaces } = useWorkspaces();
   const today = useToday();
@@ -230,14 +233,17 @@ export function CommandPalette({ userId }: { userId: string }) {
 
   async function perform(action: CommandAction) {
     const card = bridge?.card;
-    /** A field of the open card, saved and said as the card sheet's own field says it. */
+    /**
+     * A field of the open card, saved and said as the card sheet's own field says it: in the card's
+     * one order, after a field the palette's opening blurred (the reason before the unblock).
+     */
     const save = async (fields: CardFields, words: string) => {
       if (!bridge || !card) return;
-      const sheet = cardFieldSave.get();
-      if (sheet?.cardId === card.id) return sheet.save(fields, words);
-      await updateCard(supabase, card.id, fields);
-      announceSuccess(words);
-      await bridge.reload();
+      // The open sheet shows a refusal in its own alert.
+      await writeField(async () => {
+        await updateCard(supabase, card.id, fields);
+        announceSuccess(words);
+      }).catch(() => undefined);
     };
     switch (action.type) {
       case 'open-workspace':
@@ -257,9 +263,10 @@ export function CommandPalette({ userId }: { userId: string }) {
         return bridge?.archiveCard();
       case 'claim-card': {
         if (!bridge || !card) return;
-        await (action.claim ? claimCard(supabase, card.id) : releaseClaim(supabase, card.id));
-        announceSuccess(action.claim ? t('palette.claimed') : t('palette.released'));
-        return bridge.reload();
+        return writeCard(async () => {
+          await (action.claim ? claimCard(supabase, card.id) : releaseClaim(supabase, card.id));
+          announceSuccess(action.claim ? t('palette.claimed') : t('palette.released'));
+        });
       }
       case 'confirm-claim':
         if (card) claimAsk.set({ cardId: card.id, ask: action.ask });

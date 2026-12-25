@@ -19,6 +19,7 @@ import { claimHolder, claimText, ownWebClaim } from '@/domain/claim-words.ts';
 import { moment } from '@/domain/when.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { useCardWrite } from '@/query/card.ts';
 import { claimAsk } from './board-bridge.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
 
@@ -27,7 +28,6 @@ type Ask = 'release' | 'take-over' | null;
 export function CardClaim(props: {
   card: CardDetail;
   me: string;
-  onChanged: () => Promise<void>;
   /** A refusal, said in the sheet's alert. */
   onError: (message: string | null) => void;
 }) {
@@ -46,25 +46,23 @@ export function CardClaim(props: {
     setAsking(null);
     claimAsk.set(null);
   };
-  const [busy, setBusy] = useState(false);
+  const { write, pending: busy } = useCardWrite(card.workspace_id, card.id);
   const firstButton = useRef<HTMLButtonElement>(null);
   const archived = card.archived_at !== null;
 
   async function act(change: () => Promise<unknown>, said: string) {
     if (busy) return;
-    setBusy(true);
     try {
-      await change();
-      props.onError(null);
-      announceSuccess(said);
-      close();
-      await props.onChanged();
+      await write(async () => {
+        await change();
+        props.onError(null);
+        announceSuccess(said);
+        close();
+      });
     } catch (e) {
       close();
       props.onError(sayError(e));
-      await props.onChanged();
     } finally {
-      setBusy(false);
       requestAnimationFrame(() => firstButton.current?.focus());
     }
   }

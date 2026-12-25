@@ -24,6 +24,7 @@ import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { SheetSection } from './sheet-section.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { useCardWrite } from '@/query/card.ts';
 
 type Side = 'blocked_by' | 'blocks';
 
@@ -49,7 +50,6 @@ export function CardDependencies(props: {
   /** The board link of a card, kept in the board's view. */
   cardHref: (cardId: string) => string;
   onOpen: (cardId: string) => void;
-  onChanged: () => Promise<void>;
   /** A refusal, said in the sheet's alert. */
   onError: (message: string | null) => void;
   /** What comes first under the heading: the card's own block. */
@@ -82,7 +82,7 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
   const items = card[side];
   const ids = { heading: useId(), note: useId() };
   const [picking, setPicking] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const { write, pending: busy } = useCardWrite(card.workspace_id, card.id);
   const addButton = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLHeadingElement>(null);
@@ -101,28 +101,27 @@ function DependencyList(props: Parameters<typeof CardDependencies>[0] & { side: 
 
   /**
    * Runs one change at a time, `done` as soon as it went through, and stays busy until the board
-   * is refetched, so no pick or remove works on rows older than the change. True when it went
-   * through. The board's reload reports its own failures and never rejects.
+   * is refetched, so no pick or remove works on rows older than the change. A refusal changed
+   * nothing: the list is free again at once, while the refetch that follows it runs. True when it
+   * went through.
    */
   async function change(run: () => Promise<void>, said: string, done?: () => void): Promise<boolean> {
     if (busy) {
       announceSuccess(t('dependencies.stillSaving'));
       return false;
     }
-    setBusy(true);
-    let made = false;
-    try {
+    return write(async () => {
       await run();
-      made = true;
       props.onError(null);
       announceSuccess(said);
       done?.();
-    } catch (e) {
-      props.onError(sayError(e));
-    }
-    await props.onChanged();
-    setBusy(false);
-    return made;
+    }).then(
+      () => true,
+      (e: unknown) => {
+        props.onError(sayError(e));
+        return false;
+      },
+    );
   }
 
   // The picker closes as soon as the link is made, so its final focus finds the add button, never

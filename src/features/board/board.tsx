@@ -362,7 +362,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             await pin(column, title);
           },
           changeView,
-          reload,
         }
       : null;
   useEffect(() => boardBridge.set(bridge));
@@ -651,6 +650,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
       {shown && (
         <CardPanel
           key={shown}
+          workspaceId={workspaceId}
           cardId={shown}
           open={cardId === shown}
           onClosed={() => setShown(null)}
@@ -680,7 +680,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             const column = columnById(columnId);
             if (card && column) void move(card, column);
           }}
-          onChanged={reload}
           onClose={() => {
             navigate(board);
             tileFocus.current = focusCard(shown, headingId);

@@ -1,7 +1,7 @@
 // The card sheet's properties: label-left rows for priority, assignee, milestone, due date and
 // labels, and the block with its reason, which sits with the dependencies. Each field saves on its
 // own (the date and the reason when they lose focus) and says what changed through the polite live
-// region, as reorders do, with no toast. Every save goes through the sheet's queue (card-saver.ts).
+// region, as reorders do, with no toast. Every save is a write of the card, in its one order (card-saver.ts).
 import { Plus, X } from 'lucide-react';
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';

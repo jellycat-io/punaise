@@ -28,6 +28,7 @@ import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { SheetSection } from './sheet-section.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
+import { useCardWrite } from '@/query/card.ts';
 
 const described = (link: CardLink) => `${linkLabel(link)} · PR`;
 
@@ -89,7 +90,7 @@ function changeWords(
   return null;
 }
 
-export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged: () => Promise<void> }) {
+export function CardLinks(props: { workspaceId: string; cardId: string; links: CardLink[] }) {
   const sayError = useErrorMessage();
   const { t } = useTranslation('card');
   const { t: tw } = useTranslation('words');
@@ -100,6 +101,7 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
   const shown = useRef<{ card: string; byLink: Map<string, CardLink['status']> } | null>(null);
   const [error, setError] = useState<{ message: string; field: boolean } | null>(null);
   const field = useRef<HTMLInputElement>(null);
+  const { write } = useCardWrite(props.workspaceId, cardId);
   const ids = { heading: useId(), field: useId(), error: useId() };
 
   useEffect(() => {
@@ -133,11 +135,12 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
     const parsed = parseGithubLink(url);
     if (!parsed.ok) return setError({ message: refusalWords(tw, parsed.refusal), field: true });
     try {
-      await addLink(supabase, props.cardId, parsed.link);
-      setUrl('');
-      setError(null);
-      notifySuccess(t('links.added', { link: linkLabel(parsed.link) }));
-      await props.onChanged();
+      await write(async () => {
+        await addLink(supabase, props.cardId, parsed.link);
+        setUrl('');
+        setError(null);
+        notifySuccess(t('links.added', { link: linkLabel(parsed.link) }));
+      });
       void askGithubRefresh({ card: cardId });
     } catch (e) {
       setError({ message: sayError(e), field: true });
@@ -145,16 +148,13 @@ export function CardLinks(props: { cardId: string; links: CardLink[]; onChanged:
   }
 
   async function remove(link: CardLink) {
-    try {
+    await write(async () => {
       await removeLink(supabase, link.id);
       setError(null);
       notifySuccess(t('links.removed', { link: described(link) }));
       // The button goes with its link, so focus moves to the field rather than to the page.
       field.current?.focus();
-      await props.onChanged();
-    } catch (e) {
-      setError({ message: sayError(e), field: false });
-    }
+    }).catch((e: unknown) => setError({ message: sayError(e), field: false }));
   }
 
   return (

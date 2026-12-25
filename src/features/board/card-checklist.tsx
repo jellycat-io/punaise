@@ -3,17 +3,9 @@
 // from its menu, and a field to add one; a met criterion also shows and takes its evidence. Saves
 // run one at a time and say what changed through the polite live region, as the Details do.
 import { ArrowDown, ArrowUp, Ellipsis, FileCheck, GripVertical, Trash2 } from 'lucide-react';
-import {
-  useId,
-  useLayoutEffect,
-  useRef,
-  useState,
-  type DragEvent,
-  type FormEvent,
-  type KeyboardEvent,
-  type RefObject,
-} from 'react';
+import { useId, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -36,6 +28,7 @@ import {
   moveChecklistItemBetween,
   removeChecklistItem,
   updateChecklistItem,
+  type CardDetail,
   type ChecklistItem,
   type ChecklistKind,
   type Evidence,
@@ -43,6 +36,8 @@ import {
 import { evidenceLabel, isEvidenceUrl } from '@/domain/criteria.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { useCardWrite } from '@/query/card.ts';
+import { keys } from '@/query/keys.ts';
 import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
 import { DROP_SLOT, itemTargetAt, useDrag, withSlot } from './use-drag.ts';
 import { SheetSection } from './sheet-section.tsx';
@@ -52,11 +47,11 @@ import { useErrorMessage } from '@/lib/errors.ts';
 const MAX = { task: CHECKLIST_MAX, criterion: CRITERIA_MAX } as const;
 
 export function CardChecklist(props: {
+  workspaceId: string;
   cardId: string;
   /** The checklist's tasks by default; `criterion` makes this the Acceptance criteria. */
   kind?: ChecklistKind;
   items: ChecklistItem[];
-  onChanged: () => Promise<void>;
   /** The database's refusal, shown by the sheet; null clears it. */
   onError: (message: string | null) => void;
 }) {
@@ -80,24 +75,25 @@ export function CardChecklist(props: {
   const addField = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   const done = items.filter((i) => i.done_at !== null).length;
-  // The items as last drawn: a queued save reads them when it runs, not when it was asked for,
-  // so a quick run of ticks or moves works from the result of the one before.
-  const latest = useRef(items);
-  useLayoutEffect(() => {
-    latest.current = items;
-  });
+  const client = useQueryClient();
+  const { write } = useCardWrite(props.workspaceId, props.cardId);
+  const listOf = (card: CardDetail | null | undefined) =>
+    card ? (kind === 'criterion' ? card.criteria : card.checklist) : null;
+  // The items as the card's last refresh left them: a queued save reads them when it runs, not
+  // when it was asked for, so a quick run of ticks or moves works from the result of the one before.
+  const latest = () =>
+    listOf(client.getQueryData<CardDetail | null>(keys.card(props.workspaceId, props.cardId))) ?? items;
   const progress = () => {
-    const now = latest.current;
+    const now = latest();
     return words.progress(now.filter((i) => i.done_at !== null).length, now.length);
   };
 
   /**
-   * Runs one save after the other, as the Details' do. `plan` sees the latest items and returns the
-   * write, or null when there is nothing left to do (the item is gone, already at an end). Once the
-   * sheet has redrawn, `said` is announced with the new items and `after` runs; neither after a
-   * failure. Focus held by an element the redraw moved is put back.
+   * Runs one save after the other, in the card's one order. `plan` sees the latest items and
+   * returns the write, or null when there is nothing left to do (the item is gone, already at an
+   * end). Once the sheet has redrawn, `said` is announced with the new items and `after` runs;
+   * neither after a failure. Focus held by an element the redraw moved is put back.
    */
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
   function enqueue(
     plan: (now: ChecklistItem[]) => (() => Promise<unknown>) | null,
     said: () => string,
@@ -105,29 +101,32 @@ export function CardChecklist(props: {
     // False when the caller shows the refusal itself (the evidence form), so it is said once.
     showRefusal = true,
   ): Promise<string | null> {
+    let focused: HTMLElement | null = null;
+    let wrote = false;
     // Resolves to the refusal's words, or null once written (or when there is nothing to write).
-    const run = queue.current.then(async () => {
-      const write = plan(latest.current);
-      if (!write) return null;
-      const focused = document.activeElement as HTMLElement | null;
-      try {
-        await write();
-      } catch (e) {
+    return write(async (card) => {
+      const change = plan(listOf(card) ?? []);
+      if (!change) return false;
+      focused = document.activeElement as HTMLElement | null;
+      await change();
+      wrote = true;
+    }).then(
+      async () => {
+        if (!wrote) return null;
+        props.onError(null);
+        await new Promise(requestAnimationFrame);
+        announceSuccess(said());
+        // Only when the redraw dropped focus to the page, never away from where the person went.
+        const dropped = document.activeElement === null || document.activeElement === document.body;
+        if (dropped && focused && focused !== document.body && focused.isConnected) focused.focus();
+        after?.();
+        return null;
+      },
+      (e: unknown) => {
         if (showRefusal) props.onError(sayError(e));
         return sayError(e);
-      }
-      props.onError(null);
-      await props.onChanged();
-      await new Promise(requestAnimationFrame);
-      announceSuccess(said());
-      // Only when the redraw dropped focus to the page, never away from where the person went.
-      const dropped = document.activeElement === null || document.activeElement === document.body;
-      if (dropped && focused && focused !== document.body && focused.isConnected) focused.focus();
-      after?.();
-      return null;
-    });
-    queue.current = run;
-    return run;
+      },
+    );
   }
 
   async function add(event: FormEvent) {
@@ -169,7 +168,7 @@ export function CardChecklist(props: {
   // A drop names the items it landed between, as drawn, so a save still queued ahead of it cannot
   // shift it: it lands below the same item, or above it, or not at all if both are gone.
   const itemDrag = useDrag('checklist-item', itemTargetAt, (id, target) => {
-    const drawn = latest.current.filter((i) => i.id !== id);
+    const drawn = latest().filter((i) => i.id !== id);
     const above = drawn[target.index - 1]?.id;
     const below = drawn[target.index]?.id;
     place(id, (_, others) => {

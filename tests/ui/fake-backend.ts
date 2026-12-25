@@ -5,7 +5,7 @@ import { mock } from 'bun:test';
 import { ME_ID } from './fake-supabase.ts';
 import * as real from '@/db/board.ts';
 import * as realNotifications from '@/db/notifications.ts';
-import type { BoardCard, Card, Column, Profile, Workspace } from '@/db/board.ts';
+import type { BoardCard, Card, CardDetail, Column, Profile, Workspace } from '@/db/board.ts';
 
 const actual = { ...real };
 const notificationsActual = { ...realNotifications };
@@ -66,6 +66,12 @@ export const backend = {
   notificationLoads: 0,
   /** While true, writes wait until `release()`; each lands in the order it was asked for. */
   holdWrites: false,
+  /** The cards a sheet can read, by id; any other is not found. */
+  details: new Map<string, CardDetail>(),
+  /** How often a card was read. */
+  cardLoads: 0,
+  /** While true, a card's read waits until `releaseReads()`. */
+  holdReads: false,
   /** How often the board's cards were loaded. */
   loads: 0,
   /** Called once, then cleared, at the next load of the board's cards. */
@@ -86,6 +92,10 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   held.length = 0;
   backend.onLoad = null;
   backend.loads = 0;
+  backend.details.clear();
+  backend.cardLoads = 0;
+  backend.holdReads = false;
+  heldReads.length = 0;
   backend.writes = [];
 }
 
@@ -98,6 +108,14 @@ export async function release(): Promise<void> {
   backend.holdWrites = false;
   for (let next = held.shift(); next; next = held.shift()) next();
   await Promise.resolve();
+}
+
+const heldReads: (() => void)[] = [];
+
+/** Lets every held read of a card answer. */
+export function releaseReads(): void {
+  backend.holdReads = false;
+  for (let next = heldReads.shift(); next; next = heldReads.shift()) next();
 }
 
 /** Lets the oldest held write land; the writes after it stay held. */
@@ -140,7 +158,12 @@ mock.module('@/db/board.ts', () => ({
   listLabels: async () => [],
   listMilestones: async () => [],
   listClaims: async () => [],
-  readCard: async () => Promise.reject(new real.NotFoundError('read card')),
+  readCard: async (_db: unknown, cardId: string) => {
+    backend.cardLoads += 1;
+    if (backend.holdReads) await new Promise<void>((resolve) => heldReads.push(resolve));
+    const found = backend.details.get(cardId);
+    return found ? structuredClone(found) : Promise.reject(new real.NotFoundError('read card'));
+  },
   moveCard: (_db: unknown, cardId: string, columnId: string) =>
     write('moveCard', [cardId, columnId], () => moveTo(cardId, columnId, Date.now() / 1000)),
   moveCardBetween: (
