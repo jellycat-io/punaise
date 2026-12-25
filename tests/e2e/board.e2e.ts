@@ -11,6 +11,8 @@ import {
   signIn,
   test,
   THEMES,
+  pinEveryDetail,
+  serveEveryDetail,
 } from './fixtures.ts';
 
 /** A fresh person with a new workspace, created from the empty home, its board open. */
@@ -26,12 +28,6 @@ async function openNewBoard(page: Page) {
 
 /** Whether the page takes its browser for a Mac's, as the app reads it for its shortcuts: the engine's profile says. */
 const isMac = (page: Page) => page.evaluate(() => /Mac/.test(navigator.userAgent));
-
-/**
- * A tile with details is named by its title and described by the rest (docs/decisions.md, "The
- * board"), where this axe rule wants every visible word in the name.
- */
-const TILE_NAME = ['label-content-name-mismatch'];
 
 const column = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
 const tile = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true });
@@ -215,8 +211,8 @@ for (const theme of THEMES)
     await expectAccessible(page, `sheet, agent working (${theme})`);
     await page.keyboard.press('Escape');
     await expect(tile(page, 'Fix login')).toHaveAccessibleDescription(/Claude Code is working/);
-    await expectAccessible(page, `board, agent working (${theme})`, TILE_NAME);
-    const ring = tile(page, 'Fix login').locator('[class*="animate-ping"]');
+    await expectAccessible(page, `board, agent working (${theme})`);
+    const ring = column(page, 'Backlog').locator('[class*="animate-ping"]');
     const pulse = () =>
       ring.evaluate((dot) => {
         const { animationName, animationDuration, animationIterationCount } = getComputedStyle(dot);
@@ -230,8 +226,106 @@ for (const theme of THEMES)
     // As a computer that slept: every timer due fires once, late.
     await page.clock.fastForward('01:01:00');
     await expect(tile(page, 'Fix login')).toHaveAccessibleDescription(/Claude Code, quiet/);
-    await expectAccessible(page, `board, agent quiet (${theme})`, TILE_NAME);
+    await expectAccessible(page, `board, agent quiet (${theme})`);
   });
+
+for (const theme of THEMES)
+  test(`tiles showing every detail pass axe, named by their title, in the ${theme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    const me = await makePerson('max');
+    const workspaceId = await makeWorkspace(me, 'Stargate');
+    const cards = await pinEveryDetail(me, workspaceId);
+    await serveEveryDetail(page, cards);
+    await signIn(page, me);
+    await page.goto(`/w/${workspaceId}`);
+    await expect(tile(page, 'Fix login before the token expires')).toHaveAccessibleDescription(
+      /^Labels: Bug, Security, Blocked, Urgent priority, Milestone Version 1, Overdue · 2 Jan 2025, 0 of 2 criteria met, 0 of 2 checklist items done, Assigned to max, Claimed by you via Claude Code since .+, until .+, Claude Code is working, Waiting on 1 card, 2 links, open, checks failing$/,
+    );
+    await expect(tile(page, 'Write docs')).toHaveAccessibleDescription(
+      /^Low priority, Due 2 Jan 2099, Claimed by .+, Codex, quiet, PR #14, merged$/,
+    );
+    await expect(tile(page, 'Log out')).toHaveAccessibleDescription(/^Claimed by you since .+, until .+, PR #15$/);
+    await expect(tile(page, 'Tidy up')).toHaveAccessibleDescription('');
+    // The details on screen are the description again, so a screen reader finds the button alone.
+    await expect(page.getByRole('listitem').filter({ has: tile(page, 'Write docs') })).toMatchAriaSnapshot(`
+      - listitem:
+        - /children: equal
+        - button "Write docs"
+    `);
+    await expectAccessible(page, `tiles with every detail (${theme})`);
+  });
+
+test('a tile opens and drags from anywhere on it, and its claim keeps its tooltip', async ({ page, browserName }) => {
+  const me = await makePerson('max');
+  const workspaceId = await makeWorkspace(me, 'Stargate');
+  const cards = await pinEveryDetail(me, workspaceId);
+  await serveEveryDetail(page, cards);
+  await signIn(page, me);
+  await page.goto(`/w/${workspaceId}`);
+  await page.setViewportSize({ width: 1500, height: 800 });
+  const title = tile(page, 'Write docs');
+  const card = page.getByRole('listitem').filter({ has: title });
+  const claim = card.getByTitle(/^Claimed by you via Codex/);
+  const due = card.getByText('Due 2 Jan 2099', { exact: true });
+  // Hovering the claim reaches its own element, whose title the browser shows.
+  const at = (await claim.boundingBox())!;
+  const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
+  const under = await page.evaluate(
+    ({ x, y }) => document.elementFromPoint(x, y)?.closest('[title]')?.getAttribute('title'),
+    middle,
+  );
+  expect(under).toMatch(/^Claimed by you via Codex/);
+  for (const part of [claim, due]) {
+    const box = (await part.boundingBox())!;
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await expect(page.getByRole('dialog', { name: 'Write docs' }).and(page.locator(':focus-within'))).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await expect(tile(page, 'Write docs')).toBeFocused();
+  }
+  // From the claim, from another detail and from the title, one column further each time.
+  for (const [part, name] of [
+    [claim, 'In progress'],
+    [due, 'Review'],
+    [title, 'Done'],
+  ] as const) {
+    const from = (await part.boundingBox())!;
+    await page.mouse.move(from.x + 10, from.y + from.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(from.x + 40, from.y + 20, { steps: 4 });
+    // The board follows the drag from the frame after it starts, when the tile hides for its lifted copy.
+    await expect(title).toBeHidden();
+    const to = (await column(page, name).boundingBox())!;
+    await page.mouse.move(to.x + to.width / 2, to.y + 80, { steps: 6 });
+    // The slot where the card would land.
+    await expect(column(page, name).locator('li[aria-hidden="true"]')).toBeVisible();
+    await page.mouse.up();
+    // Playwright's WebKit ends some drags with no drop, so there the slot is as far as this goes.
+    if (browserName === 'webkit') continue;
+    await expect(column(page, name).getByRole('button', { name: 'Write docs', exact: true })).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeHidden();
+  }
+});
+
+test("a card dropped on a tall tile's upper half, below its title, lands before it", async ({ page }) => {
+  const me = await makePerson('max');
+  const workspaceId = await makeWorkspace(me, 'Stargate');
+  await serveEveryDetail(page, await pinEveryDetail(me, workspaceId));
+  await signIn(page, me);
+  await page.goto(`/w/${workspaceId}`);
+  const items = column(page, 'Backlog').getByRole('listitem');
+  const tall = items.filter({ has: tile(page, 'Fix login before the token expires') });
+  const from = (await tile(page, 'Tidy up').boundingBox())!;
+  await page.mouse.move(from.x + 10, from.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 20, from.y - 10, { steps: 4 });
+  await expect(tile(page, 'Tidy up')).toBeHidden();
+  const to = (await tall.boundingBox())!;
+  await page.mouse.move(to.x + 40, to.y + to.height * 0.45, { steps: 6 });
+  // The slot where the card would land comes first in the column.
+  await expect(column(page, 'Backlog').locator('ul > li').first()).toHaveAttribute('aria-hidden', 'true');
+  await page.mouse.up();
+});
 
 test('the board reflows at 320 px: the page never scrolls sideways, the lane scrolls inside itself', async ({
   page,

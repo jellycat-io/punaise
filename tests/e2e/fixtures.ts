@@ -53,6 +53,117 @@ export async function makeWorkspace(person: Person, name: string): Promise<strin
   return (data as { id: string }).id;
 }
 
+/** The insert's row, or its refusal thrown. */
+async function added(person: Person, table: string, row: object): Promise<string> {
+  const { data, error } = await person.db.from(table).insert(row).select('id').single();
+  if (error) throw error;
+  return (data as { id: string }).id;
+}
+
+export type DetailedCards = { everything: string; quiet: string; web: string; plain: string; links: string[] };
+
+/** Pins four cards in the workspace's first column, which between them show every detail a tile can. */
+export async function pinEveryDetail(person: Person, workspaceId: string): Promise<DetailedCards> {
+  const { db } = person;
+  const columns = await db.from('columns').select('id').eq('workspace_id', workspaceId).order('position').limit(1);
+  if (columns.error) throw columns.error;
+  const at = { workspace_id: workspaceId, column_id: (columns.data as { id: string }[])[0]!.id };
+  const milestone = await added(person, 'milestones', { workspace_id: workspaceId, name: 'Version 1', position: 1 });
+  const everything = await added(person, 'cards', {
+    ...at,
+    title: 'Fix login before the token expires',
+    position: 1,
+    blocked_at: '2026-01-02T10:00:00Z',
+    priority: 'urgent',
+    milestone_id: milestone,
+    due_on: '2025-01-02',
+    assignee_id: person.id,
+  });
+  const quiet = await added(person, 'cards', {
+    ...at,
+    title: 'Write docs',
+    position: 2,
+    priority: 'low',
+    due_on: '2099-01-02',
+  });
+  const web = await added(person, 'cards', { ...at, title: 'Log out', position: 3 });
+  const plain = await added(person, 'cards', { ...at, title: 'Tidy up', position: 4 });
+  for (const [name, color] of [
+    ['Bug', 'red'],
+    ['Security', 'purple'],
+  ]) {
+    const label = await added(person, 'labels', { workspace_id: workspaceId, name, color });
+    const { error } = await db
+      .from('card_labels')
+      .insert({ card_id: everything, label_id: label, workspace_id: workspaceId });
+    if (error) throw error;
+  }
+  for (const [position, kind] of (['task', 'task', 'criterion', 'criterion'] as const).entries())
+    await added(person, 'checklist_items', {
+      card_id: everything,
+      workspace_id: workspaceId,
+      body: `Step ${position + 1}`,
+      position,
+      kind,
+    });
+  const links: string[] = [];
+  for (const [card, ref] of [
+    [everything, '12'],
+    [everything, '13'],
+    [quiet, '14'],
+    [web, '15'],
+  ] as const)
+    links.push(
+      await added(person, 'card_links', {
+        card_id: card,
+        workspace_id: workspaceId,
+        owner: 'sgc',
+        repo: 'stargate',
+        kind: 'pr',
+        ref,
+      }),
+    );
+  const waits = await db
+    .from('card_dependencies')
+    .insert({ card_id: everything, blocker_id: plain, workspace_id: workspaceId });
+  if (waits.error) throw waits.error;
+  for (const card of [everything, quiet, web]) {
+    const { error } = await db.rpc('claim_card', { card });
+    if (error) throw error;
+  }
+  return { everything, quiet, web, plain, links };
+}
+
+/**
+ * Answers the claims of `cards` as an agent at work's, a quiet agent's and a person's, and their
+ * pull requests' statuses as GitHub's: a client needs its consent flow, a status the GitHub App.
+ */
+export async function serveEveryDetail(page: Page, cards: DetailedCards): Promise<void> {
+  await page.route('**/rest/v1/live_claims*', async (route) => {
+    const response = await route.fetch();
+    const claims = (await response.json()) as { card_id: string; expires_at: string }[];
+    const agents = new Map([
+      [cards.everything, { client_name: 'Claude Code (plugin:x:y)' }],
+      [cards.quiet, { client_name: 'Codex', ago: 90 * 60_000 }],
+    ]);
+    await route.fulfill({
+      response,
+      json: claims.map((k) => {
+        const { ago = 0, ...agent } = agents.get(k.card_id) ?? {};
+        return { ...k, ...agent, expires_at: new Date(Date.parse(k.expires_at) - ago).toISOString() };
+      }),
+    });
+  });
+  await page.route('**/rest/v1/card_link_status*', (route) =>
+    route.fulfill({
+      json: [
+        { link_id: cards.links[1], state: 'open', checks: 'failing' },
+        { link_id: cards.links[2], state: 'merged', checks: 'passing' },
+      ],
+    }),
+  );
+}
+
 /** Opens every page of this test signed in as `person`, the session stored where supabase-js reads it. */
 export async function signIn(page: Page, person: Person): Promise<void> {
   await page.addInitScript(
@@ -65,9 +176,9 @@ export async function signIn(page: Page, person: Person): Promise<void> {
 
 /**
  * Scans the page as it stands for WCAG 2.2 AA (and the A and AA criteria before it); any violation
- * fails, but for the axe rules in `except`, which the caller explains.
+ * fails.
  */
-export async function expectAccessible(page: Page, label: string, except: string[] = []): Promise<void> {
+export async function expectAccessible(page: Page, label: string): Promise<void> {
   // A sheet or tooltip fading in is half transparent: the scan reads the page once it has settled.
   // Base UI starts a transition a frame after the element shows, so the wait begins two frames
   // later, and goes on until no finite animation runs (one may start as another ends). A paused
@@ -126,7 +237,6 @@ export async function expectAccessible(page: Page, label: string, except: string
     const results = await new AxeBuilder({ page })
       .exclude('[data-base-ui-focus-guard]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
-      .disableRules(except)
       .analyze();
     const nodes = results.violations.flatMap((v) =>
       v.nodes.map((n) => ({

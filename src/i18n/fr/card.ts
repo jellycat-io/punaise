@@ -144,7 +144,7 @@ export default {
     field: 'Lien de pull request à ajouter',
     placeholder: 'Coller l’URL d’une pull request',
     add: 'Ajouter le lien',
-    tilePr: ', PR ',
+    tilePr: 'PR #{{number}}',
     tileCount_one: '{{count}} lien',
     tileCount_other: '{{count}} liens',
   },

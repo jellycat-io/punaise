@@ -22,7 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { addLink, removeLink, type BoardCard, type CardLink } from '@/db/board.ts';
 import { linkLabel, parseGithubLink, refusalWords } from '@/domain/github-link.ts';
-import { checksWords, mostUrgent, stateWord, tileStatusWords, type PrState } from '@/domain/pr-status.ts';
+import { checksWords, mostUrgent, stateWord, type PrState } from '@/domain/pr-status.ts';
 import { askGithubRefresh, GITHUB_APP_SLUG } from '@/lib/github-app.ts';
 import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
@@ -231,27 +231,16 @@ export function CardLinks(props: { workspaceId: string; cardId: string; links: C
 /** The board tile's hint: the one pull request's number, or a count of several, with the most urgent state. */
 export function TileLinks({ links }: { links: BoardCard['links'] }) {
   const { t } = useTranslation('card');
-  const { t: tw } = useTranslation('words');
   const [only] = links;
   if (!only) return null;
   const urgent = mostUrgent(links);
   const Icon = urgent ? STATE_GLYPHS[urgent.state] : links.length === 1 ? GitPullRequest : Link;
   return (
     <span className="flex min-w-0 items-center gap-1">
-      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-      {links.length === 1 ? (
-        <>
-          <span className="sr-only">{t('links.tilePr')}</span>#{only.ref}
-        </>
-      ) : (
-        <>
-          <span className="sr-only">, </span>
-          {t('links.tileCount', { count: links.length })}
-        </>
-      )}
-      {urgent && <span className="sr-only">, {tileStatusWords(tw, urgent)}</span>}
+      <Icon className="size-3.5 shrink-0" />
+      {links.length === 1 ? <>#{only.ref}</> : t('links.tileCount', { count: links.length })}
       {urgent?.checks === 'failing' && (urgent.state === 'open' || urgent.state === 'draft') && (
-        <CircleX aria-hidden="true" className="size-3.5 shrink-0 text-destructive" />
+        <CircleX className="size-3.5 shrink-0 text-destructive" />
       )}
     </span>
   );

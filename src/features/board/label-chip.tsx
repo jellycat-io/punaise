@@ -4,11 +4,7 @@ import type { Label } from '@/db/board.ts';
 import { LABEL_CLASSES } from '@/domain/label-palette.ts';
 import { cn } from '@/lib/utils.ts';
 
-export function LabelChip(props: {
-  label: Pick<Label, 'name' | 'color'>;
-  className?: string;
-  children?: React.ReactNode;
-}) {
+export function LabelChip(props: { label: Pick<Label, 'name' | 'color'>; className?: string }) {
   const paint = LABEL_CLASSES[props.label.color];
   return (
     <span
@@ -20,7 +16,6 @@ export function LabelChip(props: {
     >
       <span aria-hidden="true" className={cn('size-2 shrink-0 rounded-full', paint.dot)} />
       <span className="truncate">{props.label.name}</span>
-      {props.children}
     </span>
   );
 }

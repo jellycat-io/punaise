@@ -314,7 +314,7 @@ fire-and-forget call, which a Cancel would turn into a false announcement.
 ### The tile
 
 "2/5" with a `ListChecks` glyph, before the checklist's `SquareCheck` count, only when the card has
-criteria; the screen-reader text "2 of 5 criteria met,". `showsDetails` counts it. The checklist
+criteria; the screen-reader text "2 of 5 criteria met". `showsDetails` counts it. The checklist
 count stays: they say different things (the work's steps, the brief's definition of done).
 
 ## Accessibility

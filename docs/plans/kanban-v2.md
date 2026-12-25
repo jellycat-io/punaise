@@ -371,9 +371,9 @@ Column field and MCP, landing last in manual order, since that is not a reorder.
 
 ### Tile badges
 
-The tile's button is named by the title alone (`aria-labelledby`) and described by its badges
-(`aria-describedby`), so a screen reader hears the title first and the details after a pause.
-Below the title, in this order, each with an `aria-hidden` lucide glyph and visible text:
+The tile's button holds the title alone, stretched over the tile, and is described by its badges in
+words (`aria-describedby`), so a screen reader hears the title first and the details after a pause.
+Below the title, in this order, each a lucide glyph and visible text, hidden from screen readers:
 
 - **Blocked**: "Blocked", destructive text on its tint.
 - **Priority**: "Urgent", "High", "Medium", "Low"; nothing for none. Text, not colour alone.

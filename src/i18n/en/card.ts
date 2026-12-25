@@ -143,7 +143,7 @@ export default {
     field: 'Pull request link to add',
     placeholder: 'Paste a pull request URL',
     add: 'Add link',
-    tilePr: ', PR ',
+    tilePr: 'PR #{{number}}',
     tileCount_one: '{{count}} links',
     tileCount_other: '{{count}} links',
   },

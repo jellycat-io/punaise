@@ -1063,7 +1063,7 @@ Slice 3 of `docs/plans/kanban-v2.md` (`20261223020000_card_fields.sql`).
   as columns are found by name; a reason given alone blocks the card, at creation and after.
   Every card the tools return carries its fields, the assignee as `{id, name}`;
   `list_workspaces` lists each workspace's members.
-- **The board:** a tile is named by its title and described by its details (Blocked, the
+- **The board:** a tile's button is named by its title and described by its details (Blocked, the
   priority, "Due 3 Jan" or "Overdue · 2 Jan", the assignee's avatar read as "Assigned to …",
   links), each with visible text; overdue never shows in the done column, and the date is the
   viewer's, checked each minute (`use-today.ts`, `src/domain/due.ts`). The card sheet's Details,
@@ -2260,3 +2260,15 @@ already used, with nothing written (`supabase/migrations/20261225010000_retry_sa
   announced, so a busy board doesn't talk over a screen reader. The dot's ring pulses three times as
   it appears, three seconds in all, then rests: WCAG 2.2.2 wants a way to stop anything that moves by
   itself for more than five, which reduced motion alone isn't. Under reduced motion it never moves.
+
+## 2026-12-25 · A tile's button holds its title and nothing else
+
+- **The title alone is the button**, stretched over the whole tile; the details sit beside it. The
+  button's visible text and its accessible name are then the same, which WCAG 2.5.3 (level A), and EN
+  301 549 with it, asks for: with the details inside the button, someone who speaks what they see
+  to a voice control may name words the button doesn't answer to. Putting the details in the name
+  instead would make a screen reader say all of them before the next tile.
+- **The details stay its description**, as one plain sentence. The glyphs and short forms on screen
+  are hidden from screen readers, so nothing is read twice.
+- **The whole tile still opens and drags the card.** The claim sits above the button, so its tooltip
+  shows; a press or a drag on it reaches the tile.

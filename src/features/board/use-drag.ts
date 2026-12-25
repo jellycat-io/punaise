@@ -31,7 +31,8 @@ export function cardTargetAt(event: globalThis.DragEvent, cardId: string): DropT
   if (!column || !columnId) return null;
   const index = [...column.querySelectorAll<HTMLElement>('[data-card-id]')].filter((tile) => {
     if (tile.dataset.cardId === cardId) return false;
-    const box = tile.getBoundingClientRect();
+    // The attribute is on the tile's button, whose own box is the title's line: the item is the tile.
+    const box = (tile.closest('li') ?? tile).getBoundingClientRect();
     return box.top + box.height / 2 < event.clientY;
   }).length;
   return { columnId, index };

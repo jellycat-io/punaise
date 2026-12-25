@@ -682,7 +682,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
             <div className={`${TILE} rotate-1 border-primary shadow-lg`}>
               {dragged.title}
               <TileDetails
-                id={`${dragged.id}-drag-details`}
                 card={dragged}
                 members={data.members}
                 labels={data.labels}
@@ -848,19 +847,24 @@ function BoardColumn(props: {
         onShift={props.onShiftColumn}
         onDelete={props.onDeleteColumn}
       />
-      {/* Relative, so the tiles' sr-only text is positioned and clipped inside this list: were the
-          lane its containing block, text far down a long list would stretch the lane's scroll height. */}
-      <ul className="relative flex flex-col gap-2 overflow-y-auto p-0.5">
+      <ul className="flex flex-col gap-2 overflow-y-auto p-0.5">
         {slots.map((card) =>
           card ? (
-            // The dragged tile stays in the page, hidden, so its drag goes on.
-            <li key={card.id} hidden={props.draggedId === card.id}>
+            // The button is the title alone, so its name is what it shows, and covers the tile by its
+            // ::after. The tile takes the drag and the press, for the claim that sits above it. The
+            // dragged tile stays in the page, hidden, so its drag goes on.
+            <li
+              key={card.id}
+              hidden={props.draggedId === card.id}
+              draggable={props.reorderable}
+              onDragStart={(event) => props.onDragStart(event, card.id)}
+              onClick={() => props.onOpen(card)}
+              className={`${TILE} ${props.reorderable ? 'cursor-grab' : 'cursor-pointer'} ${props.draggedId ? '' : 'hover:border-primary'} relative shadow-xs select-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-aria-[current=true]:border-primary`}
+            >
               <button
                 type="button"
-                draggable={props.reorderable}
                 data-card-id={card.id}
                 aria-current={props.openCardId === card.id ? 'true' : undefined}
-                onDragStart={(event) => props.onDragStart(event, card.id)}
                 aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight"
                 onKeyDown={(event) => {
                   const by = SHIFT_KEYS[event.key];
@@ -869,8 +873,6 @@ function BoardColumn(props: {
                   event.preventDefault();
                   props.onShift(card.id, by);
                 }}
-                onClick={() => props.onOpen(card)}
-                aria-labelledby={`${card.id}-title`}
                 aria-describedby={
                   showsDetails(
                     card,
@@ -879,22 +881,22 @@ function BoardColumn(props: {
                     ? `${card.id}-details`
                     : undefined
                 }
-                className={`${TILE} ${props.reorderable ? 'cursor-grab' : 'cursor-pointer'} shadow-xs outline-none hover:border-primary focus-visible:ring-2 focus-visible:ring-ring aria-[current=true]:border-primary`}
+                className="block w-full cursor-[inherit] text-left wrap-break-word outline-none after:absolute after:inset-0 after:rounded-lg"
               >
-                <span id={`${card.id}-title`}>{card.title}</span>
-                <TileDetails
-                  id={`${card.id}-details`}
-                  card={card}
-                  members={props.members}
-                  labels={props.labels}
-                  milestones={props.milestones}
-                  today={props.today}
-                  inDoneColumn={props.column.done}
-                  claim={props.claims.find((k) => k.card_id === card.id)}
-                  working={props.working}
-                  me={props.me}
-                />
+                {card.title}
               </button>
+              <TileDetails
+                id={`${card.id}-details`}
+                card={card}
+                members={props.members}
+                labels={props.labels}
+                milestones={props.milestones}
+                today={props.today}
+                inDoneColumn={props.column.done}
+                claim={props.claims.find((k) => k.card_id === card.id)}
+                working={props.working}
+                me={props.me}
+              />
             </li>
           ) : (
             <li

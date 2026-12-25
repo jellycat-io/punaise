@@ -86,10 +86,10 @@ describe('agent at work', () => {
   test("neither the minute's check nor a refetch draws the dot again, so its ring doesn't pulse again", async () => {
     const seen = claimed('Codex', 30);
     const { client } = renderBoard(seen);
-    const button = await tile();
-    const ring = () => button.querySelector('[class*="animate-ping"]');
+    const shown = (await tile()).closest('li');
+    const ring = () => shown?.querySelector('[class*="animate-ping"]');
     const first = ring();
-    expect(first === null).toBe(false);
+    expect(!!first).toBe(true);
     setSystemTime(new Date(start + 10 * MINUTE));
     minuteTick();
     expect(ring() === first).toBe(true);
