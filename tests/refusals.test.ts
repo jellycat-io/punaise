@@ -23,6 +23,7 @@ function raised(): string[] {
 const NOT_FOR_THE_WEB = new Set([
   '% from the web app',
   '% of % acceptance criteria are unmet; tick them with evidence, or move the card with force to override',
+  '1 of % acceptance criteria is unmet; tick it with evidence, or move the card with force to override',
   'a card has no field %',
   'a card stays in its workspace and keeps its author',
   'a checklist item changes its text, done mark and place only',

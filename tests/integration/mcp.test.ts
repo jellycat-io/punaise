@@ -828,6 +828,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
       await call(agent, 'update_card', { card: created.id, criteria: ['Docs updated', 'Tests pass', 'Reviewed'] }),
     ) as { criteria: Criterion[] };
     expect(restated.criteria.map((c) => c.id)).toEqual(criteria.map((c) => c.id));
+    const refusedTwo = await call(agent, 'move_card', { card: created.id, column: done.name });
+    expect(refusedTwo.content[0]?.text).toContain('2 of 3 acceptance criteria are unmet');
+    expect(refusedTwo.content[0]?.text).toContain('Unmet: "Docs updated", "Reviewed".');
     const changed = json(
       await call(agent, 'update_card', { card: created.id, criteria: ['Tests pass', 'Docs updated'] }),
     ) as { criteria: Criterion[] };
@@ -861,7 +864,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     expect(found[0]?.criteria).toEqual({ met: 1, total: 2 });
 
     const refused = await call(agent, 'move_card', { card: created.id, column: done.name });
-    expect(refused.content[0]?.text).toContain('1 of 2 acceptance criteria are unmet');
+    expect(refused.content[0]?.text).toContain('1 of 2 acceptance criteria is unmet');
     expect(refused.content[0]?.text).toContain('Unmet: "Docs updated". `force: true` moves it anyway');
     const forced = await call(agent, 'move_card', { card: created.id, column: done.name, force: true });
     expect(forced.isError).toBeFalsy();

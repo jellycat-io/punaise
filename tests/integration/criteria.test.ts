@@ -230,7 +230,9 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('acceptance criteria', () => {
     const [tests] = await criteriaOf(max, card.id);
     await board.updateChecklistItem(max.db, tests!.id, { done: true });
     await board.moveCard(max.db, card.id, backlog.id);
-    await expect(board.moveCard(agent, card.id, done.id)).rejects.toThrow('1 of 2 acceptance criteria are unmet');
+    await expect(board.moveCard(agent, card.id, done.id)).rejects.toThrow(
+      '1 of 2 acceptance criteria is unmet; tick it with evidence, or move the card with force to override',
+    );
     const [, docs] = await criteriaOf(max, card.id);
     await board.updateChecklistItem(max.db, docs!.id, { done: true });
     await board.moveCard(agent, card.id, done.id);
@@ -253,7 +255,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('acceptance criteria', () => {
     const { ws, done, card } = await marrow(max, ['Tests pass']);
     const agent = await grantedClient(max, ws.id, ['read', 'manage_cards']);
     const { error } = await agent.from('cards').update({ column_id: done.id }).eq('id', card.id);
-    expect(error?.message).toContain('acceptance criteria are unmet');
+    expect(error?.message).toContain('1 of 1 acceptance criteria is unmet');
   });
 
   test('checklist_progress stays security invoker: a non-member reads no row', async () => {

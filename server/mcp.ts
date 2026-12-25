@@ -741,7 +741,11 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         return summary(moved);
       } catch (e) {
         const unmet = unmetCriteria(current.criteria);
-        if (!(e instanceof board.BoardError) || !e.message.includes('acceptance criteria are unmet') || !unmet.length)
+        if (
+          !(e instanceof board.BoardError) ||
+          !/acceptance criteria (?:is|are) unmet/.test(e.message) ||
+          !unmet.length
+        )
           throw e;
         throw new board.BoardError(
           `${e.message}. Unmet: ${unmet.map((c) => quote(c.body)).join(', ')}. ` +

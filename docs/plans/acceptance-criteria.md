@@ -157,7 +157,7 @@ checklist".
 
 ### The done check
 
-In `private.guard_card_update` (latest body, `20261223090000_milestones.sql`), when `column_id`
+In `private.guard_card_update` (latest body, `20261225000000_unmet_criterion_singular.sql`), when `column_id`
 changes into the workspace's current done column:
 
 1. take the card's checklist lock, `pg_advisory_xact_lock(hashtextextended('punaise.checklist:' ||
@@ -165,8 +165,9 @@ changes into the workspace's current done column:
 2. count the card's unmet criteria;
 3. if any is unmet, the caller is an MCP client (`private.request_client()` is not null), and the
    transaction's `punaise.force_done` is not this card's id, refuse: "2 of 5 acceptance criteria
-   are unmet; tick them with evidence, or move the card with force to override". The tool adds
-   the unmet texts.
+   are unmet; tick them with evidence, or move the card with force to override", or with one
+   unmet, "1 of 5 acceptance criteria is unmet; tick it with evidence, …". The tool adds the
+   unmet texts.
 4. otherwise let it through. `private.log_card` adds `criteria_unmet` and `criteria_total` to that
    `card.moved` row whenever any criterion was unmet, from the web or a forced MCP move: that is
    the record of the override, stamped with the actor and the client as every row is.
