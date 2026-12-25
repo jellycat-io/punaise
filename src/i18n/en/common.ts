@@ -13,6 +13,12 @@ export default {
       home: 'Go to your workspaces',
       landing: 'Go to the home page',
     },
+    reconnecting: {
+      title: 'Reconnecting',
+      heading: 'Reconnecting to Punaise',
+      text: 'The page will come back as soon as the connection does.',
+      signIn: 'Sign in',
+    },
     failed: {
       title: 'Page not loaded',
       heading: 'This page did not load',

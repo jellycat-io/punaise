@@ -15,6 +15,12 @@ export default {
       home: 'Aller à vos espaces de travail',
       landing: 'Aller à la page d’accueil',
     },
+    reconnecting: {
+      title: 'Reconnexion',
+      heading: 'Reconnexion à Punaise',
+      text: 'La page reviendra dès que la connexion sera rétablie.',
+      signIn: 'Se connecter',
+    },
     failed: {
       title: 'Page non chargée',
       heading: 'Cette page ne s’est pas chargée',

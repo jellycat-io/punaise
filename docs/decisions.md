@@ -2104,3 +2104,38 @@ since rows sent meanwhile are never replayed (`src/query/realtime.ts`). Why a st
 header and not the board's header row: the notifications channel runs on every page, not only on
 a board, and at 320 px the header has no room, where the strip lets the line wrap. The owner
 approved it from screenshots in both languages and themes and at 320 px.
+
+## 2026-12-25 · Whole-page states: not found, failed, reconnecting
+
+A page with nothing to show uses one centred part (`src/components/page-state.tsx`, built on
+shadcn's Empty): an icon tile, a real h1 that also names the tab, one line, one action. The owner
+approved its look from screenshots in both languages and themes and at 320 px.
+
+- **Not found** — "Page not found" / « Page introuvable », "The address may be wrong, or the page
+  is not shared with you." and a way back: your workspaces when signed in, the home page when not.
+  The heading matches the tab title because "does not exist" would contradict "not shared with
+  you" (the owner's correction). A signed-out visit to an unknown address shows it, while a link
+  to a board or its settings still leads to sign-in (the owner's ruling). A workspace that is not
+  there or not the person's reads as not found on its first load, so a link never reveals whether
+  a board exists; one that goes while its page is open still toasts and leaves for `/`. Consent
+  reads an authorization unknown, someone else's (404 `oauth_authorization_not_found`) or already
+  decided (400 `validation_failed`) as not found, and anything else as a failed load.
+- **Failed** — "This page did not load", "Check your connection, then try again." as an alert,
+  and Try again, which refetches in place: it says "Trying again…" and keeps focus, a failure
+  again is said again, and a page that comes back puts focus at its start. A failure no retry will
+  change says its own message with no button. A failed save stays where it shows today. The home
+  page keeps its own heading ("Your workspaces did not load").
+- **Reconnecting** — when a stored session's refresh gets no answer, auth-js keeps the session and
+  retries on its own tick, so the page waits instead of asking to sign in: "Reconnecting to
+  Punaise", "The page will come back as soon as the connection does." (« La page reviendra dès que
+  la connexion sera rétablie. »), a polite status, the loading spinner (a still icon under reduced
+  motion) and a Sign in link for anyone who would rather not wait. The page the person was on
+  comes back in place once the session does. A refused refresh token, or no session, shows the
+  sign-in page. A hidden tab stops auth-js's tick and tries again when shown (probed in
+  `tests/e2e/session.e2e.ts`). The owner chose this over asking to sign in. Not verified: whether
+  VoiceOver with Safari reads the status line; the probe is the silent-refresh e2e set-up with
+  VoiceOver on.
+
+The owner ruled the not-found and failed states, their strings and the signed-out not-found, and
+the reconnecting state and its text. The first-load not-found for a missing workspace, the consent
+mapping, the home heading and the no-retry final failure follow from the owner's brief.

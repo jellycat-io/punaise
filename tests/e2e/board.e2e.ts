@@ -151,21 +151,3 @@ test('a board whose requests never answer stops loading and says so', async ({ p
   expect(ran).toBeLessThanOrEqual(70_000);
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
 });
-
-test('a session whose refresh never answers stops loading and asks to sign in', async ({ page }) => {
-  const person = await makePerson('max');
-  const workspace = await makeWorkspace(person, 'Marrow');
-  // The token ran out while the machine slept; the refresh it asks for is lost.
-  await signIn(page, { ...person, session: { ...person.session, expires_at: 1 } });
-  await page.route(/\/auth\/v1\/token/, () => {});
-  await page.clock.install();
-  await page.goto(`/w/${workspace}`);
-  // Waiting on the session, the page shows nothing at all; once the refresh fails, the session
-  // reads as none and the sign-in page shows.
-  await expect(page.getByRole('main')).toBeEmpty();
-  const signInPage = page.getByRole('heading', { name: 'Sign in to Punaise' });
-  await expect(async () => {
-    await page.clock.runFor(5_000);
-    await expect(signInPage).toBeVisible({ timeout: 200 });
-  }).toPass({ timeout: 30_000 });
-});

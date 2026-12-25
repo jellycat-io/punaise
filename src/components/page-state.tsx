@@ -1,6 +1,6 @@
 // A whole page that has nothing to show, centred in the space it has: an address that leads
-// nowhere (or to something not shared with the person, which reads the same), or a page whose
-// load failed, with a way to try again in place.
+// nowhere (or to something not shared with the person, which reads the same), a page whose load
+// failed, with a way to try again in place, or a stored session waiting for the server to answer.
 import { CloudOff, FileQuestion, LoaderCircle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -95,10 +95,47 @@ export function PageFailed(props: { error: unknown; heading?: string; onRetry: (
 }
 
 /**
- * Focus for a control that goes with its page state: when the state unmounts (the page loaded)
- * while the control held focus, focus goes to the page's start, unless the page has put it
- * somewhere itself. A blur toward somewhere else clears it; the control's removal does not, and by
- * the time the state unmounts the control is already out of the page.
+ * A stored session whose refresh got no answer: auth-js tries again by itself, and the page the
+ * person was on comes back once it answers. Sign in is there for anyone who would rather not wait.
+ */
+export function PageReconnecting() {
+  const { t } = useTranslation();
+  useTitle(t('pageState.reconnecting.title'));
+  const { track } = useFocusReturn();
+  // A polite region is read when its content changes, not when it arrives already filled: it
+  // mounts empty and takes its text a moment later.
+  const [said, setSaid] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSaid(true), 100);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <Empty>
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          {/* The loading spinner Try again uses while it waits; a still icon where motion is reduced. */}
+          <LoaderCircle aria-hidden="true" className="animate-spin motion-reduce:hidden" />
+          <CloudOff aria-hidden="true" className="hidden motion-reduce:block" />
+        </EmptyMedia>
+        <EmptyTitle level={1}>{t('pageState.reconnecting.heading')}</EmptyTitle>
+        <EmptyDescription role="status" className="min-h-[3.25em]">
+          {said && t('pageState.reconnecting.text')}
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <AppLink to="/sign-in" className={cn(buttonVariants({ variant: 'outline' }))} {...track}>
+          {t('pageState.reconnecting.signIn')}
+        </AppLink>
+      </EmptyContent>
+    </Empty>
+  );
+}
+
+/**
+ * Focus for a control that goes with its page state: when the state unmounts (the page loaded, the
+ * session came back) while the control held focus, focus goes to the page's start, unless the page
+ * has put it somewhere itself. A blur toward somewhere else clears it; the control's removal does
+ * not, and by the time the state unmounts the control is already out of the page.
  */
 function useFocusReturn() {
   const focused = useRef(false);

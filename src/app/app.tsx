@@ -21,7 +21,7 @@ import { Home } from '@/features/workspaces/home.tsx';
 import { WorkspaceSettings } from '@/features/workspaces/workspace-settings.tsx';
 import { cn } from '@/lib/utils.ts';
 import { QueryProvider } from '@/query/provider.tsx';
-import { PageNotFound } from '@/components/page-state.tsx';
+import { PageNotFound, PageReconnecting } from '@/components/page-state.tsx';
 import { AppSidebar } from './app-sidebar.tsx';
 import { RealtimeStatus } from './realtime-status.tsx';
 import { buttonVariants } from '@/components/ui/button';
@@ -68,8 +68,12 @@ export function App({ handedOver = false }: { handedOver?: boolean }) {
 
 function Shell({ handedOver }: { handedOver: boolean }) {
   const { t } = useTranslation();
-  const session = useSession();
+  const { session: stored, reconnecting } = useSession();
+  // While a stored session waits for an answer, every page reads as still loading: no landing
+  // page and no sign-in, and the page the person was on comes back by itself. The sign-in page
+  // itself stays open to anyone who chose it over waiting.
   const route = useRoute();
+  const session = reconnecting && route.name !== 'sign-in' ? undefined : stored;
   const page = pageKey(route);
   const main = useRef<HTMLElement>(null);
   // The page the document loaded on keeps the browser's own focus; it is forgotten once left.
@@ -162,7 +166,9 @@ function Shell({ handedOver }: { handedOver: boolean }) {
           <LegalNotice />
         ) : route.name === 'doc' ? (
           <DocPage slug={route.slug} />
-        ) : session === undefined ? null : route.name === 'not-found' ? (
+        ) : session === undefined ? (
+          reconnecting && <PageReconnecting />
+        ) : route.name === 'not-found' ? (
           // Signed in or not: an address that leads nowhere says so, with the way back that fits.
           <PageNotFound signedIn={session !== null} />
         ) : session === null ? (
