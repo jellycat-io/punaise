@@ -66,6 +66,10 @@ export const backend = {
   notificationLoads: 0,
   /** While true, writes wait until `release()`; each lands in the order it was asked for. */
   holdWrites: false,
+  /** How often the board's cards were loaded. */
+  loads: 0,
+  /** Called once, then cleared, at the next load of the board's cards. */
+  onLoad: null as (() => void) | null,
   /** Each write, as the board asked for it. */
   writes: [] as { fn: string; args: unknown[] }[],
 };
@@ -80,6 +84,8 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.unread = 0;
   backend.notificationLoads = 0;
   held.length = 0;
+  backend.onLoad = null;
+  backend.loads = 0;
   backend.writes = [];
 }
 
@@ -91,6 +97,12 @@ const held: (() => void)[] = [];
 export async function release(): Promise<void> {
   backend.holdWrites = false;
   for (let next = held.shift(); next; next = held.shift()) next();
+  await Promise.resolve();
+}
+
+/** Lets the oldest held write land; the writes after it stay held. */
+export async function releaseNext(): Promise<void> {
+  held.shift()?.();
   await Promise.resolve();
 }
 
@@ -117,7 +129,13 @@ mock.module('@/db/board.ts', () => ({
   listWorkspaces: async () => structuredClone(backend.workspaces),
   myRole: async () => 'owner',
   listColumns: async () => structuredClone(backend.columns).toSorted((a, b) => a.position - b.position),
-  listCards: async () => structuredClone(sorted(backend.cards)),
+  listCards: async () => {
+    backend.loads += 1;
+    const onLoad = backend.onLoad;
+    backend.onLoad = null;
+    onLoad?.();
+    return structuredClone(sorted(backend.cards));
+  },
   listMembers: async () => [ME],
   listLabels: async () => [],
   listMilestones: async () => [],

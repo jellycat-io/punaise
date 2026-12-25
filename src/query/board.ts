@@ -81,6 +81,61 @@ const fetchCard = (cardId: string): Promise<CardDetail | null> =>
 export const refreshWorkspace = (client: QueryClient, workspaceId: string): Promise<void> =>
   refetchAfter(client, keys.workspace(workspaceId), { activeOnly: true });
 
+export const moveKey = (workspaceId: string) => ['move', workspaceId] as const;
+
+/** A refresh asked for while moves were pending, settled once the last move's refresh has. */
+const owed = new WeakMap<QueryClient, Map<string, PromiseWithResolvers<void>>>();
+
+/**
+ * Refetches the workspace's pages on screen, after any fetch already under way; while a move of
+ * this board is pending, once the last one has settled instead: a refetch landing between two
+ * queued moves would draw a tile back where it was, then forward again.
+ */
+export function refreshBoard(client: QueryClient, workspaceId: string): Promise<void> {
+  if (client.isMutating({ mutationKey: moveKey(workspaceId) }) === 0) return refreshWorkspace(client, workspaceId);
+  let byWorkspace = owed.get(client);
+  if (!byWorkspace) owed.set(client, (byWorkspace = new Map()));
+  let waiting = byWorkspace.get(workspaceId);
+  if (!waiting) {
+    waiting = Promise.withResolvers<void>();
+    byWorkspace.set(workspaceId, waiting);
+  }
+  return waiting.promise;
+}
+
+const takeOwed = (client: QueryClient, workspaceId: string) => {
+  const waiting = owed.get(client)?.get(workspaceId);
+  owed.get(client)?.delete(workspaceId);
+  return waiting;
+};
+
+const movesPending = (client: QueryClient, workspaceId: string) =>
+  client.isMutating({ mutationKey: moveKey(workspaceId) }) > 0;
+
+/**
+ * A move has settled: once the mutation has left the scope (a task later, past the callbacks it
+ * still counts as pending during), one refresh confirms the moves and answers those owed. A move
+ * pending by then confirms in its turn, so nothing here refetches between two moves: no refresh
+ * starts while one is pending, and those owed wait for it.
+ */
+export function settled(client: QueryClient, workspaceId: string): void {
+  setTimeout(() => {
+    if (movesPending(client, workspaceId)) return;
+    const waiting = takeOwed(client, workspaceId);
+    const answer = () => {
+      if (movesPending(client, workspaceId)) {
+        if (waiting) void refreshBoard(client, workspaceId).then(waiting.resolve, waiting.resolve);
+        return;
+      }
+      waiting?.resolve();
+    };
+    void refetchAfter(client, keys.workspace(workspaceId), {
+      activeOnly: true,
+      still: () => !movesPending(client, workspaceId),
+    }).then(answer, answer);
+  }, 0);
+}
+
 export const boardQuery = (userId: string, workspaceId: string) => ({
   queryKey: keys.board(workspaceId),
   queryFn: () => fetchBoard(userId, workspaceId),
@@ -109,7 +164,7 @@ export function useWorkspaceRealtime(workspaceId: string): void {
   const client = useQueryClient();
   const refresh = useRef<Coalesced | null>(null);
   useEffect(() => {
-    const run = coalesce(() => refreshWorkspace(client, workspaceId));
+    const run = coalesce(() => refreshBoard(client, workspaceId));
     refresh.current = run;
     return () => {
       run.stop();

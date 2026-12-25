@@ -11,7 +11,7 @@ import { useErrorMessage } from '@/lib/errors.ts';
 import {
   boardQuery,
   cardQuery,
-  refreshWorkspace,
+  refreshBoard,
   useWorkspaceRealtime,
   WorkspaceGoneError,
   type Board,
@@ -58,8 +58,8 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   }, [stale, t]);
   useEffect(() => () => dismissNotice(REFRESH_FAILED), []);
 
-  /** Refetches the board and the open card; settles once both have answered. */
-  const reload = useCallback(() => refreshWorkspace(client, workspaceId), [client, workspaceId]);
+  /** Refetches the board and the open card, after any pending move; settles once both have answered. */
+  const reload = useCallback(() => refreshBoard(client, workspaceId), [client, workspaceId]);
 
   // A timer, not a query interval: it fires in a hidden tab too, and refreshes the open card's
   // claim with the board's.
@@ -71,22 +71,11 @@ export function useBoard(workspaceId: string, cardId: string | null) {
     return () => clearTimeout(timer);
   }, [claims, reload]);
 
-  /** Writes the board on screen, and the open card with it, before a write lands. */
-  const setData = useCallback(
-    (next: BoardData | ((latest: BoardData | null) => BoardData | null)) => {
-      const latestBoard = client.getQueryData<Board>(keys.board(workspaceId));
-      const latestCard = cardId
-        ? (client.getQueryData<CardDetail | null>(keys.card(workspaceId, cardId)) ?? null)
-        : null;
-      const latest = latestBoard ? { ...latestBoard, open: latestCard, missing: null } : null;
-      const written = typeof next === 'function' ? next(latest) : next;
-      if (!written) return;
-      const { open, missing: _missing, ...rest } = written;
-      client.setQueryData<Board>(keys.board(workspaceId), rest);
-      if (cardId && open) client.setQueryData(keys.card(workspaceId, cardId), open);
-    },
-    [client, workspaceId, cardId],
-  );
+  /**
+   * The board as the cache holds it now, every move drawn so far included: a handler reads it
+   * rather than the last render, which a quick second key press may come before.
+   */
+  const read = useCallback(() => client.getQueryData<Board>(keys.board(workspaceId)) ?? null, [client, workspaceId]);
 
-  return { data, error, gone, reload, setData };
+  return { data, error, gone, reload, read };
 }

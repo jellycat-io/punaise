@@ -2,13 +2,17 @@
 // is asked for, so it is waited for first, and the refetch starts after it.
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
-/** Refetches the queries under `queryKey` once every fetch of theirs already running has answered. */
+/**
+ * Refetches the queries under `queryKey` once every fetch of theirs already running has answered;
+ * with `still`, only if it holds after that wait.
+ */
 export async function refetchAfter(
   client: QueryClient,
   queryKey: QueryKey,
-  { activeOnly = false }: { activeOnly?: boolean } = {},
+  { activeOnly = false, still }: { activeOnly?: boolean; still?: () => boolean } = {},
 ): Promise<void> {
   const running = client.getQueryCache().findAll({ queryKey, fetchStatus: 'fetching' });
   await Promise.all(running.map((q) => q.promise?.catch(() => undefined)));
+  if (still && !still()) return;
   await (activeOnly ? client.invalidateQueries({ queryKey }) : client.refetchQueries({ queryKey }));
 }

@@ -1,9 +1,9 @@
 // The board by keyboard: Alt+Arrow moves a focused tile a step, says where it went and keeps the
 // focus on it; a move the database refuses rolls back and says why.
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { backend, card, column, ME, seed, WORKSPACE_ID } from './fake-backend.ts';
+import { backend, card, column, ME, release, releaseNext, seed, WORKSPACE_ID } from './fake-backend.ts';
 import { channels } from './fake-supabase.ts';
 
 // After the fakes: a static import would bind the real client before its mock is registered.
@@ -92,6 +92,105 @@ describe('board keyboard moves', () => {
     await waitFor(() => expect(titlesIn('Backlog')).toEqual(['Fix login', 'Write docs']));
     expect(titlesIn('Doing')).toEqual([]);
   });
+
+  test('of queued moves, the refused one alone rolls back and the later ones still land', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    backend.holdWrites = true;
+    tile('Fix login').focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    // Taken by the next write to run: the second move's, once the first lands.
+    backend.refuseNext = refused('move card', 'notGranted');
+    tile('Write docs').focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    tile('Fix login').focus();
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    expect(titlesIn('Backlog')).toEqual(['Fix login']);
+    expect(titlesIn('Doing')).toEqual(['Write docs']);
+    await act(release);
+    expect(await screen.findByText(/not granted/i, { selector: '[role=alert]' })).toBeInTheDocument();
+    await waitFor(() => expect(backend.writes).toHaveLength(3));
+    await waitFor(() => expect(titlesIn('Backlog')).toEqual(['Write docs', 'Fix login']));
+    expect(titlesIn('Doing')).toEqual([]);
+    expect(backend.cards.find((c) => c.title === 'Fix login')?.column_id).toBe(backlog.id);
+    expect(backend.cards.find((c) => c.title === 'Write docs')?.column_id).toBe(backlog.id);
+  });
+
+  test('a refused move does not undo a later move of the same card', async () => {
+    seed([backlog, doing, column('Done', 3)], [card('Fix login', backlog.id, 1), card('Write docs', backlog.id, 2)]);
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    backend.holdWrites = true;
+    backend.refuseNext = refused('move card', 'notGranted');
+    tile('Fix login').focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    await waitFor(() => expect(tile('Fix login')).toHaveFocus());
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(titlesIn('Done')).toEqual(['Fix login']);
+    // The first move is refused while the second still waits: the tile stays where it went.
+    await act(releaseNext);
+    expect(await screen.findByText(/not granted/i, { selector: '[role=alert]' })).toBeInTheDocument();
+    await waitFor(() => expect(backend.writes).toHaveLength(2));
+    expect(titlesIn('Done')).toEqual(['Fix login']);
+    expect(tile('Fix login')).toHaveFocus();
+    await act(release);
+    await waitFor(() => expect(backend.cards.find((c) => c.title === 'Fix login')?.column_id).not.toBe(backlog.id));
+    expect(titlesIn('Done')).toEqual(['Fix login']);
+  });
+
+  test('a move made while the last one is being confirmed holds every refetch until it lands', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    backend.holdWrites = true;
+    tile('Fix login').focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    // Another tab's card, and its row, while the move waits: the refresh it asks for is owed.
+    backend.cards.push(card('Review', doing.id, 1e12));
+    act(() => boardChannel()?.insert('activity', { workspace_id: WORKSPACE_ID }));
+    // The next move comes as the refetch confirming the first one starts.
+    backend.onLoad = () => fireEvent.keyDown(tile('Fix login'), { key: 'ArrowLeft', altKey: true });
+    await act(releaseNext);
+    await waitFor(() => expect(backend.onLoad).toBeNull());
+    const loads = backend.loads;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(backend.loads).toBe(loads);
+    expect(titlesIn('Backlog')).toEqual(['Write docs', 'Fix login']);
+    await act(release);
+    await waitFor(() => expect(titlesIn('Doing')).toEqual(['Review']));
+    expect(titlesIn('Backlog')).toEqual(['Write docs', 'Fix login']);
+    expect(backend.writes.map((w) => w.args[1])).toEqual([doing.id, backlog.id]);
+  });
+
+  test('fast repeated moves land in order, and no refetch draws a tile back meanwhile', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    backend.holdWrites = true;
+    tile('Fix login').focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(titlesIn('Doing')).toEqual(['Fix login']);
+    await waitFor(() => expect(tile('Fix login')).toHaveFocus());
+    await user.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+    expect(titlesIn('Backlog')).toEqual(['Write docs', 'Fix login']);
+    await waitFor(() => expect(tile('Fix login')).toHaveFocus());
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(titlesIn('Doing')).toEqual(['Fix login']);
+    await waitFor(() => expect(tile('Fix login')).toHaveFocus());
+    // Another tab's write arrives while the moves wait: a refetch now would read the old board.
+    act(() => boardChannel()?.insert('activity', { workspace_id: WORKSPACE_ID }));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(titlesIn('Doing')).toEqual(['Fix login']);
+    expect(backend.writes.map((w) => w.args[1])).toEqual([doing.id]);
+    await act(release);
+    await waitFor(() => expect(backend.writes.map((w) => w.args[1])).toEqual([doing.id, backlog.id, doing.id]));
+    await waitFor(() => expect(backend.cards.find((c) => c.title === 'Fix login')?.column_id).toBe(doing.id));
+    expect(titlesIn('Doing')).toEqual(['Fix login']);
+    expect(titlesIn('Backlog')).toEqual(['Write docs']);
+    expect(tile('Fix login')).toHaveFocus();
+  });
 });
 
 const boardChannel = () => [...channels.values()].find((c) => c.name.startsWith(`activity:${WORKSPACE_ID}`));
@@ -103,6 +202,22 @@ describe('board realtime', () => {
     backend.cards.push(card('Ship it', doing.id, 1));
     act(() => boardChannel()?.insert('activity', { workspace_id: WORKSPACE_ID }));
     await waitFor(() => expect(titlesIn('Doing')).toEqual(['Ship it']));
+  });
+
+  test('a row arriving while the last move is being confirmed leaves live updates working', async () => {
+    const user = userEvent.setup();
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    // The move's own row, as it comes: while the refetch that confirms the move runs.
+    backend.onLoad = () => boardChannel()?.insert('activity', { workspace_id: WORKSPACE_ID });
+    tile('Fix login').focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    await waitFor(() => expect(backend.onLoad).toBeNull());
+    await waitFor(() => expect(backend.cards.find((c) => c.title === 'Fix login')?.column_id).toBe(doing.id));
+    // Another tab's card, past any position a move gives.
+    backend.cards.push(card('Review', doing.id, 1e12));
+    act(() => boardChannel()?.insert('activity', { workspace_id: WORKSPACE_ID }));
+    await waitFor(() => expect(titlesIn('Doing')).toEqual(['Fix login', 'Review']));
   });
 
   test('a channel that fails is in trouble until it is back, then the board resyncs', async () => {

@@ -11,11 +11,8 @@ import {
   createColumn,
   deleteColumn,
   dropSlot,
-  moveColumnBetween,
   renameColumn,
   setDoneColumn,
-  moveCard,
-  moveCardBetween,
   positionBetween,
   restoreCard,
   setReadyColumn,
@@ -29,6 +26,9 @@ import {
   type Profile,
 } from '@/db/board.ts';
 import { AppLink } from '@/app/link.tsx';
+import { useQueryClient } from '@tanstack/react-query';
+import type { Board as BoardSnapshot } from '@/query/board.ts';
+import { drawCard, drawColumn, useMoveCard, useMoveColumn } from '@/query/moves.ts';
 import { rememberWorkspace } from '@/app/last-workspace.ts';
 import { useWorkspaces } from '@/app/workspaces.ts';
 import { leaveCard, navigate, openCard, useSearch } from '@/app/navigation.ts';
@@ -85,7 +85,10 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const sayError = useErrorMessage();
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
-  const { data, error, gone, reload, setData } = useBoard(workspaceId, cardId);
+  const { data, error, gone, reload, read } = useBoard(workspaceId, cardId);
+  const client = useQueryClient();
+  const moveCards = useMoveCard(workspaceId);
+  const moveColumns = useMoveColumn(workspaceId);
   const today = useToday();
   // What the sidebar's list already knows, so the loading toolbar matches the one coming.
   const known = useWorkspaces().workspaces?.find((w) => w.id === workspaceId);
@@ -108,13 +111,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     navigate(cardId ? cardPath(workspaceId, cardId, search) : boardPath(workspaceId, search), { replace });
     if (next.sort !== view.sort) announceSuccess(t('board.sorted', { sort: sortLabel(tw, next.sort).toLowerCase() }));
   }
-  /** A column's cards as the board shows them: filtered, then sorted. */
-  const shownIn = (columnId: string) =>
+  /** A column's cards as the board shows them, or as `from` holds them: filtered, then sorted. */
+  const shownIn = (columnId: string, from: BoardSnapshot | null = data) =>
     sortCards(
-      filterCards(data?.cards.filter((c) => c.column_id === columnId) ?? [], view, {
-        me: data?.me.id ?? '',
+      filterCards(from?.cards.filter((c) => c.column_id === columnId) ?? [], view, {
+        me: from?.me.id ?? '',
         today,
-        doneColumn: data?.columns.find((c) => c.done)?.id ?? null,
+        doneColumn: from?.columns.find((c) => c.done)?.id ?? null,
       }),
       view.sort,
     );
@@ -165,9 +168,6 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
       notifyError(t('board.cardGone'), { id: 'card-gone' });
   }, [missing, board, headingId, t]);
 
-  // Moves reach the database one at a time, in the order they were made: a quick run of Alt+Arrow
-  // presses lands as it was announced.
-  const moves = useRef<Promise<unknown>>(Promise.resolve());
   const doneCheck = useDoneCheck();
   // The open card's sheet holds the question, so Escape closes it and not the card beneath it.
   const sheetOpen = cardId !== null && cardId === shown;
@@ -184,39 +184,31 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
     if (!data || (!across && !slot)) return false;
     if (!(await doneCheck.confirm(card, column))) return false;
     setFailure(null);
-    const now = Date.now() / 1000;
-    const position = slot ? positionBetween(slot.above?.position, slot.below?.position, now) : now;
-    const moved = { column_id: column.id, position };
-    // Optimistic: the card moves now, the reload that the activity row triggers confirms it.
-    // From the latest board: a reload may have landed while the done check asked.
-    setData(
-      (latest) =>
-        latest && {
-          ...latest,
-          cards: latest.cards
-            .map((c) => (c.id === card.id ? { ...c, ...moved } : c))
-            .toSorted((a, b) => a.position - b.position || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)),
-          open: latest.open?.id === card.id ? { ...latest.open, ...moved, column } : latest.open,
+    // From the cache as it stands: a move or a refetch may have landed while the done check asked.
+    const now = read()?.cards.find((c) => c.id === card.id);
+    if (!now?.column_id) return false;
+    const at = Date.now() / 1000;
+    const to = {
+      column_id: column.id,
+      position: slot ? positionBetween(slot.above?.position, slot.below?.position, at) : at,
+    };
+    // Optimistic: the card moves now; the moves reach the database one at a time, in the order
+    // they were made, so a quick run of Alt+Arrow presses lands as it was announced.
+    drawCard(client, workspaceId, card.id, to);
+    moveCards
+      .mutateAsync({
+        cardId: card.id,
+        columnId: column.id,
+        slot: slot ? { above: slot.above?.id ?? null, below: slot.below?.id ?? null } : null,
+        from: { column_id: now.column_id, position: now.position },
+        to,
+      })
+      .then(
+        () => {
+          if (across && !quiet) notifySuccess(t('board.moved', { title: card.title, column: column.name }));
         },
-    );
-    const write = () =>
-      slot
-        ? moveCardBetween(supabase, card.id, column.id, {
-            above: slot.above?.id ?? null,
-            below: slot.below?.id ?? null,
-          })
-        : moveCard(supabase, card.id, column.id);
-    const done = moves.current.then(write, write);
-    moves.current = done.catch(() => undefined);
-    done.then(
-      () => {
-        if (across && !quiet) notifySuccess(t('board.moved', { title: card.title, column: column.name }));
-      },
-      (e: unknown) => {
-        setFailure({ cardId: card.id, message: sayError(e) });
-        void reload();
-      },
-    );
+        (e: unknown) => setFailure({ cardId: card.id, message: sayError(e) }),
+      );
     return true;
   }
 
@@ -236,12 +228,13 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
    * it was there.
    */
   function shift(shiftedId: string, by: 'up' | 'down' | 'left' | 'right') {
-    const card = data?.cards.find((c) => c.id === shiftedId);
-    if (!data || !card) return;
-    const columnAt = data.columns.findIndex((c) => c.id === card.column_id);
-    const column = data.columns[columnAt];
+    const latest = read();
+    const card = latest?.cards.find((c) => c.id === shiftedId);
+    if (!latest || !card) return;
+    const columnAt = latest.columns.findIndex((c) => c.id === card.column_id);
+    const column = latest.columns[columnAt];
     if (!column) return;
-    const inColumn = shownIn(column.id);
+    const inColumn = shownIn(column.id, latest);
     const at = inColumn.indexOf(card);
     const title = card.title;
     const onTile = document.activeElement?.closest('[data-card-id]')?.getAttribute('data-card-id') === card.id;
@@ -255,16 +248,16 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
       void move(card, column, dropSlot(inColumn, card.id, to) ?? undefined, true);
       announceSuccess(t('board.movedTo', { title, place: to + 1, count: inColumn.length, column: column.name }));
     } else {
-      const next = data.columns[by === 'left' ? columnAt - 1 : columnAt + 1];
+      const next = latest.columns[by === 'left' ? columnAt - 1 : columnAt + 1];
       if (!next)
         return announceSuccess(t(by === 'left' ? 'board.alreadyFirstColumn' : 'board.alreadyLastColumn', { title }));
-      const count = shownIn(next.id).length + 1;
+      const count = shownIn(next.id, latest).length + 1;
       // In the done column a card stops being overdue, so the filter may hide it there.
       const stillShown =
         filterCards([{ ...card, column_id: next.id }], view, {
-          me: data.me.id,
+          me: latest.me.id,
           today,
-          doneColumn: data.columns.find((c) => c.done)?.id ?? null,
+          doneColumn: latest.columns.find((c) => c.done)?.id ?? null,
         }).length > 0;
       // Said once it moved: a move into Done may be cancelled. Either way the tile keeps the focus.
       void move(card, next, undefined, true).then((moved) => {
@@ -291,36 +284,36 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
    * of its new neighbours. Said aloud when `say`, as a move by key or menu is.
    */
   function placeColumn(columnId: string, index: number, say: boolean) {
-    if (!data) return;
-    const column = data.columns.find((c) => c.id === columnId);
-    const others = data.columns.filter((c) => c.id !== columnId);
-    if (!column || data.columns.indexOf(column) === index) return;
+    const latest = read();
+    if (!latest) return;
+    const column = latest.columns.find((c) => c.id === columnId);
+    const others = latest.columns.filter((c) => c.id !== columnId);
+    if (!column || latest.columns.indexOf(column) === index) return;
     const above = others[index - 1];
     const below = others[index];
     const position = positionBetween(above?.position, below?.position, (above?.position ?? 0) + 1);
-    setData({
-      ...data,
-      columns: [...others.slice(0, index), { ...column, position }, ...others.slice(index)],
-    });
+    drawColumn(client, workspaceId, columnId, position);
     if (say)
-      announceSuccess(t('board.columnMoved', { column: column.name, place: index + 1, count: data.columns.length }));
-    const write = () => moveColumnBetween(supabase, columnId, { above: above?.id ?? null, below: below?.id ?? null });
-    const done = moves.current.then(write, write);
-    moves.current = done.catch(() => undefined);
-    done.catch((e: unknown) => {
-      notifyError(sayError(e));
-      void reload();
-    });
+      announceSuccess(t('board.columnMoved', { column: column.name, place: index + 1, count: latest.columns.length }));
+    moveColumns
+      .mutateAsync({
+        columnId,
+        slot: { above: above?.id ?? null, below: below?.id ?? null },
+        from: column.position,
+        to: position,
+      })
+      .catch((e: unknown) => notifyError(sayError(e)));
   }
 
   /** Alt+Left or Alt+Right on a column's menu button, or its Move items: a step aside. */
   function shiftColumn(columnId: string, by: 'left' | 'right') {
-    if (!data) return;
-    const at = data.columns.findIndex((c) => c.id === columnId);
-    const column = data.columns[at];
+    const latest = read();
+    if (!latest) return;
+    const at = latest.columns.findIndex((c) => c.id === columnId);
+    const column = latest.columns[at];
     if (!column) return;
     const to = by === 'left' ? at - 1 : at + 1;
-    if (to < 0 || to >= data.columns.length)
+    if (to < 0 || to >= latest.columns.length)
       return announceSuccess(t(by === 'left' ? 'board.columnFirst' : 'board.columnLast', { column: column.name }));
     placeColumn(columnId, to, true);
     requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-column-menu="${columnId}"]`)?.focus());
