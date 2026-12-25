@@ -2,7 +2,16 @@
 // cards, move them with Alt+Arrow (focus staying on the tile), open the sheet, edit, close it
 // back to the tile, archive. Each state is scanned by axe in both themes; the board reflows at 320 px.
 import type { Page } from '@playwright/test';
-import { expect, expectAccessible, expectNoSidewaysScroll, makePerson, signIn, test, THEMES } from './fixtures.ts';
+import {
+  expect,
+  expectAccessible,
+  expectNoSidewaysScroll,
+  makePerson,
+  makeWorkspace,
+  signIn,
+  test,
+  THEMES,
+} from './fixtures.ts';
 
 /** A fresh person with a new workspace, created from the empty home, its board open. */
 async function openNewBoard(page: Page) {
@@ -114,4 +123,49 @@ test('the board reflows at 320 px: the page never scrolls sideways, the lane scr
   await pin(page, 'Fix login');
   await expectNoSidewaysScroll(page);
   await expectAccessible(page, 'board at 320 px');
+});
+
+test('a board whose requests never answer stops loading and says so', async ({ page }) => {
+  const person = await makePerson('max');
+  const workspace = await makeWorkspace(person, 'Marrow');
+  await signIn(page, person);
+  // Lost with the network or a machine's sleep: the request stays open and nothing ever answers.
+  await page.route(/\/rest\/v1\/columns\?/, () => {});
+  // Realtime stays out: under the page's clock its heartbeat outruns the replies, and each
+  // reconnect's catch-up would start the board's fetch over.
+  await page.routeWebSocket(/\/realtime\/v1\/websocket/, (ws) => ws.close());
+  await page.clock.install();
+  await page.goto(`/w/${workspace}`);
+  await expect(page.locator('[aria-busy="true"]')).toBeVisible();
+  // The page's clock runs on a few seconds at a time, as each abort and the one retry come in real
+  // time: the request's bound, the retry's wait, the retry's bound, about a minute in all.
+  const failed = page.getByRole('alert').filter({ hasText: 'Something went wrong. Try again.' });
+  let ran = 25_000;
+  await expect(async () => {
+    if (ran < 70_000) {
+      await page.clock.runFor(5_000);
+      ran += 5_000;
+    }
+    await expect(failed).toBeVisible({ timeout: 200 });
+  }).toPass({ timeout: 30_000 });
+  expect(ran).toBeLessThanOrEqual(70_000);
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+});
+
+test('a session whose refresh never answers stops loading and asks to sign in', async ({ page }) => {
+  const person = await makePerson('max');
+  const workspace = await makeWorkspace(person, 'Marrow');
+  // The token ran out while the machine slept; the refresh it asks for is lost.
+  await signIn(page, { ...person, session: { ...person.session, expires_at: 1 } });
+  await page.route(/\/auth\/v1\/token/, () => {});
+  await page.clock.install();
+  await page.goto(`/w/${workspace}`);
+  // Waiting on the session, the page shows nothing at all; once the refresh fails, the session
+  // reads as none and the sign-in page shows.
+  await expect(page.getByRole('main')).toBeEmpty();
+  const signInPage = page.getByRole('heading', { name: 'Sign in to Punaise' });
+  await expect(async () => {
+    await page.clock.runFor(5_000);
+    await expect(signInPage).toBeVisible({ timeout: 200 });
+  }).toPass({ timeout: 30_000 });
 });
