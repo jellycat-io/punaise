@@ -111,3 +111,26 @@ test.describe('the demo board', () => {
     await expect(caption).not.toHaveText(held!, { timeout: 6000 });
   });
 });
+
+test("each block's button copies its lines, and says so or how to do without", async ({ page }) => {
+  await page.addInitScript(() => {
+    const copied: string[] = [];
+    Object.assign(window, { copied });
+    navigator.clipboard.writeText = async (text) => void copied.push(text);
+  });
+  await page.goto('/');
+  const block = page.getByRole('region', { name: 'the plugin commands' });
+  const button = page.getByRole('button', { name: 'Copy the plugin commands' });
+  await button.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Copied' })).toBeAttached();
+  const lines = await block.textContent();
+  expect(await page.evaluate(() => (window as unknown as { copied: string[] }).copied)).toEqual([lines]);
+
+  // Refused both ways.
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+    document.execCommand = () => false;
+  });
+  await button.click();
+  await expect(page.getByText('Copying failed. Select the lines and copy them instead.')).toBeVisible();
+});

@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { claimCardOnWeb, releaseClaim, takeOverClaim, type CardDetail } from '@/db/board.ts';
+import { clientShortName } from '@/domain/clients.ts';
 import { claimHolder, claimText, ownWebClaim } from '@/domain/claim-words.ts';
 import { moment } from '@/domain/when.ts';
 import { announceSuccess } from '@/lib/notify.ts';
@@ -88,7 +89,7 @@ export function CardClaim(props: {
   const text = claimText(tw, claim, props.me);
   const own = ownWebClaim(claim, props.me);
   const holder = claimHolder(tw, claim, props.me);
-  const session = claim.client_name ?? t('claim.webSession', { holder });
+  const session = claim.client_name ? clientShortName(claim.client_name) : t('claim.webSession', { holder });
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
       <p

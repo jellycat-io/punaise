@@ -26,6 +26,7 @@ export type CommandAction =
   | { type: 'set-priority'; priority: FilterPriority }
   | { type: 'set-blocked'; blocked: boolean }
   | { type: 'archive-card' }
+  | { type: 'copy-for-agent'; agent: 'claude' | 'codex' }
   | { type: 'claim-card'; claim: boolean }
   | { type: 'confirm-claim'; ask: 'release' | 'take-over' }
   | { type: 'set-view'; view: CardView }
@@ -163,6 +164,20 @@ export function buildCommands(context: CommandContext, t: Settings, cardWords: W
         keywordsOf(t, 'claim'),
       );
     }
+    add(
+      'Card',
+      'copy-claude',
+      t('commands.copyClaude'),
+      { type: 'copy-for-agent', agent: 'claude' },
+      keywordsOf(t, 'agent'),
+    );
+    add(
+      'Card',
+      'copy-codex',
+      t('commands.copyCodex'),
+      { type: 'copy-for-agent', agent: 'codex' },
+      keywordsOf(t, 'agent'),
+    );
     add('Card', 'archive', t('commands.archive'), { type: 'archive-card' });
   }
 

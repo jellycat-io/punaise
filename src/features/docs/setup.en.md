@@ -43,7 +43,7 @@ The first time a client reaches the server, it opens Punaise’s consent page in
 
 ## Give it a card
 
-- **A card you choose.** Copy the card’s address from your browser and ask the agent to pick it up. In Claude Code, `/punaise:pickup <link>`.
+- **A card you choose.** Open it and choose **Hand to agent**: copy the text for Claude Code or Codex and paste it in a session. The Claude Code command needs the plugin.
 - **The next card.** Ask for the next one. `next_card` claims the top card of the board’s ready column, by priority, due date and board order, and skips cards that are blocked, already claimed, waiting on another card or assigned to someone else.
 
 A claim lasts four hours, and the session’s own writes on the card renew it. Moving the card to the done column or archiving it releases the claim.

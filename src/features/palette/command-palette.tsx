@@ -33,6 +33,7 @@ import {
 import { viewSearch } from '@/domain/card-filter.ts';
 import { ownWebClaim } from '@/domain/claim-words.ts';
 import { priorityLabel } from '@/domain/card-words.ts';
+import { copyForAgent } from '@/features/board/agent-copy.ts';
 import { boardBridge, claimAsk } from '@/features/board/board-bridge.ts';
 import { useCardWrite } from '@/query/card.ts';
 import { useToday } from '@/features/board/use-today.ts';
@@ -106,7 +107,10 @@ export function CommandPalette({ userId }: { userId: string }) {
   const lastPin = useRef<{ title: string; workspaceId: string; opening: number } | null>(null);
   const openings = useRef(0);
   useEffect(() => {
-    if (open) openings.current += 1;
+    if (!open) return;
+    openings.current += 1;
+    // Whatever opened it, and wherever the last command left the focus.
+    returnFocus.current = true;
   }, [open]);
   // A move waits for the palette to close, then gives focus back itself before it runs: a move into
   // Done may ask first, and its question then opens from, and returns focus to, where the person was.
@@ -283,6 +287,18 @@ export function CommandPalette({ userId }: { userId: string }) {
         return bridge?.moveCard(action.columnId);
       case 'archive-card':
         return bridge?.archiveCard();
+      case 'copy-for-agent':
+        if (
+          card &&
+          !(await copyForAgent(
+            action.agent,
+            card,
+            t(action.agent === 'claude' ? 'palette.commandCopied' : 'palette.promptCopied'),
+          ))
+        )
+          // The sheet's dialog has the text and the focus: a palette still closing must not take it back.
+          returnFocus.current = false;
+        return;
       case 'claim-card': {
         if (!bridge || !card) return;
         return writeCard(async () => {

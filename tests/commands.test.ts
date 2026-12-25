@@ -94,7 +94,9 @@ describe('buildCommands', () => {
     expect(open).not.toContain('priority:none');
     expect(open).toContain('priority:urgent');
     expect(open).not.toContain('unassign');
-    expect(open).toEqual(expect.arrayContaining(['assign:ana', 'assign:ben', 'block', 'archive']));
+    expect(open).toEqual(
+      expect.arrayContaining(['assign:ana', 'assign:ben', 'block', 'copy-claude', 'copy-codex', 'archive']),
+    );
   });
 
   test('an assigned, blocked card offers unassign and unblock', () => {

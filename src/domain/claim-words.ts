@@ -1,6 +1,7 @@
 // A claim in words: "Claimed by Max via Claude Code since 14:02, until 18:02". A time on another
 // day than now gets its date.
 import type { TFunction } from 'i18next';
+import { clientShortName } from './clients.ts';
 import { clock, dayKey, dayMonth } from './when.ts';
 
 type Words = TFunction<'words'>;
@@ -32,7 +33,9 @@ export function claimText(t: Words, claim: ClaimLike, me: string, now: Date = ne
     since: clockTime(t, claim.claimed_at, now, timeZone),
     until: clockTime(t, claim.expires_at, now, timeZone),
   };
-  return claim.client_name ? t('claim.textVia', { ...words, client: claim.client_name }) : t('claim.text', words);
+  return claim.client_name
+    ? t('claim.textVia', { ...words, client: clientShortName(claim.client_name) })
+    : t('claim.text', words);
 }
 
 /** Whether the viewer's own web session holds the claim: the one they release without asking. */

@@ -28,6 +28,12 @@ describe('claim words', () => {
     expect(claimText(t, { ...claim, holder: null }, 'ana', now, 'UTC')).toContain('Claimed by a deleted user via');
   });
 
+  test("the claim leaves out Claude Code's plugin", () => {
+    expect(claimText(t, { ...claim, client_name: 'Claude Code (plugin:punaise:punaise)' }, 'ana', now, 'UTC')).toBe(
+      'Claimed by Max via Claude Code since 14:02, until 18:02',
+    );
+  });
+
   test('French says the claim the same way', () => {
     expect(clockTime(fr, '2026-12-23T14:02:00Z', now, 'UTC')).toBe('14:02');
     expect(clockTime(fr, '2026-12-24T02:02:00Z', now, 'UTC')).toBe('24 déc. à 02:02');

@@ -8,9 +8,9 @@ stacked sections, 3,400 px tall at desktop width for a busy card.
 
 - **Width.** Full width below `sm`, 576 px from `sm`, 896 px from `lg`, where the rail appears.
   The board stays visible beside it at 1280 px.
-- **Header.** The title, then Archive (Restore on an archived card) and Delete (only for its
+- **Header.** The title, then Hand to agent (an icon button below `lg`; not on an archived card), Archive (Restore on an archived card) and Delete (only for its
   author or a workspace owner, still behind its confirmation dialog) as buttons, then Close.
-  Below `sm` the two actions go in a "Card actions" ⋯ menu, Delete in the destructive style, and
+  Below `sm` Archive and Delete go in a "Card actions" ⋯ menu, Delete in the destructive style, and
   the title wraps to as many lines as it needs. An archived card says so in a line under the
   header.
 - **Content, left.** Description, acceptance criteria, checklist, links, then Comments and

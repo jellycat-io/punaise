@@ -24,6 +24,9 @@ async function openNewBoard(page: Page) {
   await expect(page).toHaveURL(/\/w\/[0-9a-f-]{36}$/);
 }
 
+/** Whether the page takes its browser for a Mac's, as the app reads it for its shortcuts: the engine's profile says. */
+const isMac = (page: Page) => page.evaluate(() => /Mac/.test(navigator.userAgent));
+
 const column = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
 const tile = (page: Page, title: string) => page.getByRole('button', { name: title, exact: true });
 
@@ -114,6 +117,71 @@ for (const theme of THEMES) {
     await expectAccessible(page, `archived cards, empty (${theme})`);
   });
 }
+
+for (const theme of THEMES)
+  test(`handing a card to an agent passes axe in the ${theme} theme, at 320 px too`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: theme });
+    // Refused both ways, as a browser may: the text is then shown, selected.
+    await page.addInitScript(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+      document.execCommand = () => false;
+    });
+    await openNewBoard(page);
+    await pin(page, 'Fix login');
+    await tile(page, 'Fix login').click();
+    for (const width of [1280, 320]) {
+      await page.setViewportSize({ width, height: 800 });
+      await page.getByRole('button', { name: 'Hand to agent' }).click();
+      await expect(page.getByRole('menuitem', { name: 'Connect your agent' })).toBeVisible();
+      await expectAccessible(page, `hand to agent, menu (${theme}, ${width})`);
+      await page.getByRole('menuitem', { name: 'Copy command' }).click();
+      await expect(page.getByRole('textbox', { name: 'Text for the agent' })).toBeFocused();
+      await page.getByRole('button', { name: 'Copy', exact: true }).click();
+      await expect(page.getByText('Your browser refused again.')).toBeVisible();
+      await expect(page.getByRole('textbox', { name: 'Text for the agent' })).toBeFocused();
+      await expectAccessible(page, `hand to agent, copy refused (${theme}, ${width})`);
+      await expectNoSidewaysScroll(page);
+      await page.keyboard.press('Escape');
+      await expect(page.getByRole('button', { name: 'Hand to agent' })).toBeFocused();
+    }
+    // From the palette too, whose closing gives focus back unless the dialog has it.
+    await page.keyboard.press((await isMac(page)) ? 'Meta+k' : 'Control+k');
+    await page.getByRole('option', { name: 'Copy the Codex prompt' }).click();
+    const byHand = page.getByRole('textbox', { name: 'Text for the agent' });
+    await expect(byHand).toBeFocused();
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await expect(byHand).toBeFocused();
+    // The next palette, closed with no command, gives the focus back as ever.
+    await page.keyboard.press('Escape');
+    const button = page.getByRole('button', { name: 'Hand to agent' });
+    await expect(button).toBeFocused();
+    await page.keyboard.press((await isMac(page)) ? 'Meta+k' : 'Control+k');
+    await expect(page.getByRole('option').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+  });
+
+test('a browser that refuses the clipboard API alone still copies, by the old command', async ({ page }) => {
+  await page.addInitScript(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
+  });
+  await openNewBoard(page);
+  await pin(page, 'Fix login');
+  await tile(page, 'Fix login').click();
+  await page.getByRole('button', { name: 'Hand to agent' }).click();
+  await page.getByRole('menuitem', { name: 'Copy command' }).click();
+  // Some engines copy only from a selection: there the dialog opens, and its button copies.
+  const dialogCopy = page.getByRole('button', { name: 'Copy', exact: true });
+  await expect(page.getByText('Command copied.').first().or(dialogCopy)).toBeVisible();
+  if (await dialogCopy.isVisible()) {
+    await dialogCopy.click();
+    await expect(page.getByRole('dialog').getByText('Command copied.')).toBeAttached();
+    await page.keyboard.press('Escape');
+  }
+  await page.getByRole('textbox', { name: 'Description' }).click();
+  await page.keyboard.press('ControlOrMeta+v');
+  await expect(page.getByRole('textbox', { name: 'Description' })).toHaveValue(/^\/punaise:pickup http/);
+});
 
 test('the board reflows at 320 px: the page never scrolls sideways, the lane scrolls inside itself', async ({
   page,

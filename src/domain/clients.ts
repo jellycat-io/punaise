@@ -16,6 +16,12 @@ export function knownClient(name: string): KnownClient | null {
   return null;
 }
 
+/**
+ * The name a claim shows: Claude Code's without the plugin it connects through, "(plugin:…)". Any
+ * other name is whole; the Connections page keeps the full one, which tells two clients apart.
+ */
+export const clientShortName = (name: string): string => name.replace(/^(claude code) \(plugin:[^()]*\)$/i, '$1');
+
 /** The callbacks Anthropic documents for Claude.ai's connectors, which Claude Desktop shares. */
 const CLAUDE_WEB_CALLBACKS = new Set([
   'https://claude.ai/api/mcp/auth_callback',

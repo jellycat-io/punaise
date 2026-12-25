@@ -253,6 +253,8 @@ export default {
     },
     claimed: 'Card claimed.',
     released: 'Claim released.',
+    commandCopied: 'Command copied.',
+    promptCopied: 'Prompt copied.',
     assigned: 'Assigned to {{name}}.',
     unassigned: 'Unassigned.',
     prioritySet: 'Priority set to {{priority}}.',
@@ -278,6 +280,8 @@ export default {
     releaseOther: 'Release the claim…',
     takeOver: 'Take over the claim…',
     archive: 'Archive the card',
+    copyClaude: 'Copy the Claude Code command',
+    copyCodex: 'Copy the Codex prompt',
     filterOn: 'Filter: {{name}}',
     filterOff: 'Remove filter: {{name}}',
     blocked: 'Blocked',
@@ -303,6 +307,7 @@ export default {
     results_other: '{{count}} results',
     // Words a query may also match, separated by spaces.
     keywords: {
+      agent: 'agent hand share pick up',
       move: 'column',
       assignee: 'assignee',
       priority: 'priority',

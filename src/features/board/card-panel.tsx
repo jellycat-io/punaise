@@ -46,6 +46,7 @@ import { cardWriteKey, useCardWrite, type CardWriteMeta } from '@/query/card.ts'
 import { useMutationState } from '@tanstack/react-query';
 import { CardLinks } from './card-links.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
+import { HandToAgent } from './hand-to-agent.tsx';
 import { SheetSection } from './sheet-section.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
 import { attempts, madeBefore } from '@/lib/attempt.ts';
@@ -312,6 +313,8 @@ export function CardPanel(props: {
         </div>
         {card && (
           <>
+            {/* An archived card can't be claimed, so it is handed to no one. */}
+            {!card.archived_at && <HandToAgent card={card} me={props.me} />}
             {/* From sm the actions are buttons: one for Archive and Restore, so focus stays on it
                 when a restore turns it back into Archive. Below sm they go in a menu, so the
                 title keeps the width and wraps. */}

@@ -177,6 +177,22 @@ export default {
     loops_one: '{{count}} carte fermerait une boucle, elle ne peut donc pas être choisie.',
     loops_other: '{{count}} cartes fermeraient une boucle, elles ne peuvent donc pas être choisies.',
   },
+  agent: {
+    hand: 'Confier à un agent',
+    claude: 'Claude Code',
+    codex: 'Codex',
+    copyCommand: 'Copier la commande',
+    commandCopied: 'Commande copiée.',
+    copyPrompt: 'Copier la consigne',
+    promptCopied: 'Consigne copiée.',
+    connect: 'Connecter votre agent',
+    copy: 'Copier',
+    refusedTitle: 'Copier le texte',
+    refusedText:
+      'Votre navigateur a refusé l’accès au presse-papiers. Essayez le bouton ou copiez le texte sélectionné.',
+    refusedAgain: 'Votre navigateur a encore refusé. Le texte est sélectionné\u00a0: copiez-le au clavier.',
+    refusedField: 'Texte pour l’agent',
+  },
   claim: {
     none: 'Non prise en charge',
     claim: 'Prendre en charge',

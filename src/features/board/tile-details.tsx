@@ -15,6 +15,7 @@ import {
 import { Trans, useTranslation } from 'react-i18next';
 import { MemberAvatar } from '@/components/member-avatar.tsx';
 import type { BoardCard, Claim, Label, Milestone, Profile } from '@/db/board.ts';
+import { clientShortName } from '@/domain/clients.ts';
 import { claimHolder, claimText } from '@/domain/claim-words.ts';
 import { openBlockers, waitingWords } from '@/domain/dependencies.ts';
 import { formatDue, isOverdue } from '@/domain/due.ts';
@@ -133,7 +134,7 @@ export function TileDetails(props: {
           )}
           <span aria-hidden="true" className="truncate">
             {claim.client_name
-              ? t('tile.claimedVia', { client: claim.client_name })
+              ? t('tile.claimedVia', { client: clientShortName(claim.client_name) })
               : t('tile.claimedBy', { holder: claimHolder(tw, claim, props.me) })}
           </span>
           <span className="sr-only">{claimText(tw, claim, props.me)},</span>

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { clientSource, knownClient } from '../src/domain/clients.ts';
+import { clientShortName, clientSource, knownClient } from '../src/domain/clients.ts';
 import { tFor } from './i18n-fixture.ts';
 
 const t = tFor('en', 'words');
@@ -26,6 +26,18 @@ test('a name that only contains a known one is not known', () => {
     'Punaise debug client',
   ])
     expect(knownClient(name)).toBeNull();
+});
+
+test('a claim names Claude Code without its plugin, any other client whole', () => {
+  expect(clientShortName('Claude Code (plugin:punaise:punaise)')).toBe('Claude Code');
+  for (const name of [
+    'Claude Code',
+    'Claude Code (punaise)',
+    'Codex',
+    'My agent (plugin:mine)',
+    'Punaise debug client',
+  ])
+    expect(clientShortName(name)).toBe(name);
 });
 
 const CLAUDE_AI = 'https://claude.ai/api/mcp/auth_callback';

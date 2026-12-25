@@ -90,7 +90,7 @@ shows both clients' changes, and neither client can reach a workspace it was not
 | `src/db/` | the board queries shared by the web and MCP, generated database types |
 | `src/query/` | the web's server state on TanStack Query: query keys, queries and writes over `src/db/`, the move queue, Realtime |
 | `src/lib/`, `src/hooks/` | small web helpers: errors and toasts, the Supabase client, an addition's retry-safe attempt |
-| `src/domain/` | pure rules: GitHub links and repositories, handoff format, card filters, palette commands, shortcuts, activity runs |
+| `src/domain/` | pure rules: GitHub links and repositories, handoff format, what an agent is handed, card filters, palette commands, shortcuts, activity runs |
 | `src/components/ui/` | shadcn/ui parts |
 | `server/` | the MCP server (`mcp.ts`), the GitHub App's routes (`github*.ts`) and their local entry (`dev.ts`) |
 | `api/` | Vercel's entries for the MCP server and the GitHub App |

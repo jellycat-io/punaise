@@ -1,10 +1,12 @@
 // The public page at `/` for a visitor: what Punaise is, the Stargate card's story in a demo, the
 // real app and its MCP calls, and how to connect an agent. Its own chunk: nothing here reaches
 // supabase-js or the board (docs/plans/landing.md).
-import { ArrowDown, ArrowRight, Check, Copy, ExternalLink } from 'lucide-react';
+import { ArrowDown, ArrowRight, ExternalLink } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { CopyButton } from '@/components/copy-button.tsx';
+import { useCopy } from '@/components/use-copy.ts';
+import { buttonVariants } from '@/components/ui/button';
 import { Footer, REPOSITORY } from '@/app/footer.tsx';
 import { LanguageControl } from '@/app/language-control.tsx';
 import { AppLink } from '@/app/link.tsx';
@@ -88,13 +90,8 @@ function useSignUpsClosed(): boolean {
  */
 function CopyBlock({ label, text }: { label: string; text: string }) {
   const { t } = useTranslation('landing');
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const { state, copy } = useCopy(text);
   const statusId = useId();
-  useEffect(() => {
-    if (state !== 'copied') return;
-    const id = setTimeout(() => setState('idle'), 2000);
-    return () => clearTimeout(id);
-  }, [state]);
   return (
     <div className="mt-3">
       {/* The button sits beside the scrolling lines, not over them, so no line runs under it. */}
@@ -107,21 +104,13 @@ function CopyBlock({ label, text }: { label: string; text: string }) {
         >
           <code>{text}</code>
         </pre>
-        <Button
-          variant="ghost"
-          size="icon-sm"
+        <CopyButton
+          state={state}
           className="m-2 shrink-0"
           aria-label={t('copy.button', { label })}
           aria-describedby={statusId}
-          onClick={() =>
-            void navigator.clipboard.writeText(text).then(
-              () => setState('copied'),
-              () => setState('failed'),
-            )
-          }
-        >
-          {state === 'copied' ? <Check /> : <Copy />}
-        </Button>
+          onClick={() => void copy()}
+        />
       </div>
       <p id={statusId} role="status" className={state === 'failed' ? 'mt-2 text-sm text-destructive' : 'sr-only'}>
         {state === 'copied' ? t('copy.copied') : state === 'failed' ? t('copy.failed') : ''}

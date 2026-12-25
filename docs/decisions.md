@@ -2196,3 +2196,24 @@ already used, with nothing written (`supabase/migrations/20261225010000_retry_sa
   may still write there (a member made a viewer, a client whose grant lost the write, an agent
   retrying `create_workspace` for a workspace made on the web): nothing is written and nothing
   unreadable is shown, so success is the answer (the dispatch's ruling).
+
+## 2026-12-25 · Hand a card to an agent
+
+- **"Hand to agent"** in the card sheet's header, before Archive, opens a menu: copy
+  `/punaise:pickup <card link>` for Claude Code, copy a one-line prompt for Codex, or read how to
+  connect an agent. The command palette has the two copies. Why the header: it acts on the whole
+  card, as Archive and Delete do. Below `lg` it is an icon button, so the title keeps the width.
+- **Codex's prompt asks for what the pickup skill does**: read the card, say what done means, where
+  it stands and where to start, say who holds it or offer to claim it, and change nothing before
+  the person agrees. Why in words: the skill is a Claude Code plugin's.
+- **The copied text carries the card's link, never its title or description**: other people write
+  those, and this text becomes an agent's prompt. It stays English, as all the text agents read.
+- **When the browser refuses the clipboard**, the app tries `document.execCommand('copy')`, which is
+  deprecated but allowed in some places where the clipboard API isn't. Refused again, a dialog
+  shows the text selected, with a copy button that tries both once more.
+- **A claim says "Claude Code"**, without the "(plugin:…)" its plugin registers with; any other
+  client's name stays whole. The stored name and what MCP returns don't change. The full name, which
+  tells two clients apart, shows on Connections and the consent page, and in the activity,
+  comments and notifications.
+- **A claimed card** keeps the menu, with the claim's line on top: the pickup itself says who holds
+  the card and asks before going on. **An archived card** has no button: it can't be claimed.
