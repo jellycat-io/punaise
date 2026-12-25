@@ -77,10 +77,6 @@ async function fetchBoard(userId: string, workspaceId: string): Promise<Board> {
 const fetchCard = (cardId: string): Promise<CardDetail | null> =>
   readCard(supabase, cardId).catch((e: unknown) => (e instanceof NotFoundError ? null : Promise.reject(e)));
 
-/** Refetches what the workspace's pages on screen show, after any fetch already under way. */
-export const refreshWorkspace = (client: QueryClient, workspaceId: string): Promise<void> =>
-  refetchAfter(client, keys.workspace(workspaceId), { activeOnly: true });
-
 export const moveKey = (workspaceId: string) => ['move', workspaceId] as const;
 
 /** A refresh asked for while moves were pending, settled once the last move's refresh has. */
@@ -89,10 +85,24 @@ const owed = new WeakMap<QueryClient, Map<string, PromiseWithResolvers<void>>>()
 /**
  * Refetches the workspace's pages on screen, after any fetch already under way; while a move of
  * this board is pending, once the last one has settled instead: a refetch landing between two
- * queued moves would draw a tile back where it was, then forward again.
+ * queued moves would draw a tile back where it was, then forward again. The check runs again
+ * after the wait, since a move may start while an earlier fetch is answering.
  */
 export function refreshBoard(client: QueryClient, workspaceId: string): Promise<void> {
-  if (client.isMutating({ mutationKey: moveKey(workspaceId) }) === 0) return refreshWorkspace(client, workspaceId);
+  if (movesPending(client, workspaceId)) return owe(client, workspaceId);
+  let deferred: Promise<void> | undefined;
+  return refetchAfter(client, keys.workspace(workspaceId), {
+    activeOnly: true,
+    still: () => {
+      if (!movesPending(client, workspaceId)) return true;
+      deferred = owe(client, workspaceId);
+      return false;
+    },
+  }).then(() => deferred);
+}
+
+/** A refresh owed to a pending move: it settles with the refresh that follows the last move. */
+function owe(client: QueryClient, workspaceId: string): Promise<void> {
   let byWorkspace = owed.get(client);
   if (!byWorkspace) owed.set(client, (byWorkspace = new Map()));
   let waiting = byWorkspace.get(workspaceId);

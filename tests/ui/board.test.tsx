@@ -18,6 +18,8 @@ const { MeContext } = await import('@/app/me.ts');
 const { refused } = await import('@/db/refusal.ts');
 const { realtimeTrouble } = await import('@/query/realtime.ts');
 const { useCardWrite } = await import('@/query/card.ts');
+const { refreshBoard } = await import('@/query/board.ts');
+const { keys } = await import('@/query/keys.ts');
 
 const backlog = column('Backlog', 1);
 const doing = column('Doing', 2);
@@ -120,6 +122,49 @@ describe('board keyboard moves', () => {
     expect(titlesIn('Doing')).toEqual([]);
     expect(backend.cards.find((c) => c.title === 'Fix login')?.column_id).toBe(backlog.id);
     expect(backend.cards.find((c) => c.title === 'Write docs')?.column_id).toBe(backlog.id);
+  });
+
+  test('a refresh asked for before a move, still waiting when it starts, waits for the move', async () => {
+    const user = userEvent.setup();
+    const client = testQueryClient();
+    render(
+      <WithQuery client={client}>
+        <MeContext value={ME.id}>
+          <TooltipProvider>
+            <Board workspaceId={WORKSPACE_ID} cardId={null} />
+          </TooltipProvider>
+        </MeContext>
+      </WithQuery>,
+    );
+    await screen.findByRole('heading', { name: 'Marrow' });
+    // A board read is under way, and a refresh (a realtime row, say) is asked for behind it.
+    backend.holdWorkspaces = true;
+    let running: Promise<void> = Promise.resolve();
+    let asked: Promise<void> = Promise.resolve();
+    act(() => {
+      running = client.refetchQueries({ queryKey: keys.board(WORKSPACE_ID) });
+      asked = refreshBoard(client, WORKSPACE_ID);
+    });
+    const loads = backend.loads;
+    // The person moves a card meanwhile; its write is still out. The move cancels the read under
+    // way, which ends the refresh's wait while the move is pending: the race this pins.
+    backend.holdWrites = true;
+    tile('Write docs').focus();
+    await user.keyboard('{Alt>}{ArrowRight}{/Alt}');
+    expect(titlesIn('Doing')).toEqual(['Write docs']);
+    await act(async () => {
+      releaseReads();
+      await running.catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    // No read runs while the move is out, so the tile stays where it moved, focus and all.
+    expect(backend.loads).toBe(loads);
+    expect(titlesIn('Doing')).toEqual(['Write docs']);
+    expect(tile('Write docs')).toHaveFocus();
+    await act(release);
+    await act(() => asked);
+    expect(backend.loads).toBeGreaterThan(loads);
+    expect(titlesIn('Doing')).toEqual(['Write docs']);
   });
 
   test('a refused move does not undo a later move of the same card', async () => {

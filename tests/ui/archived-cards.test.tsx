@@ -10,7 +10,7 @@ import { backend, card, column, seed, WORKSPACE_ID } from './fake-backend.ts';
 // After the fakes: a static import would bind the real client before its mock is registered.
 const { WithQuery } = await import('./query.tsx');
 const { testQueryClient } = await import('./query-client.ts');
-const { refreshWorkspace } = await import('@/query/board.ts');
+const { refreshBoard } = await import('@/query/board.ts');
 const { ArchivedCards } = await import('@/features/board/archived-cards.tsx');
 const { Toaster } = await import('@/components/ui/sonner');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
@@ -73,7 +73,7 @@ describe('archived cards', () => {
     reopen(false);
     // Archived in another tab: its activity row refreshes the workspace's pages.
     backend.archived = [...backend.archived, archived('Write docs', backlog.id)];
-    await act(() => refreshWorkspace(client, WORKSPACE_ID));
+    await act(() => refreshBoard(client, WORKSPACE_ID));
     reopen(true);
     expect(await screen.findByRole('button', { name: 'Restore “Write docs”' })).toBeInTheDocument();
   });
