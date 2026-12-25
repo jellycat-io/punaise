@@ -50,7 +50,7 @@ function SidebarToggle() {
 /**
  * Until the person chooses, the sidebar starts expanded only where the board's four default
  * columns still fit beside it (4 × 280 px + gaps and padding + 256 px); below, it starts as the
- * 48 px rail (docs/decisions.md, "The sidebar").
+ * 48 px rail (docs/decisions.md, "App shell").
  */
 const sidebarOpenByDefault = () => matchMedia('(min-width: 1472px)').matches;
 

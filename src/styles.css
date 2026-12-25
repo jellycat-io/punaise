@@ -24,7 +24,7 @@
 }
 
 /*
- * shadcn/ui theme (docs/decisions.md, "A neutral theme"): shadcn's neutral greys for the page,
+ * shadcn/ui theme (docs/decisions.md, "Look"): shadcn's neutral greys for the page,
  * cards, muted, secondary and accent surfaces and borders; the brand's violet #7c4dff, with
  * white text, only for primary and ring in both themes, which also paint the checked checkbox and
  * the mark, and a darker violet for a hovered primary.

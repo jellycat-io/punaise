@@ -24,7 +24,7 @@ type Details = { authorizationId: string; clientId: string; clientName: string; 
  * Supabase's OAuth server sends an MCP client's user here. The grants are written before the
  * approval, so the first token the client gets is already limited to them. The client's name is
  * self-declared at registration, so the page quotes it as a claim and styles every name alike:
- * no known name gets a mark or colour here (docs/decisions.md, "Client colours after consent, no marks").
+ * no known name gets a mark or colour here (docs/decisions.md, "Look").
  */
 export function Consent({ authorizationId }: { authorizationId: string | null }) {
   const sayError = useErrorMessage();

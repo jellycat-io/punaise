@@ -1,6 +1,6 @@
 // A workspace's "GitHub App" settings, owners only: the installations linked to it, connecting
 // GitHub to link more, and the installations GitHub showed after a connection, to pick from. The
-// server routes and the database decide who may link what (docs/plans/github-app.md).
+// server routes and the database decide who may link what (docs/github-app.md).
 import { ExternalLink } from 'lucide-react';
 import type { TFunction } from 'i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';

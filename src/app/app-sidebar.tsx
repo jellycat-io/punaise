@@ -1,6 +1,6 @@
 // The signed-in shell's sidebar (shadcn's sidebar-07 shape): the logo, the workspaces with the
 // current one marked, New workspace, and the account menu at the foot. It collapses to an icon
-// rail from md up and is an off-canvas sheet below (docs/decisions.md, "The sidebar").
+// rail from md up and is an off-canvas sheet below (docs/decisions.md, "App shell").
 import type { Session } from '@supabase/supabase-js';
 import { Plus, RotateCw } from 'lucide-react';
 import { useRef, useState } from 'react';

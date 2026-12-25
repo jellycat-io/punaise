@@ -1,6 +1,6 @@
 // The public page at `/` for a visitor: what Punaise is, the Stargate card's story in a demo, the
 // real app and its MCP calls, and how to connect an agent. Its own chunk: nothing here reaches
-// supabase-js or the board (docs/plans/landing.md).
+// supabase-js or the board (docs/web.md).
 import { ArrowDown, ArrowRight, ExternalLink } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';

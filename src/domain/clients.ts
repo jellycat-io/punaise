@@ -1,6 +1,6 @@
 // Known MCP clients by the name they registered with. The name is self-declared, so it only picks
 // a colour for a client the person already granted, never at consent (docs/decisions.md,
-// "Client colours after consent, no marks").
+// "Look").
 import type { TFunction } from 'i18next';
 
 export type KnownClient = 'claude' | 'codex';

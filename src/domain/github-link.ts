@@ -1,6 +1,6 @@
 // GitHub links on cards (pull requests only for now, kept as parts and rebuilt into one URL) and a
 // workspace's repository (`owner/name`). Postgres holds the same rules in its checks, so a direct
-// insert cannot store what these parsers refuse (docs/decisions.md). A refusal carries its English
+// insert cannot store what these parsers refuse (docs/decisions.md, "GitHub"). A refusal carries its English
 // words for the MCP server's agents and a code the UI says in the viewer's language.
 import type { TFunction } from 'i18next';
 

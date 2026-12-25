@@ -1,7 +1,7 @@
 // A workspace's settings page (`/w/<id>/settings`): its name and GitHub repository, changed in
 // place, the GitHub App's installations, its labels, and a danger zone that deletes it behind a
 // dialog asking for the name. The labels are any member's; the rest is a workspace owner's, and the
-// database refuses anyone else (docs/decisions.md).
+// database refuses anyone else (docs/decisions.md, "Workspaces").
 import { ArrowLeft } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useRef, useState, type FormEvent } from 'react';

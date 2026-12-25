@@ -1,6 +1,6 @@
 // The account menu at the sidebar's foot: the person's avatar, name and email open Account,
 // Connections, the language and Sign out. The theme control stays in the header (docs/decisions.md,
-// "The account menu").
+// "App shell").
 import type { Session } from '@supabase/supabase-js';
 import { ChevronsUpDown, Keyboard, LogOut, Plug, UserRound } from 'lucide-react';
 import { useRef, useState } from 'react';
