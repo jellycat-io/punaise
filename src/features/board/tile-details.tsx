@@ -67,7 +67,7 @@ export function TileDetails(props: {
   const words = [
     labels.length > 0 && t('tile.labels', { names: labels.map((l) => l.name).join(', ') }),
     card.blocked_at && t('tile.blocked'),
-    card.priority !== 'none' && t('tile.priority', { priority: priorityLabel(tw, card.priority) }),
+    card.priority !== 'none' && t(`tile.priority.${card.priority}`),
     milestone && t('tile.milestone', { name: milestone.name }),
     due,
     criteria && t('tile.criteria', criteria),

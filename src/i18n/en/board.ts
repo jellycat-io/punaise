@@ -82,7 +82,12 @@ export default {
   tile: {
     labels: 'Labels: {{names}}',
     blocked: 'Blocked',
-    priority: '{{priority}} priority',
+    priority: {
+      low: 'Low priority',
+      medium: 'Medium priority',
+      high: 'High priority',
+      urgent: 'Urgent priority',
+    },
     milestone: 'Milestone {{name}}',
     overdue: 'Overdue · {{date}}',
     due: 'Due {{date}}',

@@ -147,6 +147,7 @@ export default {
     tilePr: 'PR #{{number}}',
     tileCount_one: '{{count}} lien',
     tileCount_other: '{{count}} liens',
+    tileSeveral: '{{count}} pull requests',
   },
   dependencies: {
     heading: 'Dépendances',

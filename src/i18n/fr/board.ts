@@ -87,7 +87,12 @@ export default {
   tile: {
     labels: 'Étiquettes\u00a0: {{names}}',
     blocked: 'Bloquée',
-    priority: 'Priorité {{priority}}',
+    priority: {
+      low: 'Priorité basse',
+      medium: 'Priorité moyenne',
+      high: 'Priorité haute',
+      urgent: 'Priorité urgente',
+    },
     milestone: 'Jalon {{name}}',
     overdue: 'En retard · {{date}}',
     due: 'Échéance {{date}}',

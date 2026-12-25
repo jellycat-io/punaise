@@ -239,7 +239,7 @@ for (const theme of THEMES)
     await signIn(page, me);
     await page.goto(`/w/${workspaceId}`);
     await expect(tile(page, 'Fix login before the token expires')).toHaveAccessibleDescription(
-      /^Labels: Bug, Security, Blocked, Urgent priority, Milestone Version 1, Overdue · 2 Jan 2025, 0 of 2 criteria met, 0 of 2 checklist items done, Assigned to max, Claimed by you via Claude Code since .+, until .+, Claude Code is working, Waiting on 1 card, 2 links, open, checks failing$/,
+      /^Labels: Bug, Security, Blocked, Urgent priority, Milestone Version 1, Overdue · 2 Jan 2025, 0 of 2 criteria met, 0 of 2 checklist items done, Assigned to max, Claimed by you via Claude Code since .+, until .+, Claude Code is working, Waiting on 1 card, 2 pull requests, PR #13 open, checks failing$/,
     );
     await expect(tile(page, 'Write docs')).toHaveAccessibleDescription(
       /^Low priority, Due 2 Jan 2099, Claimed by .+, Codex, quiet, PR #14, merged$/,
