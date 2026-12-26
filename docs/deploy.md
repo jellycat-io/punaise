@@ -101,8 +101,8 @@ anywhere at runtime.
 
 ## State
 
-Production runs `46b23c2` (0.2.0), deployed on 2026-12-25, on the schema through the migration
-`column_author_guard`. New accounts are closed.
+Production runs `28b7865` (0.3.0), deployed on 2026-12-26, on the schema through the migration
+`usage`. New accounts are closed.
 
 Checked on that deployment: the commit in the bundle, the security headers, `/mcp` answering 401, an
 unauthenticated `POST /github/refresh` answering 401, an unsigned `POST /github/webhook`
