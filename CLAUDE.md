@@ -22,7 +22,8 @@ Project rules:
   (`docs/auth.md`): membership never depends on the sign-in provider, GitHub sign-in asks for no
   repository scope, and a GitHub link on a card needs no GitHub permission.
 - Every change is attributable: the author and the OAuth client are stamped by triggers from the
-  token, never taken from a request body, and every write leaves an activity row.
+  token, never taken from a request body, and every write leaves an activity row,
+  except token counts (`docs/board.md`).
 - A schema change is a new migration, then `bun run db:types`; a migration already committed is
   never edited once it has run anywhere but this machine.
 - V1 was the handoff loop; the README's "What the first version proved" says what it showed. Every feature
