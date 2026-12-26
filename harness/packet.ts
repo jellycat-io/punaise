@@ -1,4 +1,4 @@
-// harness 30c46fba8: a copy; edit it in the harness repository instead
+// harness 67f5875b2: a copy; edit it in the harness repository instead
 /**
  * The reviewer's packet: what a review needs before its first turn, in one
  * file, so the reviewer spends its turns on judgement. The commits, the diff

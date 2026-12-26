@@ -1,4 +1,4 @@
-// harness 30c46fba8: a copy; edit it in the harness repository instead
+// harness 67f5875b2: a copy; edit it in the harness repository instead
 /**
  * A new task opened in a session of its own (the family's "one session per
  * task"): a session asked a task that isn't its own opens one here, tells
@@ -11,20 +11,20 @@
  *             first its repo
  *   kind      code (and mechanical work) or prose (voices, translations,
  *             design): the model of each is the project's `[session] models`
- *             (the family's: code opusplan, prose opus). opusplan
- *             is Opus in plan mode and Sonnet otherwise: without --plan the
- *             session settles its own plan, the architect helper (Opus)
+ *             (Opus for both by default; opusplan, where a project sets it,
+ *             is Opus in plan mode and Sonnet otherwise). Without --plan the
+ *             session settles its own plan, the architect helper
  *             looking before it locks, and never stops for the user's
  *             approval of it
  *   plan      the opener's call, never a question for the user: start the
  *             session in plan mode when its task needs a design settled
- *             first. It plans on Opus and writes nothing, its card
+ *             first. It plans and writes nothing, its card
  *             included, until the user approves the plan (leaving plan mode
  *             always asks): one stop, so only when the design is worth it.
  *             No card shows that wait: the output says it, for the opener
  *             to tell the user. Refused where `[session] decisions =
  *             "opener"`: leaving plan mode asks in the child and nothing
- *             routes that to the opener, so a plan there is an Opus child
+ *             routes that to the opener, so a plan there is a child
  *             without --plan that sends its plan to the opener (planRefusal)
  *   dry-run   print the command and the prompt, start nothing
  *   desktop   the prompt alone, for a desktop child: the opener hands it to
@@ -89,7 +89,7 @@ import { logEvent } from "./events";
 import { type Decisions, linkedWorktree, loadConfig, projectPath, projectRoot, repoDir, repoNames, toolCmd, workDir } from "./config";
 import { unpushed } from "./trees";
 
-export const KINDS = { code: "opusplan", prose: "opus" } as const;
+export const KINDS = { code: "opus", prose: "opus" } as const;
 export type Kind = keyof typeof KINDS;
 
 export type Ask = { title: string; repos: string[]; kind: Kind; plan: boolean; dryRun: boolean; desktop: boolean; opener?: string; task: string };
@@ -146,29 +146,29 @@ export type Opener = { name?: string; socket?: string };
 
 /**
  * What a child is told when its project takes every decision in the opener
- * (`[session] decisions = "opener"`): it asks the user nothing, it sends each
+ * (`[session] decisions = "opener"`, the default): it asks the user nothing, it sends each
  * question or go to its opener with the options and its recommendation and
- * stops, and the opener asks the user, then pushes or relays the answer quoted.
+ * stops, and the opener, which leads, answers what is already settled or asks the
+ * user, then pushes or relays the answer quoted.
  * `to` is where SendMessage reaches the opener; without one the child's last
  * message carries the question instead.
  */
 export function reportToOpener(to: string, light = false): string {
-  const send = to ? `Report to the session that opened you with SendMessage, ${to}: a few lines ${light ? "each time you stop (waiting on a decision, ready to push)" : "each time your card stops running (waiting on a decision or on another card, ready to push)"}, saying what is committed and what you need decided, and again once your commits are pushed: the range, CI's verdict${light ? "" : ", your card done"}.` : "No live opener could be named, so your last message of a turn carries what a report would: what is committed, what you need decided.";
-  const ask = to ? "send every question (a push, a merge, any choice) to your opener with the options and your recommendation, then stop" : "put every question (a push, a merge, any choice) in that message with the options and your recommendation, then stop";
-  return `${send} You do not push yourself, and you do not ask the user anything (this project takes every decision in the session that opened you, \`[session] decisions = "opener"\`): ${ask}. Your opener asks the user in its own session, then pushes on their answer or relays it to you quoted. A push go never covers a deploy or a release, each is its own go. Your opener checks your work and closes this session: never close it yourself, and after your last report write nothing more.`;
+  const send = to ? `Report to the session that opened you with SendMessage, ${to}: a few lines ${light ? "each time you stop (waiting on a decision, ready to push)" : "each time your card stops running (waiting on a decision or on another card, ready to push)"}, saying what is committed, what a push would send and what should follow it (a merge, a deploy, a release), what you need decided, and again once your commits are pushed: the range, CI's verdict${light ? "" : ", your card done"}.` : "No live opener could be named, so your last message of a turn carries what a report would: what is committed, what you need decided.";
+  const ask = to ? "send every question (a push, a merge, a test or a review only the user can do, any choice) to your opener with the options and your recommendation, then stop" : "put every question (a push, a merge, a test or a review only the user can do, any choice) in that message with the options and your recommendation, then stop";
+  return `${send} You do not push yourself, and you do not ask the user anything (this project takes every decision in the session that opened you, \`[session] decisions = "opener"\`): ${ask}. Your opener leads: it answers what the user has already settled and names where, and for the rest it asks the user in its own session, then pushes on their answer or relays it to you quoted. A go covers what its question named and nothing else: a push go never covers a deploy or a release the question left out. Your opener checks your work and closes this session: never close it yourself, and after your last report write nothing more.`;
 }
 
 /**
  * Why `--plan` is refused, or undefined. Where `[session] decisions = "opener"` the user decides in the opener, and leaving
  * plan mode asks in the child's own session with nothing to route it to the opener (21 November 2026: "Plan comes here"),
- * so no child there starts in plan mode. The opener opens a --kind prose child (Opus) without --plan whose task says to take
- * its card, write its plan, set the card waiting-review, send the plan to the opener and stop; the opener asks the user and,
- * for a code task, moves a desktop child to Sonnet before it relays the approval quoted (a CLI child can't be moved: the build
- * is a new --kind code child on the approved plan).
+ * so no child there starts in plan mode. The opener opens a child without --plan whose task says to take its card, write its
+ * plan, set the card waiting-review, send the plan to the opener and stop; the opener asks the user and relays the approval
+ * quoted, and the child builds.
  */
 export const planRefusal = (plan: boolean, decisions: Decisions, light = false): string | undefined =>
   plan && decisions === "opener"
-    ? `--plan: this project takes every decision in the opener (\`[session] decisions = "opener"\`), and leaving plan mode asks the user in the child's own session, where nothing routes it to the opener. Open a plan child instead (--kind prose, which is Opus where the config maps it; no --plan) whose task says: ${light ? "write your plan" : "take your card, write your plan, set the card waiting-review"}, send the plan to your opener and stop. The opener asks the user and, for a code task, moves a desktop child to Sonnet (set_session_model) before it relays the approval quoted; a CLI child can't be moved, so the build is a new --kind code child on the approved plan. Nothing started`
+    ? `--plan: this project takes every decision in the opener (\`[session] decisions = "opener"\`), and leaving plan mode asks the user in the child's own session, where nothing routes it to the opener. Open a plan child instead (no --plan) whose task says: ${light ? "write your plan" : "take your card, write your plan, set the card waiting-review"}, send the plan to your opener and stop. The opener asks the user and relays the approval quoted, and the child builds. Nothing started`
     : undefined;
 
 /** The new session's first words: the maps, its card (none in the light profile), its model, the task, how it ends. */
@@ -205,9 +205,9 @@ export function prompt(a: Pick<Ask, "title" | "repos" | "kind" | "plan" | "task"
     ? `You work in a git worktree of your own, on a branch of your own (this ${conf.term} opens every child that way, \`[session] worktrees = true\`): commit there, never in the main checkout, and push as the ${conf.term}'s rules say. If you were not started in one, say so first. The board, its cards and the check stamps are shared by every worktree: ${toolCmd("packet")} <repo> and ${toolCmd("review")} <repo> from inside yours act on yours.`
     : undefined;
   const to = [opener?.socket && `to ${dq(`uds:${opener.socket}`)}`, opener?.name && `${opener.socket ? "(else to its name, " : "to "}${dq(opener.name)}${opener.socket ? ")" : ""}`].filter(Boolean).join(" ");
-  // (the default keeps a decision in the child; `decisions = "opener"` takes it to the opener, where the user is asked)
+  // (the default takes a decision to the opener, where the user is asked; `decisions = "child"` keeps it in the child)
   const report = conf.session.decisions === "opener" ? reportToOpener(to, light) : to
-    ? `Report to the session that opened you with SendMessage, ${to}: a few lines ${light ? "each time you stop (waiting on the user, ready to push)" : "each time your card stops running (waiting on the user or on another card, ready to push)"}, saying what is committed and what is asked of whom, and again once your commits are pushed: the range, CI's verdict${light ? "" : ", your card done"}. You do not push yourself: with the user's go, report the quote and your opener pushes${light ? "" : ", then tells you to set your card done"}. A go to push is asked of the user in your own session (the question tool), never left to your opener to ask: your next report quotes their words and says what they cover (repository, range by sha, push only). A push go never covers a deploy or a release, each is its own go. Without a quoted go your opener will not push. It checks your work and closes this session: never close it yourself, and after that last report write nothing more.`
+    ? `Report to the session that opened you with SendMessage, ${to}: a few lines ${light ? "each time you stop (waiting on the user, ready to push)" : "each time your card stops running (waiting on the user or on another card, ready to push)"}, saying what is committed and what is asked of whom, and again once your commits are pushed: the range, CI's verdict${light ? "" : ", your card done"}. You do not push yourself: with the user's go, report the quote and your opener pushes${light ? "" : ", then tells you to set your card done"}. A go to push is asked of the user in your own session (the question tool), never left to your opener to ask: your next report quotes their words and says what they cover (repository, range by sha, each action your question named). A go covers what its question named and nothing else: a push go never covers a deploy or a release the question left out. Without a quoted go your opener will not push. It checks your work and closes this session: never close it yourself, and after that last report write nothing more.`
     : undefined;
   return [
     `A new task from the user. ${opener?.name ? `The session "${opener.name}"` : "Another session"} opened this one for it (the ${conf.term}'s one session per task).`,
@@ -235,7 +235,7 @@ const isRepository = (dir: string) => existsSync(join(dir, ".git"));
  */
 export function command(a: Pick<Ask, "title" | "kind" | "plan">, at = new Date()): string[] {
   const conf = loadConfig();
-  return ["claude", "--bg", "-n", a.title, "--model", conf.session.models[a.kind], ...(a.plan ? ["--permission-mode", "plan"] : []), ...(conf.session.worktrees && isRepository(conf.root) ? ["--worktree", worktreeName(a.title, at)] : [])];
+  return ["claude", "--bg", "-n", a.title, "--model", conf.session.models[a.kind], "--effort", "medium", ...(a.plan ? ["--permission-mode", "plan"] : []), ...(conf.session.worktrees && isRepository(conf.root) ? ["--worktree", worktreeName(a.title, at)] : [])];
 }
 
 const KEEP = new Set(["CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR", "CLAUDE_CONFIG_DIR"]);

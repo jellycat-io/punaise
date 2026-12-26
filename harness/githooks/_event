@@ -1,5 +1,5 @@
 #!/bin/sh
-# harness 30c46fba8: a copy; edit it in the harness repository instead
+# harness 67f5875b2: a copy; edit it in the harness repository instead
 # A hook's refusal in the harness's event log, the file events.ts writes and
 # the desktop panel reads: _event <tone> <text>. HARNESS_EVENTS names another
 # file, "off" none. Never a failure of the hook that calls it.

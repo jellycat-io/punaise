@@ -1,4 +1,4 @@
-// harness 30c46fba8: a copy; edit it in the harness repository instead
+// harness 67f5875b2: a copy; edit it in the harness repository instead
 /**
  * What a repository's trees hold: the commits no remote has, and the linked
  * worktrees beside the main checkout with what each carries. session.ts

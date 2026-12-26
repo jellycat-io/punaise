@@ -1,4 +1,4 @@
-// harness 30c46fba8: a copy; edit it in the harness repository instead
+// harness 67f5875b2: a copy; edit it in the harness repository instead
 /**
  * The shell-words splitter the harness hooks share: a command line cut into its simple commands (each a list of words,
  * quotes taken off, with what ran before and after it), the bodies of $(…) and backticks kept on the word that holds

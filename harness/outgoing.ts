@@ -1,4 +1,4 @@
-// harness 30c46fba8: a copy; edit it in the harness repository instead
+// harness 67f5875b2: a copy; edit it in the harness repository instead
 /**
  * What a `git push` would send, and how the pre-push hook will judge it: the push pane reads it while Claude Code holds
  * the push for the user's answer, and an opener quotes its one line in a push question. It reads, and runs nothing that

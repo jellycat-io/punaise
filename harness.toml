@@ -11,6 +11,7 @@ check = "bun run check"
 rules = "CLAUDE.md"
 
 [session]
+models = { code = "opus", prose = "opus" }  # everything on Opus, at medium effort
 decisions = "opener"  # a child asks the user nothing: every question and every go goes to its opener, which asks in its own session
 
 # [hooks]           # what the light profile runs; set one to change it

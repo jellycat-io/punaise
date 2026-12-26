@@ -1,4 +1,4 @@
-// harness 30c46fba8: a copy; edit it in the harness repository instead
+// harness 67f5875b2: a copy; edit it in the harness repository instead
 /**
  * The project's config, `harness.toml`, and the root it sits in: every tool
  * takes its paths and names from here, never from a folder it assumes.
@@ -56,7 +56,7 @@ export type Config = {
   /** worktrees: the project opens each child session in a worktree of its own (a project that shares one checkout leaves it false). */
   session: { rules: string; models: { code: string; prose: string }; worktrees: boolean; decisions: Decisions };
 };
-/** Where a child's questions and go-aheads are asked of the user: in the child's own session (the default), or in its opener, the child sending them there (a project whose user takes every decision in the dispatch: hundo, Jellycat, the WoW family since 21 November 2026). */
+/** Where a child's questions and go-aheads are asked of the user: in its opener (the default), which leads and is the one session the user talks to, the child sending them there; or in the child's own session, for a project that says `decisions = "child"`. */
 export type Decisions = "child" | "opener";
 /** How much of the harness a project runs (docs/design.md, "Profiles"). */
 export type Profile = "full" | "light";
@@ -224,9 +224,9 @@ export function parseConfig(root: string, raw: Table): Config {
     checks: { queue: flag(checks.queue, false, "[checks] queue"), queueLimit: minutes(checks.queue_limit, "[checks] queue_limit") },
     session: {
       rules: str(session.rules) ?? str(defaults.rules) ?? "CLAUDE.md",
-      models: { code: str(models.code) ?? "opusplan", prose: str(models.prose) ?? "opus" },
+      models: { code: str(models.code) ?? "opus", prose: str(models.prose) ?? "opus" },
       worktrees: flag(session.worktrees, false, "[session] worktrees"),
-      decisions: word(session.decisions, ["child", "opener"], "child", "[session] decisions"),
+      decisions: word(session.decisions, ["child", "opener"], "opener", "[session] decisions"),
     },
   };
 }
