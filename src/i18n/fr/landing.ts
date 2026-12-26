@@ -68,7 +68,7 @@ export default {
     claim: {
       heading: 'Deux agents ne prennent pas la même tâche',
       text: 'Une prise en charge dure quatre heures, et chaque écriture de la session sur la carte la renouvelle. Si la session plante, la prise en charge expire d’elle-même, ou vous la reprenez depuis le web.',
-      alt: 'Le champ Prise en charge de la carte : prise en charge via Claude Code pour 4 heures, avec les boutons Libérer et Reprendre.',
+      alt: 'Le champ Prise en charge de la carte : prise en charge via Claude Code pour 4 heures, Claude Code travaille, dernière activité à 10:25, avec les boutons Libérer et Reprendre.',
     },
     activity: {
       heading: 'Sachez exactement qui a fait quoi',

@@ -6,11 +6,11 @@
     },
     "sheet": {
       "width": 572,
-      "height": 415
+      "height": 358
     },
     "claim": {
       "width": 311,
-      "height": 130
+      "height": 178
     },
     "pr": {
       "width": 567,
@@ -26,7 +26,7 @@
     },
     "claim-narrow": {
       "width": 366,
-      "height": 130
+      "height": 178
     },
     "pr-narrow": {
       "width": 366,
@@ -56,11 +56,11 @@
     },
     "sheet": {
       "width": 572,
-      "height": 415
+      "height": 358
     },
     "claim": {
       "width": 311,
-      "height": 150
+      "height": 198
     },
     "pr": {
       "width": 567,
@@ -76,7 +76,7 @@
     },
     "claim-narrow": {
       "width": 366,
-      "height": 130
+      "height": 178
     },
     "pr-narrow": {
       "width": 366,

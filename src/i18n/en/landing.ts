@@ -67,7 +67,7 @@ export default {
     claim: {
       heading: 'Two agents won’t pick up the same task',
       text: 'A claim lasts four hours, and every write the session makes on the card renews it. If the session crashes, the claim runs out on its own, or you take it over from the web.',
-      alt: 'The card’s Claim field: claimed via Claude Code for 4 hours, with Release and Take over buttons.',
+      alt: 'The card’s Claim field: claimed via Claude Code for 4 hours, Claude Code is working, last active at 10:25, with Release and Take over buttons.',
     },
     activity: {
       heading: 'Know exactly who did what',

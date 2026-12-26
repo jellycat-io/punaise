@@ -153,14 +153,16 @@ for (const seeded of boards) {
 
       const sheetBox = await box(sheet);
       const criteriaBox = await box(criteria);
-      // The sheet's main column, from its title bar down to the criteria.
+      // The sheet's main column, from the description down to the criteria: the header's buttons run
+      // past the column, so a crop that took the header in would cut one.
+      const top = (await box(sheet.getByText(words.sheet.description, { exact: true }))).y - PAD.x;
       await at(
         { kind: 'sheet' },
         {
           x: sheetBox.x,
-          y: sheetBox.y,
+          y: top,
           width: criteriaBox.x + criteriaBox.width + PAD.x - sheetBox.x,
-          height: criteriaBox.y + criteriaBox.height + PAD.y - sheetBox.y,
+          height: criteriaBox.y + criteriaBox.height + PAD.y - top,
         },
       );
 
