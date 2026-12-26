@@ -10,6 +10,9 @@ dir = "harness"
 check = "bun run check"
 rules = "CLAUDE.md"
 
+[session]
+decisions = "opener"  # a child asks the user nothing: every question and every go goes to its opener, which asks in its own session
+
 # [hooks]           # what the light profile runs; set one to change it
 # trailers = true   # refuse AI co-author / "generated with" trailers
 # stamp    = true   # a push wants a passing check on the tree
