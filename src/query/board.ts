@@ -1,7 +1,7 @@
 // The board and its open card, kept current: every change from any path writes an activity row,
 // and the workspace's queries refetch when one arrives over Realtime (RLS applies there too).
 import { keepPreviousData, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import {
   listCards,
   listClaims,
@@ -22,6 +22,7 @@ import {
   type Profile,
   type Workspace,
 } from '@/db/board.ts';
+import type { Write } from '@/domain/agent-writes.ts';
 import { coalesce, type Coalesced } from '@/lib/coalesce.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { keys } from './keys.ts';
@@ -197,12 +198,23 @@ export const cardQuery = (workspaceId: string, cardId: string | null) => ({
 /**
  * Refetches the workspace's pages when an activity row or a GitHub signal arrives, and once its
  * channel is back after a loss. A burst of rows costs two refetches: one running, one waiting.
+ * `onWrites` gets the activity rows once the refetch they asked for has answered; rows missed
+ * during a loss never reach it.
  */
-export function useWorkspaceRealtime(workspaceId: string): void {
+export function useWorkspaceRealtime(workspaceId: string, onWrites: (writes: Write[]) => void): void {
   const client = useQueryClient();
   const refresh = useRef<Coalesced | null>(null);
+  const waiting = useRef<Write[]>([]);
+  const wrote = useEffectEvent(onWrites);
   useEffect(() => {
-    const run = coalesce(() => refreshBoard(client, workspaceId));
+    waiting.current = [];
+    const run = coalesce(async () => {
+      const writes = waiting.current.splice(0);
+      await refreshBoard(client, workspaceId);
+      // A move started meanwhile cancelled that refetch: the one after the move answers instead.
+      while (movesPending(client, workspaceId)) await refreshBoard(client, workspaceId);
+      if (writes.length && refresh.current === run) wrote(writes);
+    });
     refresh.current = run;
     return () => {
       run.stop();
@@ -218,7 +230,10 @@ export function useWorkspaceRealtime(workspaceId: string): void {
       // The GitHub App changed a linked pull request's status; it writes no activity row for that.
       { table: 'github_card_signals', filter: scoped },
     ],
-    request,
+    (table, row) => {
+      if (table === 'activity') waiting.current.push(row as Write);
+      request();
+    },
     request,
   );
 }

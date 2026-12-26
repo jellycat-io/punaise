@@ -1,9 +1,11 @@
 // The sign that an agent is at work, on the tile and in the sheet: it goes quiet as time passes, by
 // the board's check each minute or when the page shows again, with nothing new from the server.
+// The tile's tint, in turn, follows the agent's own writes as their rows arrive.
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { Claim } from '@/db/board.ts';
-import { backend, card, column, detailOf, ME, seed, WORKSPACE_ID } from './fake-backend.ts';
+import { backend, card, column, detailOf, ME, release, releaseReads, seed, WORKSPACE_ID } from './fake-backend.ts';
+import { channels } from './fake-supabase.ts';
 
 const { WithQuery } = await import('./query.tsx');
 const { testQueryClient } = await import('./query-client.ts');
@@ -83,11 +85,12 @@ describe('agent at work', () => {
     expect(backend.loads).toBe(loads);
   });
 
-  test("neither the minute's check nor a refetch draws the dot again, so its ring doesn't pulse again", async () => {
+  test("neither the minute's check nor a refetch draws the sheet's dot again, so its ring doesn't pulse again", async () => {
     const seen = claimed('Codex', 30);
-    const { client } = renderBoard(seen);
-    const shown = (await tile()).closest('li');
-    const ring = () => shown?.querySelector('[class*="animate-ping"]');
+    const { client } = renderBoard(seen, true);
+    const shown = await screen.findByRole('dialog', { name: 'Fix login' });
+    await within(shown).findByText('Codex is working');
+    const ring = () => shown.querySelector('[class*="animate-ping"]');
     const first = ring();
     expect(!!first).toBe(true);
     setSystemTime(new Date(start + 10 * MINUTE));
@@ -166,5 +169,129 @@ describe('agent at work', () => {
     const sheet = within(await screen.findByRole('dialog', { name: 'Fix login' }));
     expect(await sheet.findByText(/^Claimed by you since/)).toBeInTheDocument();
     expect(sheet.queryByText(/working|quiet|active|activity since/) === null).toBe(true);
+  });
+});
+
+/** The tile itself, whose edge and tint are decoration: its words say the same. */
+const face = async () => (await tile()).closest('li')!;
+const EDGE = /inset-shadow-/;
+const tint = () => document.querySelector('.agent-tint');
+/** An activity row on the card, by the claim's agent unless `by` says otherwise, as Realtime sends it. */
+const row = (claim: Claim, by: object = {}) => ({
+  workspace_id: WORKSPACE_ID,
+  card_id: claim.card_id,
+  actor_id: claim.user_id,
+  client_id: claim.client_id,
+  ...by,
+});
+const channel = () => [...channels.values()].find((c) => c.name.startsWith(`activity:${WORKSPACE_ID}`));
+/** Delivers the rows, then waits for the board to have read again and drawn. */
+async function arrive(...rows: object[]) {
+  const { loads } = backend;
+  act(() => rows.forEach((r) => channel()?.insert('activity', r as Record<string, unknown>)));
+  await waitFor(() => expect(backend.loads).toBeGreaterThan(loads));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+}
+
+describe("a working agent's tile", () => {
+  test('has the edge while the agent works, with its dot at rest, and loses it when it goes quiet', async () => {
+    renderBoard(claimed('Codex', 30));
+    expect((await face()).className).toMatch(EDGE);
+    expect((await face()).querySelector('[class*="animate-ping"]') === null).toBe(true);
+    setSystemTime(new Date(start + 30 * MINUTE));
+    minuteTick();
+    expect((await face()).className).not.toMatch(EDGE);
+  });
+
+  test("has none for a person's claim, nor with no claim at all", async () => {
+    renderBoard(claimed(null, 5));
+    expect((await face()).className).not.toMatch(EDGE);
+    backend.claims = [];
+    await arrive({ workspace_id: WORKSPACE_ID });
+    expect((await face()).className).not.toMatch(EDGE);
+  });
+
+  test('keeps the edge on the tile being dragged', async () => {
+    renderBoard(claimed('Codex', 5));
+    const data = { setData: () => undefined, setDragImage: () => undefined, effectAllowed: '' };
+    fireEvent.dragStart(await face(), { dataTransfer: data });
+    await waitFor(() => expect(document.querySelectorAll('[class*="rotate-1"]')).toHaveLength(1));
+    expect(document.querySelector('[class*="rotate-1"]')?.className).toMatch(EDGE);
+  });
+
+  test('tints when the agent claims the card, once the board shows the claim, then clears', async () => {
+    const claim = claimed('Codex', 0);
+    renderBoard(claim);
+    backend.claims = [];
+    await arrive({ workspace_id: WORKSPACE_ID });
+    expect((await face()).className).not.toMatch(EDGE);
+    backend.claims = [claim];
+    backend.holdReads = true;
+    await arrive(row(claim));
+    expect(tint() === null).toBe(true);
+    act(() => releaseReads());
+    await waitFor(() => expect(tint() === null).toBe(false));
+    expect((await face()).className).toMatch(EDGE);
+    await waitFor(() => expect(tint() === null).toBe(true), { timeout: 4000 });
+  });
+
+  test("a move started while the row's refetch runs delays the tint, and does not lose it", async () => {
+    const claim = claimed('Codex', 0);
+    const other = card('Write docs', backlog.id, 2);
+    backend.cards.push(other);
+    renderBoard(claim);
+    backend.claims = [];
+    await arrive({ workspace_id: WORKSPACE_ID });
+    expect((await face()).className).not.toMatch(EDGE);
+    backend.claims = [claim];
+    backend.holdReads = true;
+    await arrive(row(claim));
+    backend.holdWrites = true;
+    const moved = screen.getByRole('button', { name: 'Write docs' });
+    fireEvent.keyDown(moved, { key: 'ArrowUp', altKey: true });
+    await waitFor(() => expect(backend.writes.map((w) => w.fn)).toEqual(['moveCardBetween']));
+    await act(async () => releaseReads());
+    expect(tint() === null).toBe(true);
+    await act(() => release());
+    await waitFor(() => expect(tint() === null).toBe(false));
+    expect((await face()).className).toMatch(EDGE);
+  });
+
+  test('does not tint as the board loads, nor when a lost connection is back', async () => {
+    renderBoard(claimed('Codex', 5));
+    await tile();
+    expect(tint() === null).toBe(true);
+    const { loads } = backend;
+    act(() => channel()?.report('CHANNEL_ERROR'));
+    act(() => channel()?.report('SUBSCRIBED'));
+    await waitFor(() => expect(backend.loads).toBeGreaterThan(loads));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(tint() === null).toBe(true);
+  });
+
+  test("does not tint for the person's own edit, nor for another client's", async () => {
+    const claim = claimed('Codex', 5);
+    renderBoard(claim);
+    await tile();
+    await arrive(row(claim, { client_id: null }), row(claim, { client_id: crypto.randomUUID() }));
+    expect(tint() === null).toBe(true);
+    // The same rows' agent does tint it.
+    await arrive(row(claim));
+    expect(tint() === null).toBe(false);
+  });
+
+  test('tints once for a burst, and again only after thirty seconds', async () => {
+    const claim = claimed('Codex', 5);
+    renderBoard(claim);
+    await tile();
+    await arrive(...Array.from({ length: 9 }, () => row(claim)));
+    expect(document.querySelectorAll('.agent-tint')).toHaveLength(1);
+    await waitFor(() => expect(tint() === null).toBe(true), { timeout: 4000 });
+    setSystemTime(new Date(start + 29_000));
+    await arrive(row(claim));
+    expect(tint() === null).toBe(true);
+    setSystemTime(new Date(start + 31_000));
+    await arrive(row(claim));
+    expect(tint() === null).toBe(false);
   });
 });

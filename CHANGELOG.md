@@ -9,6 +9,9 @@ says when each number moves.
 
 ### Changed
 
+- A card an agent is working on has a thick coloured left edge on the board, and is tinted for a moment
+  when the agent claims it or writes to it, at most once in 30 seconds. The dot beside the agent's name no
+  longer pulses there.
 - When token costs have never been read because the read fails, the open card and the Milestones sheet say so and offer to try again,
   instead of hiding them.
 - The setup page and the plugin's README say that a card claimed through the claude.ai connector is not

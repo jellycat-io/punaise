@@ -108,7 +108,7 @@ export function CardClaim(props: {
         {claim.client_name && props.work && (
           <div className="text-muted-foreground">
             <p className={props.work.working ? 'flex items-center gap-1.5 font-medium text-agent' : undefined}>
-              {props.work.working && <WorkingDot />}
+              {props.work.working && <WorkingDot pulse />}
               {workText(tw, claim.client_name, props.work.working)}
             </p>
             <p>{activeText(tw, props.work.lastActive, props.work.working)}</p>

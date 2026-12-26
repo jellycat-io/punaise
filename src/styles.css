@@ -252,6 +252,34 @@
   mask: url('/assets/punaise-v3-mark.svg') center / contain no-repeat;
 }
 
+/* The tint over a tile whose agent just wrote (src/features/board/agent-tint.tsx): it covers the tile's
+   own background, right of the working edge and under its text, and comes and goes once. None under
+   reduced motion, nor in forced colours, which would leave this fill under the system's text. */
+.agent-tint {
+  position: absolute;
+  inset: 0 0 0 5px;
+  z-index: -1;
+  border-radius: 0 calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--agent) 12%, var(--card)) 35%, var(--card));
+  pointer-events: none;
+  animation: agent-tint 2.4s ease-out both;
+}
+@keyframes agent-tint {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  15%,
+  55% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .agent-tint {
+    display: none;
+  }
+}
+
 /* The landing board's current step filling its segment (src/features/landing/demo-board.tsx). */
 @keyframes demo-step {
   from {

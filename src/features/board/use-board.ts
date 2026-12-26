@@ -18,6 +18,7 @@ import {
 } from '@/query/board.ts';
 import { keys } from '@/query/keys.ts';
 import { useHeldFailure } from '@/query/held-failure.ts';
+import { useAgentTints } from './use-agent-tints.ts';
 
 const REFRESH_FAILED = 'board-refresh';
 
@@ -33,7 +34,10 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   const client = useQueryClient();
   const board = useQuery(boardQuery(me, workspaceId));
   const card = useQuery(cardQuery(workspaceId, cardId));
-  useWorkspaceRealtime(workspaceId);
+  const { tinted, tint } = useAgentTints();
+  useWorkspaceRealtime(workspaceId, (writes) =>
+    tint(writes, client.getQueryData<Board>(keys.board(workspaceId))?.claims ?? []),
+  );
 
   // A workspace that is not there, or not the person's: on the first load the page says so (it
   // reads the same as an address that leads nowhere); once its board was shown, the page leaves
@@ -103,5 +107,5 @@ export function useBoard(workspaceId: string, cardId: string | null) {
    * workspace is named and not the card.
    */
   const settling = board.isFetching;
-  return { data, failure, notFound, gone, settling, read, retry };
+  return { data, failure, notFound, gone, settling, tinted, read, retry };
 }

@@ -51,6 +51,7 @@ import { BoardFilter } from './board-filter.tsx';
 import { sortLabel } from '@/domain/card-words.ts';
 import { AddColumn } from './add-column.tsx';
 import { ColumnHeader } from './column-header.tsx';
+import { AgentTint } from './agent-tint.tsx';
 import { TileDetails } from './tile-details.tsx';
 import { showsDetails } from './tile.ts';
 import { BlankDragImage, DragOverlay } from './drag-overlay.tsx';
@@ -83,6 +84,13 @@ const SHIFT_KEYS: Partial<Record<string, 'up' | 'down' | 'left' | 'right'>> = {
 /** A card tile's face, shared by the tile and the card being dragged. */
 const TILE = 'w-full rounded-lg border bg-card px-3 py-2.5 text-left text-sm break-words';
 
+/**
+ * The edge of a tile whose agent is at work: a shadow, so it takes no room and leaves the border to
+ * hover, focus and the open card. Forced colours drop shadows, so there it is the border itself,
+ * its extra width taken from the padding.
+ */
+const WORKING_EDGE = 'inset-shadow-[5px_0_0_0_var(--agent)] forced-colors:border-l-[5px] forced-colors:pl-2';
+
 /** Puts focus on a card's tile once the board has drawn it, or on `fallback` when it is not drawn. */
 const focusCard = (cardId: string, fallback: string) =>
   requestAnimationFrame(() =>
@@ -94,7 +102,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
   const { t: tc } = useTranslation('common');
-  const { data, failure: loadFailure, notFound, gone, settling, read, retry } = useBoard(workspaceId, cardId);
+  const { data, failure: loadFailure, notFound, gone, settling, tinted, read, retry } = useBoard(workspaceId, cardId);
   const { write } = useWorkspaceWrite(workspaceId);
   const { write: writeOpen } = useCardWrite(workspaceId, cardId ?? '');
   const client = useQueryClient();
@@ -308,6 +316,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   }
   const cardDrag = useDrag('card', cardTargetAt, drop);
   const dragged = cardDrag.drag && data?.cards.find((c) => c.id === cardDrag.drag?.id);
+  const draggedClaim = dragged ? claims.find((k) => k.card_id === dragged.id) : undefined;
 
   /**
    * Moves a column to `index` among the others, at once on screen; the database takes the midpoint
@@ -595,6 +604,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 milestones={data.milestones}
                 claims={claims}
                 working={working}
+                tinted={tinted}
                 me={data.me.id}
                 today={today}
                 hidden={columnDrag.drag?.id === column.id}
@@ -682,7 +692,9 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
         {cardDrag.drag && dragged && (
           <DragOverlay drag={cardDrag.drag}>
             {/* Lifted: a shadow and a slight tilt, which reduced motion keeps since nothing animates. */}
-            <div className={`${TILE} rotate-1 border-primary shadow-lg`}>
+            <div
+              className={`${TILE} ${draggedClaim && working.has(draggedClaim.id) ? WORKING_EDGE : ''} rotate-1 border-primary shadow-lg`}
+            >
               {dragged.title}
               <TileDetails
                 card={dragged}
@@ -691,7 +703,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
                 milestones={data.milestones}
                 today={today}
                 inDoneColumn={data.columns.some((c) => c.done && c.id === dragged.column_id)}
-                claim={claims.find((k) => k.card_id === dragged.id)}
+                claim={draggedClaim}
                 working={working}
                 me={data.me.id}
               />
@@ -759,6 +771,8 @@ function BoardColumn(props: {
   claims: Claim[];
   /** The ids of the claims whose agent is at work. */
   working: ReadonlySet<string>;
+  /** The cards tinted now, their agent having just written, with when each tint began. */
+  tinted: ReadonlyMap<string, number>;
   me: string;
   /** The viewer's local date, `YYYY-MM-DD`, for overdue. */
   today: string;
@@ -825,6 +839,11 @@ function BoardColumn(props: {
   }
 
   const slots = withSlot(props.cards, props.draggedId, props.dropIndex);
+  const claimOf = (card: BoardCard) => props.claims.find((k) => k.card_id === card.id);
+  const atWork = (card: BoardCard) => {
+    const claim = claimOf(card);
+    return !!claim && props.working.has(claim.id);
+  };
 
   return (
     <section
@@ -863,8 +882,9 @@ function BoardColumn(props: {
               draggable={props.reorderable}
               onDragStart={(event) => props.onDragStart(event, card.id)}
               onClick={() => props.onOpen(card)}
-              className={`${TILE} ${props.reorderable ? 'cursor-grab' : 'cursor-pointer'} ${props.draggedId ? '' : 'hover:border-primary'} relative shadow-xs select-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-aria-[current=true]:border-primary`}
+              className={`${TILE} ${props.reorderable ? 'cursor-grab' : 'cursor-pointer'} ${props.draggedId ? '' : 'hover:border-primary'} relative shadow-xs select-none has-focus-visible:ring-2 has-focus-visible:ring-ring has-aria-[current=true]:border-primary ${atWork(card) ? `isolate ${WORKING_EDGE}` : ''}`}
             >
+              {atWork(card) && props.tinted.has(card.id) && <AgentTint since={props.tinted.get(card.id)!} />}
               <button
                 type="button"
                 data-card-id={card.id}
@@ -877,14 +897,7 @@ function BoardColumn(props: {
                   event.preventDefault();
                   props.onShift(card.id, by);
                 }}
-                aria-describedby={
-                  showsDetails(
-                    card,
-                    props.claims.some((k) => k.card_id === card.id),
-                  )
-                    ? `${card.id}-details`
-                    : undefined
-                }
+                aria-describedby={showsDetails(card, claimOf(card) !== undefined) ? `${card.id}-details` : undefined}
                 className="block w-full cursor-[inherit] text-left wrap-break-word outline-none after:absolute after:inset-0 after:rounded-lg"
               >
                 {card.title}
@@ -897,7 +910,7 @@ function BoardColumn(props: {
                 milestones={props.milestones}
                 today={props.today}
                 inDoneColumn={props.column.done}
-                claim={props.claims.find((k) => k.card_id === card.id)}
+                claim={claimOf(card)}
                 working={props.working}
                 me={props.me}
               />

@@ -60,7 +60,8 @@ never queries Supabase itself: every read and write goes through `src/db/`.
 `src/query/realtime.ts` opens the channels. The board listens to new rows in `activity` and
 `github_card_signals`; notifications listen to `activity`. A row is only a signal: the page fetches
 again through `src/db/`, so there is one way to read. A burst of rows costs two fetches, one running and
-one waiting (`src/lib/coalesce.ts`).
+one waiting (`src/lib/coalesce.ts`). Besides that, the page reads who wrote a row and on which card, only
+to tint a working agent's tile.
 
 When a channel drops, a strip under the header says so. When it returns, everything it feeds is fetched
 again, because missed rows are never replayed. Supabase reopens most channels by itself; one the server
@@ -97,6 +98,28 @@ charge (a claim), passation (a handoff).
 Only the public pages are indexed, sign-in aside. `vercel.json` sends `noindex` on every other path and
 a `Link` header with each public page's canonical address and twins. Link previews read the HTML, so the
 build writes the titles and tags into it, one file per page and language (`build/social.ts`).
+
+## An agent at work
+
+While an agent's claim counts as working (`isWorking`, `src/domain/agent-work.ts`), its tile has a 5 px
+left edge in the agent colour, on the dragged tile too, and says "Claude Code is working" beside a dot.
+The edge is a shadow, so hover, focus and the open card keep the border. A quiet claim has no edge.
+
+A tint, strongest beside the edge, comes and fades in 2.4 s when the agent claims the card and when it
+writes to it:
+
+- **Whose writes count:** the client and the person holding the claim (`src/domain/agent-writes.ts`). Two
+  sessions of one person through one client look the same.
+- **When:** after the refetch the row asks for, so the claim and the card's place are up to date;
+  if a move is pending, after the refetch that confirms it.
+- **How often:** once per card in 30 seconds, since one call can write nine rows. Writes in between are
+  dropped, not queued. A tile drawn again part-way, moved or dragged, carries on where its tint was.
+- **Never** as the board loads or when a lost connection is back: only a row that arrives starts it.
+  Renewing a claim writes no row, so it tints nothing.
+
+The tint is the tile's only movement: its dot rests. The dot in the open card, where there is no edge,
+pulses for three seconds as it appears. Under reduced motion neither moves and the edge stays. Forced
+colours drop shadows, so the edge becomes a wider left border there, with no tint.
 
 ## The card sheet
 

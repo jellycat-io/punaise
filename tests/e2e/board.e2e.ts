@@ -209,10 +209,7 @@ for (const theme of THEMES)
     const sheet = page.getByRole('dialog', { name: 'Fix login' });
     await expect(sheet.getByText('Claude Code is working')).toBeVisible();
     await expectAccessible(page, `sheet, agent working (${theme})`);
-    await page.keyboard.press('Escape');
-    await expect(tile(page, 'Fix login')).toHaveAccessibleDescription(/Claude Code is working/);
-    await expectAccessible(page, `board, agent working (${theme})`);
-    const ring = column(page, 'Backlog').locator('[class*="animate-ping"]');
+    const ring = sheet.locator('[class*="animate-ping"]');
     const pulse = () =>
       ring.evaluate((dot) => {
         const { animationName, animationDuration, animationIterationCount } = getComputedStyle(dot);
@@ -223,6 +220,9 @@ for (const theme of THEMES)
     expect(await pulse()).toBe(3);
     await page.emulateMedia({ colorScheme: theme, reducedMotion: 'reduce' });
     expect(await pulse()).toBe(0);
+    await page.keyboard.press('Escape');
+    await expect(tile(page, 'Fix login')).toHaveAccessibleDescription(/Claude Code is working/);
+    await expectAccessible(page, `board, agent working (${theme})`);
     // As a computer that slept: every timer due fires once, late.
     await page.clock.fastForward('01:01:00');
     await expect(tile(page, 'Fix login')).toHaveAccessibleDescription(/Claude Code, quiet/);

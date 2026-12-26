@@ -297,9 +297,12 @@ that no longer holds is in git, not here.
   show as working for up to an hour. (2026-12-25)
 - **No heartbeat and nothing new stored.** The last activity is read from the claim's lease, so it can
   be five minutes behind. (2026-12-25)
-- **The working sign is written out, and a change of state is not announced.** Its dot pulses for three
-  seconds and rests, inside the five WCAG 2.2.2 allows, and never moves under reduced motion.
-  (2026-12-25)
+- **The working sign is written out, and a change of state is not announced.** (2026-12-25)
+- **A working agent's tile has a thick left edge in the agent colour, and a tint that fades once when the
+  agent writes.** A small dot was too easy to miss on a full board. The edge leaves the border to hover,
+  focus and the open card, and the tint is the tile's only movement, so its dot rests. It lasts 2.4
+  seconds, inside the five WCAG 2.2.2 allows, comes at most once per card in 30 seconds and never for a
+  person's own edit. Under reduced motion only the edge shows. (2026-12-26)
 - **A claim says "Claude Code" without the plugin's name after it.** The full name, which tells two
   clients apart, shows on Connections, the consent page and in the activity. (2026-12-25)
 - **The plugin counts tokens and sends them by itself.** That one call skips permission prompts,

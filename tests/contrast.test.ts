@@ -44,6 +44,8 @@ function ratio(a: Rgb, b: Rgb): number {
 
 const css = readFileSync(new URL('../src/styles.css', import.meta.url), 'utf8');
 const WHITE: Rgb = [255, 255, 255];
+/** How much of --agent a tile's tint mixes into the card, read from its rule. */
+const TINT = Number(/\.agent-tint \{[^}]*var\(--agent\) (\d+)%, var\(--card\)/.exec(css)?.[1]) / 100;
 
 for (const [theme, selector] of [
   ['light', ':root'],
@@ -81,6 +83,13 @@ for (const [theme, selector] of [
     ['agent badge on card', c('agent'), c('card'), 4.5],
     ['agent badge on a column', c('agent'), c('column'), 4.5],
     ['agent icon on background', c('agent'), c('background'), 3],
+    // A tile's tint at its strongest, `agent-tint` in src/styles.css: --agent mixed into the card.
+    ...(['foreground', 'muted-foreground', 'agent', 'destructive'] as const).map((s): [string, Rgb, Rgb, number] => [
+      `${s} text on a tinted tile`,
+      c(s),
+      over(c('agent'), TINT, c('card')),
+      4.5,
+    ]),
     // Known clients' badges and tiles: the name or glyph on the client's own fill.
     ['Claude Code badge text', c('client-claude-foreground'), c('client-claude'), 4.5],
     ['Codex badge text', c('client-codex-foreground'), c('client-codex'), 4.5],
