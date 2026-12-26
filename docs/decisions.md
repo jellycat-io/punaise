@@ -238,6 +238,10 @@ that no longer holds is in git, not here.
 - **"Delete my counts" is on the Account page**, so taking part can be undone. (2026-12-25)
 - **No cost shows where nothing in the workspace has been measured.** "Not measured" appears once one card
   is, so people who never turn it on never see it. (2026-12-25)
+- **Costs that have never been read say so: "Costs, if any, could not load."**, with a way to try again, in
+  the open card and the Milestones sheet. Why: a failure that hides them looks like nothing measured. It is
+  the one case where a workspace that never measured anything sees a word about costs, since nobody can
+  tell yet. A later read that fails keeps the last costs. (2026-12-26)
 
 ## Card sheet
 

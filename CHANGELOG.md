@@ -7,6 +7,13 @@ says when each number moves.
 
 ## [Unreleased]
 
+### Changed
+
+- When token costs have never been read because the read fails, the open card and the Milestones sheet say so and offer to try again,
+  instead of hiding them.
+- The setup page and the plugin's README say that a card claimed through the claude.ai connector is not
+  counted in a cloud thread, and probably not in the desktop app's Code tab either.
+
 ## [0.3.0] - 2026-12-26
 
 ### Added

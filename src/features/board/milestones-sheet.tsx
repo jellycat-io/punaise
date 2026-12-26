@@ -44,10 +44,11 @@ import { madeBefore } from '@/lib/attempt.ts';
 import { milestoneDue, progressText } from '@/domain/milestone-words.ts';
 import { announceSuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { CostsUnread } from './costs-unread.tsx';
 import { MilestoneOffer } from './milestone-conversion.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
 import { useWorkspaceWrite } from '@/query/board.ts';
-import type { Costs } from '@/query/usage.ts';
+import type { Costs, CostsRead } from '@/query/usage.ts';
 
 /**
  * Runs a change, then says `said`, read once the change lands when it is a function; a refusal goes
@@ -62,8 +63,8 @@ type Run = (
 type Props = {
   workspaceId: string;
   milestones: MilestoneWithProgress[];
-  /** The workspace's token counts; null while it has none, and no cost shows. */
-  costs: Costs | null;
+  /** The workspace's token counts, or that they could not be read. */
+  costsRead: CostsRead;
   /** The workspace's labels: those named like milestones are offered for conversion. */
   labels: Label[];
   /** Whether the workspace has a done column: without one, progress says so. */
@@ -89,6 +90,7 @@ export function MilestonesSheet(props: Props) {
   const { write, pending: busy } = useWorkspaceWrite(props.workspaceId);
   const nameField = useRef<HTMLInputElement>(null);
   const attempts = useAttempt<{ name: string; dueOn: string | null }>();
+  const { costs, unread } = props.costsRead;
   const open = props.milestones.filter((m) => m.closed_at === null);
   const closed = props.milestones.filter((m) => m.closed_at !== null);
 
@@ -178,14 +180,17 @@ export function MilestonesSheet(props: Props) {
               {error}
             </p>
           )}
-          {props.costs && <BoardCost costs={props.costs} />}
+          {costs && <BoardCost costs={costs} />}
+          {unread && (
+            <CostsUnread onRetry={props.costsRead.retry} focusAfter={() => document.getElementById(headingId)} />
+          )}
           {open.length === 0 && <p className="text-sm text-muted-foreground">{t('milestones.noneOpen')}</p>}
           <ul className="space-y-2" aria-label={t('milestones.openList')}>
             {open.map((m, at) => (
               <MilestoneRow
                 key={m.id}
                 milestone={m}
-                costs={props.costs}
+                costs={costs}
                 hasDone={props.hasDone}
                 today={props.today}
                 first={at === 0}
@@ -239,7 +244,7 @@ export function MilestonesSheet(props: Props) {
                     <MilestoneRow
                       key={m.id}
                       milestone={m}
-                      costs={props.costs}
+                      costs={costs}
                       hasDone={props.hasDone}
                       today={props.today}
                       first

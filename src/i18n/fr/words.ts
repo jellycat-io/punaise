@@ -221,6 +221,7 @@ export default {
     unpriced_one: 'Un modèle n’a pas de tarif ici : ses tokens ne sont pas dans l’estimation.',
     unpriced_other: '{{count}} modèles n’ont pas de tarif ici : leurs tokens ne sont pas dans l’estimation.',
     notMeasured: 'Non mesuré',
+    unread: 'Les coûts éventuels n’ont pas pu être chargés.',
     measured_one: '{{count}} carte mesurée sur {{total}}',
     measured_other: '{{count}} cartes mesurées sur {{total}}',
     onlyCard: '1 carte mesurée sur 1',

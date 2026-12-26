@@ -172,7 +172,9 @@ effect, and an amount takes the lowest in force between the claims' first and la
 new entry, so old cards keep their figure. A model with no price shows its tokens and stays out of the
 estimate. Amounts are cut to the cent, never rounded up.
 
-Until one card of the workspace is measured, no cost shows anywhere.
+Until one card of the workspace is measured, no cost shows anywhere. When the counts have never been read
+because the read fails, nobody knows which case it is: the open card and the Milestones sheet say "Costs,
+if any, could not load." with a way to try again. A later read that fails keeps the last costs.
 
 ## Dependencies
 

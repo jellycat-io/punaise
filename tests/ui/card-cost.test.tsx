@@ -1,11 +1,13 @@
 // The card sheet's Cost section: nothing before a first measured card, then the amount, its tokens
-// by model behind a button, a card still held, and a card without counts.
+// by model behind a button, a card still held, a card without counts, and counts that can't be read.
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { backend, card, column, detailOf, ME, seed, usageOf, WORKSPACE_ID } from './fake-backend.ts';
 
 const { WithQuery } = await import('./query.tsx');
+const { testQueryClient } = await import('./query-client.ts');
+const { keys } = await import('@/query/keys.ts');
 const { Board } = await import('@/features/board/board.tsx');
 const { TooltipProvider } = await import('@/components/ui/tooltip');
 const { MeContext } = await import('@/app/me.ts');
@@ -17,9 +19,9 @@ const backlog = column('Backlog', 1);
 let fix = card('Fix login', backlog.id, 1);
 let docs = card('Write docs', backlog.id, 2);
 
-const openCard = async (cardId: string) => {
+const openCard = async (cardId: string, client = testQueryClient()) => {
   render(
-    <WithQuery>
+    <WithQuery client={client}>
       <MeContext value={ME.id}>
         <TooltipProvider>
           <Board workspaceId={WORKSPACE_ID} cardId={cardId} />
@@ -130,5 +132,70 @@ describe('card cost', () => {
     });
     await openCard(fix.id);
     expect(await cost()).not.toHaveTextContent(/so far|Still running/);
+  });
+
+  test('counts that were never read say so, quietly until a retry fails, then show', async () => {
+    backend.usage = [usageOf(fix.id, 'claude-opus-5-6')];
+    backend.failUsage = true;
+    await openCard(fix.id);
+    const section = within(await cost());
+    expect(section.getByText('Costs, if any, could not load.')).toBeInTheDocument();
+    expect(section.queryByRole('alert')).toBeNull();
+
+    const user = userEvent.setup();
+    await user.click(section.getByRole('button', { name: 'Try again' }));
+    const said = await section.findByRole('alert');
+    expect(said).toHaveTextContent('Costs, if any, could not load.');
+    expect(section.getByRole('button', { name: 'Try again' })).toHaveFocus();
+    // A second failure is a new alert node, so it is said again.
+    await user.click(section.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(section.getByRole('alert')).not.toBe(said));
+
+    backend.failUsage = false;
+    await user.click(section.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByText('At least $4.00')).toBeInTheDocument();
+    expect(screen.queryByText('Costs, if any, could not load.')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fix login' })).toHaveFocus());
+  });
+
+  test('a refresh that fails before any read has worked stays quiet', async () => {
+    const client = testQueryClient();
+    backend.failUsage = true;
+    await openCard(fix.id, client);
+    const section = within(await cost());
+    await act(() => client.refetchQueries({ queryKey: keys.costs(WORKSPACE_ID) }));
+    expect(section.getByText('Costs, if any, could not load.')).toBeInTheDocument();
+    expect(section.queryByRole('alert')).toBeNull();
+  });
+
+  test('a retry that finds nothing measured takes the section away', async () => {
+    backend.failUsage = true;
+    await openCard(fix.id);
+    await cost();
+    backend.failUsage = false;
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Cost' })).toBeNull());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fix login' })).toHaveFocus());
+  });
+
+  test('a refresh that fails keeps the last known costs', async () => {
+    const client = testQueryClient();
+    backend.usage = [usageOf(fix.id, 'claude-opus-5-6')];
+    await openCard(fix.id, client);
+    expect(await cost()).toHaveTextContent('At least $4.00');
+    backend.failUsage = true;
+    await act(() => client.refetchQueries({ queryKey: keys.costs(WORKSPACE_ID) }));
+    expect(client.getQueryState(keys.costs(WORKSPACE_ID))?.status).toBe('error');
+    expect(await cost()).toHaveTextContent('At least $4.00');
+    expect(screen.queryByText('Costs, if any, could not load.')).toBeNull();
+  });
+
+  test('a refresh that fails shows nothing where nothing was measured', async () => {
+    const client = testQueryClient();
+    await openCard(fix.id, client);
+    backend.failUsage = true;
+    await act(() => client.refetchQueries({ queryKey: keys.costs(WORKSPACE_ID) }));
+    expect(client.getQueryState(keys.costs(WORKSPACE_ID))?.status).toBe('error');
+    expect(screen.queryByRole('heading', { name: 'Cost' })).toBeNull();
   });
 });

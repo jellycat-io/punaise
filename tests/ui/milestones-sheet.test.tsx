@@ -1,6 +1,7 @@
-// The Milestones sheet's costs: the whole board's and each milestone's, only once a card is measured.
+// The Milestones sheet's costs: the whole board's and each milestone's, only once a card is measured,
+// and what it says when they can't be read.
 import { beforeEach, describe, expect, test } from 'bun:test';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { MilestoneWithProgress } from '@/db/board.ts';
 import { backend, card, column, ME, seed, usageOf, WORKSPACE_ID } from './fake-backend.ts';
@@ -49,6 +50,19 @@ describe('milestone costs', () => {
     const sheet = await openMilestones();
     expect(sheet.getByRole('listitem', { name: 'Version 1' })).toBeInTheDocument();
     expect(sheet.queryByText(/At least|measured/i)).toBeNull();
+  });
+
+  test('costs that were never read say so once, and a retry shows them', async () => {
+    backend.usage = [usageOf(backend.cards[0]!.id, 'claude-opus-5-6')];
+    backend.failUsage = true;
+    const sheet = await openMilestones();
+    expect(await sheet.findAllByText('Costs, if any, could not load.')).toHaveLength(1);
+    expect(sheet.queryByText(/At least|measured/i)).toBeNull();
+    backend.failUsage = false;
+    await userEvent.setup().click(sheet.getByRole('button', { name: 'Try again' }));
+    expect(await sheet.findByRole('region', { name: 'Cost · whole board' })).toHaveTextContent('At least $4.00');
+    expect(sheet.queryByText('Costs, if any, could not load.')).toBeNull();
+    await waitFor(() => expect(sheet.getByRole('heading', { name: 'Milestones' })).toHaveFocus());
   });
 
   test('the board and each milestone say what they cost at least and how many cards are measured', async () => {

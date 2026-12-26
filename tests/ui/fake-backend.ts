@@ -86,6 +86,8 @@ export const backend = {
   /** The workspace's token counts, and on how many cards the person has some. */
   usage: [] as CardUsage[],
   measuredCards: 0,
+  /** While true, reading the workspace's token counts fails. */
+  failUsage: false,
   /** While true, counting those cards fails. */
   failMeasured: false,
   /** The person's unread notifications, and how often the count was loaded. */
@@ -135,6 +137,7 @@ export function seed(columns: Column[], boardCards: BoardCard[]): void {
   backend.claims = [];
   backend.usage = [];
   backend.measuredCards = 0;
+  backend.failUsage = false;
   backend.failMeasured = false;
   backend.holdWrites = false;
   backend.loseNextAnswer = false;
@@ -558,7 +561,10 @@ export function usageOf(cardId: string, model: string, extra: Partial<CardUsage>
 
 mock.module('@/db/usage.ts', () => ({
   ...usageActual,
-  listUsage: async () => structuredClone(backend.usage),
+  listUsage: async () => {
+    if (backend.failUsage) throw new Error('network');
+    return structuredClone(backend.usage);
+  },
   countMyMeasuredCards: async () => {
     if (backend.failMeasured) throw new Error('network');
     return backend.measuredCards;

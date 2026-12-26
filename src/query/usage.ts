@@ -1,10 +1,11 @@
 // The board's token counts, read with it so that an open card shows its cost at once. A report
 // writes no activity row, so no event announces one: while a sheet shows costs, a read a minute.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { countCards, countMilestoneUses } from '@/db/board.ts';
 import { listUsage, type CardUsage } from '@/db/usage.ts';
 import { supabase } from '@/lib/supabase.ts';
+import { useHeldFailure } from './held-failure.ts';
 import { keys } from './keys.ts';
 
 export type Costs = {
@@ -15,6 +16,16 @@ export type Costs = {
   milestoneCards: Record<string, number>;
   /** When this was read, which "6 minutes ago" is told from. */
   readAt: Date;
+};
+
+/** What is known of the costs, for the sheets that show them. */
+export type CostsRead = {
+  /** Null while nothing in the workspace is known to be measured: no cost shows then. */
+  costs: Costs | null;
+  /** No read has worked yet, so nobody knows whether anything is measured. A later failure keeps the last costs. */
+  unread: boolean;
+  /** Reads again; it settles either way. */
+  retry: () => Promise<unknown>;
 };
 
 async function fetchCosts(workspaceId: string) {
@@ -29,10 +40,9 @@ async function fetchCosts(workspaceId: string) {
   return { usage, cards, milestoneCards: Object.fromEntries(milestones.map((id, i) => [id, counts[i] ?? 0])) };
 }
 
-/** Null while nothing in the workspace is known to be measured, a failed first read included: no cost shows then. */
-export function useCosts(workspaceId: string, showing: boolean): Costs | null {
+export function useCosts(workspaceId: string, showing: boolean): CostsRead {
   const client = useQueryClient();
-  const { data, dataUpdatedAt } = useQuery({
+  const { data, dataUpdatedAt, error, isFetching } = useQuery({
     queryKey: keys.costs(workspaceId),
     queryFn: () => fetchCosts(workspaceId),
     refetchInterval: showing && 60_000,
@@ -42,5 +52,7 @@ export function useCosts(workspaceId: string, showing: boolean): Costs | null {
     const key = keys.costs(workspaceId);
     if (showing && client.isFetching({ queryKey: key }) === 0) void client.invalidateQueries({ queryKey: key });
   }, [showing, client, workspaceId]);
-  return data?.usage.length ? { ...data, readAt: new Date(dataUpdatedAt) } : null;
+  const unread = useHeldFailure(data ? null : error, isFetching, workspaceId) !== null;
+  const retry = useCallback(() => client.refetchQueries({ queryKey: keys.costs(workspaceId) }), [client, workspaceId]);
+  return { costs: data?.usage.length ? { ...data, readAt: new Date(dataUpdatedAt) } : null, unread, retry };
 }

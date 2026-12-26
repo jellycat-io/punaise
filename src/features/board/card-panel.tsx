@@ -44,9 +44,10 @@ import { CardDependencies } from './card-dependencies.tsx';
 import { CardBlock, CardDetails, PropertyRow } from './card-details.tsx';
 import { useCardSaver } from './card-saver.ts';
 import { cardWriteKey, useCardWrite, type CardWriteMeta } from '@/query/card.ts';
-import type { Costs } from '@/query/usage.ts';
+import type { CostsRead } from '@/query/usage.ts';
 import { useMutationState } from '@tanstack/react-query';
 import { CardLinks } from './card-links.tsx';
+import { CostsUnread } from './costs-unread.tsx';
 import { DeleteCardDialog } from './delete-card.tsx';
 import { HandToAgent } from './hand-to-agent.tsx';
 import { SheetSection } from './sheet-section.tsx';
@@ -94,8 +95,8 @@ export function CardPanel(props: {
   work: AgentWork | null;
   /** The workspace's GitHub repository, `owner/name`, if its owner named one. */
   repository: string | null;
-  /** The workspace's token counts; null while it has none, and no cost shows. */
-  costs: Costs | null;
+  /** The workspace's token counts, or that they could not be read. */
+  costsRead: CostsRead;
   /** The board's live cards, for the dependency picker. */
   cards: BoardCard[];
   /** A card's board link, in the board's view; and opening it in this sheet. */
@@ -131,6 +132,7 @@ export function CardPanel(props: {
   const [keptWork, setKeptWork] = useState(props.work);
   if (props.card && props.work !== keptWork) setKeptWork(props.work);
   const work = props.card ? props.work : keptWork;
+  const { costs, unread } = props.costsRead;
   // Asked of the kept card, so the Delete button stays while the sheet slides out.
   const mayDelete = card ? props.canDelete(card) : false;
 
@@ -502,7 +504,12 @@ export function CardPanel(props: {
               >
                 <CardBlock card={card} saver={saver} />
               </CardDependencies>
-              {props.costs && <CardCost card={card} costs={props.costs} />}
+              {costs && <CardCost card={card} costs={costs} />}
+              {unread && (
+                <SheetSection heading={t('cost.heading')}>
+                  <CostsUnread onRetry={props.costsRead.retry} focusAfter={() => heading.current} />
+                </SheetSection>
+              )}
             </div>
 
             <div className="space-y-6 px-5 pt-4 lg:col-start-1 lg:row-start-1">

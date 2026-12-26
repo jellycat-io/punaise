@@ -152,7 +152,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
   const [failure, setFailure] = useState<{ cardId: string; message: string } | null>(null);
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [milestonesOpen, setMilestonesOpen] = useState(false);
-  const costs = useCosts(workspaceId, cardId !== null || milestonesOpen);
+  const costsRead = useCosts(workspaceId, cardId !== null || milestonesOpen);
   const archivedButtonId = useId();
   const headingId = useId();
   const addColumnId = useId();
@@ -561,7 +561,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
         <MilestonesSheet
           workspaceId={workspaceId}
           milestones={data.milestones}
-          costs={costs}
+          costsRead={costsRead}
           labels={data.labels}
           hasDone={data.columns.some((c) => c.done)}
           today={today}
@@ -714,7 +714,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           me={data.me.id}
           work={work}
           repository={data.workspace.repository}
-          costs={costs}
+          costsRead={costsRead}
           cards={data.cards}
           cardHref={(id) => cardPath(workspaceId, id, query)}
           onOpenCard={(id) => openCard(board, cardPath(workspaceId, id, query))}

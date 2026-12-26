@@ -220,6 +220,7 @@ export default {
     unpriced_one: '{{count}} model has no price here, so its tokens are not in the estimate.',
     unpriced_other: '{{count}} models have no price here, so their tokens are not in the estimate.',
     notMeasured: 'Not measured',
+    unread: 'Costs, if any, could not load.',
     measured_one: '{{count}} of {{total}} cards measured',
     measured_other: '{{count}} of {{total}} cards measured',
     onlyCard: '1 of 1 card measured',
