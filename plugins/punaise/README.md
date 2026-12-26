@@ -32,6 +32,10 @@ turn, and when the claim ends. The card then shows what it cost at least.
   does not run in a desktop WSL session, in an SSH session when installed only locally, or where an
   organization turns mods off. A card taken with `next_card` whose text is too long for Claude Code
   to show Claude whole is not counted either. Those cards say "Not measured".
+- **It does not count a card claimed through the claude.ai connector** in a cloud thread, where the
+  tool that takes the counts is refused before it reaches Punaise, or in the desktop app's Code tab,
+  whose code withholds that tool (read in the code, not tested). Claim the card through this plugin,
+  in a session on your computer.
 
 Untick the box to stop at the next report. *Delete my counts*, on Punaise's Account page, removes
 what was sent. [Privacy](https://punaise.jellycat.fr/privacy).

@@ -20,7 +20,7 @@ Then run `/mcp`, pick `plugin:punaise:punaise` and sign in. Claude Code keeps on
 - `/punaise:pickup <card link or id>` reads the card, says what done means and where to start. Run with no card, it offers to claim the next ready one.
 - `/punaise:handoff` ticks the acceptance criteria the work meets, with evidence, and posts a handoff for the next session.
 
-**Card costs.** Tick *Report token usage* for Claude Code in Connections, and each card shows what it cost at least. Only the session that claimed the card is counted, and everything it does while it holds the card counts. The plugin sends token counts and model names by itself, without asking each time, and nothing you wrote. It needs Claude Code 2.1.287, or 2.1.286 in the desktop app.
+**Card costs.** Tick *Report token usage* for Claude Code in Connections, and each card shows what it cost at least. Only the session that claimed the card is counted, and everything it does while it holds the card counts. The plugin sends token counts and model names by itself, without asking each time, and nothing you wrote. It needs Claude Code 2.1.287, or 2.1.286 in the desktop app. A card claimed through the claude.ai connector is not counted in a cloud thread, and probably not in the desktop app’s Code tab either: claim it through the plugin, in a session on your computer.
 
 To add the server without the skills:
 

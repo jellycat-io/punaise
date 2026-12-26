@@ -139,6 +139,12 @@ claim answered with `report_usage: true`, and sends running totals through the M
 The tool is hidden from the model in the clients that honour its `visibility`, Claude Code included. In
 another one, a model with the grant could send made-up totals for its own claim.
 
+**Not counted.** A card claimed through the claude.ai connector is not measured in a cloud thread, where
+the connector refuses the hidden tool before the call reaches Punaise, or in the desktop app's Code tab,
+which withholds it. The Code tab part is read in the app's code and not verified: claiming a card there
+through the connector, with the box ticked, then looking at its cost would settle it. The same card is
+counted when it is claimed through the plugin, in a session on the person's computer.
+
 **Storing.** A claim made by a client with the `report_usage` grant opens a row in `claim_usage`; a
 claim on the web, or without the grant, opens none, so it stores nothing. `report_usage()` takes totals
 from that claim's person and client only:
