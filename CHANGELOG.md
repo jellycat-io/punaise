@@ -7,13 +7,15 @@ says when each number moves.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-26
+
 ### Changed
 
 - A card an agent is working on has a thick coloured left edge on the board, and is tinted for a moment
   when the agent claims it or writes to it, at most once in 30 seconds. The dot beside the agent's name no
   longer pulses there.
-- When token costs have never been read because the read fails, the open card and the Milestones sheet say so and offer to try again,
-  instead of hiding them.
+- When token costs have never been read because the read fails, the open card and the Milestones sheet say
+  so and offer to try again, instead of hiding them.
 - The setup page and the plugin's README say that a card claimed through the claude.ai connector is not
   counted in a cloud thread, and probably not in the desktop app's Code tab either.
 
@@ -121,7 +123,8 @@ The first version: a card handed from Claude Code to Codex through MCP, tested w
   site footer with the version and the build's commit.
 - Security headers and a strict Content-Security-Policy written into the built page.
 
-[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/jellycat-io/punaise/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jellycat-io/punaise/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/jellycat-io/punaise/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/jellycat-io/punaise/releases/tag/v0.1.0
