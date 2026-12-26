@@ -7,6 +7,8 @@ says when each number moves.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
 ### Added
 
 - What a card cost at least, estimated at Anthropic's public API prices from the tokens Claude Code used
@@ -109,8 +111,7 @@ The first version: a card handed from Claude Code to Codex through MCP, tested w
   site footer with the version and the build's commit.
 - Security headers and a strict Content-Security-Policy written into the built page.
 
-<!-- The links resolve once the tags v0.1.0 and v0.2.0 exist. -->
-
-[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/jellycat-io/punaise/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/jellycat-io/punaise/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/jellycat-io/punaise/releases/tag/v0.1.0
