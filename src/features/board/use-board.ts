@@ -32,8 +32,8 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   const { t } = useTranslation('board');
   const me = useMe();
   const client = useQueryClient();
-  const board = useQuery(boardQuery(me, workspaceId));
-  const card = useQuery(cardQuery(workspaceId, cardId));
+  const board = useQuery(boardQuery(client, me, workspaceId));
+  const card = useQuery(cardQuery(client, workspaceId, cardId));
   const { tinted, tint } = useAgentTints();
   useWorkspaceRealtime(workspaceId, (writes) =>
     tint(writes, client.getQueryData<Board>(keys.board(workspaceId))?.claims ?? []),
@@ -43,7 +43,9 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   // reads the same as an address that leads nowhere); once its board was shown, the page leaves
   // for `/` and says why (useLeaveGoneWorkspace). Its card is gone too, but the page leaves.
   const missingWorkspace = board.error instanceof WorkspaceGoneError;
-  const notFound = missingWorkspace && !board.data;
+  // A read with nothing loaded clears its error as it runs again: the page holds what it said.
+  const notFound =
+    useHeldFailure(missingWorkspace && !board.data ? board.error : null, board.isFetching, workspaceId) !== null;
   const gone = missingWorkspace && !!board.data;
   const data: BoardData | null = board.data
     ? {
@@ -55,7 +57,7 @@ export function useBoard(workspaceId: string, cardId: string | null) {
   // With nothing yet to show, a failure takes the board's place.
   const failed = (!board.data && board.error) || (cardId && card.data === undefined && card.error) || null;
   const failure = useHeldFailure(
-    failed && !missingWorkspace ? failed : null,
+    failed && !missingWorkspace && !notFound ? failed : null,
     board.isFetching || card.isFetching,
     `${workspaceId}/${cardId ?? ''}`,
   );

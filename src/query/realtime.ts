@@ -1,5 +1,5 @@
-// The web app's Realtime channels: each reports its status, and one that comes back after a
-// failure resyncs what it feeds, since rows sent while it was down are never replayed.
+// The web app's Realtime channels: each reports its status, and resyncs what it feeds every time
+// its rows start to arrive, since those written before then are never sent.
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { supabase } from '@/lib/supabase.ts';
 import { store } from '@/lib/store.ts';
@@ -35,9 +35,11 @@ export type Listen = { table: string; filter?: string };
 export type Row = Record<string, unknown>;
 
 /**
- * Listens to INSERTs on `tables` while mounted. After a `CHANNEL_ERROR` or `TIMED_OUT` the channel
- * counts as in trouble until Supabase rejoins it (its join answers `SUBSCRIBED` again); then
- * `onResync` runs. A channel closed under it is replaced, with the same resync once it is back.
+ * Listens to INSERTs on `tables` while mounted. `onResync` runs each time the server says rows
+ * arrive from now on, the first included: `SUBSCRIBED` only says the channel joined, and on a cold
+ * start the rows of the next seconds are lost. After a `CHANNEL_ERROR` or `TIMED_OUT`, or once the
+ * server says it cannot send rows, the channel counts as in trouble until then; one closed under it
+ * is replaced.
  */
 export function useRealtime(
   name: string,
@@ -50,7 +52,7 @@ export function useRealtime(
   const [reopened, setReopened] = useState(0);
   const listen = JSON.stringify(tables);
   // Kept while one channel replaces the next, reset for another name or other tables: the next
-  // channel to answer SUBSCRIBED after a loss resyncs.
+  // channel whose rows arrive after a loss is a return.
   const lost = useRef({ key: '', lost: false, reopens: 0 });
 
   useEffect(() => {
@@ -70,15 +72,24 @@ export function useRealtime(
         { event: 'INSERT', schema: 'public', table, ...(filter ? { filter } : {}) },
         (payload: { new: Row }) => row(table, payload.new),
       );
+    channel = channel.on('system', {}, ({ extension, status }) => {
+      if (removed || extension !== 'postgres_changes') return;
+      if (status !== 'ok') {
+        state.lost = true;
+        mark(name, true);
+        return;
+      }
+      if (state.lost) {
+        state.lost = false;
+        realtimeReturns.set(realtimeReturns.get() + 1);
+        mark(name, false);
+      }
+      resync();
+    });
     channel.subscribe((status) => {
       if (removed) return;
       if (status === 'SUBSCRIBED') {
         state.reopens = 0;
-        if (!state.lost) return;
-        state.lost = false;
-        realtimeReturns.set(realtimeReturns.get() + 1);
-        mark(name, false);
-        resync();
       } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
         state.lost = true;
         mark(name, true);

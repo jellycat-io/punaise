@@ -1,7 +1,8 @@
 // Live updates: a change in one tab shows in another; a dropped socket says so (AA in both themes)
-// and, once back, the board catches up with what changed meanwhile, a workspace gone included.
+// and, once back, the board catches up with what changed meanwhile, a workspace gone included. A
+// board left and come back to catches up too, without a reload.
 import type { Page, WebSocketRoute } from '@playwright/test';
-import { expect, expectAccessible, makePerson, makeWorkspace, signIn, test, THEMES } from './fixtures.ts';
+import { expect, expectAccessible, makePerson, makeWorkspace, signIn, test, THEMES, type Person } from './fixtures.ts';
 
 const column = (page: Page, name: string) => page.getByRole('region', { name: new RegExp(`^${name}`) });
 const PAUSED = 'Live updates paused. Reconnecting…';
@@ -24,6 +25,27 @@ async function cuttable(page: Page) {
       refused = false;
     },
   };
+}
+
+/** Pins a card in the workspace's Backlog through the API, as another client would. */
+async function pin(person: Person, workspace: string, title: string) {
+  const { data, error } = await person.db
+    .from('columns')
+    .select('id')
+    .eq('workspace_id', workspace)
+    .eq('name', 'Backlog')
+    .single();
+  if (error) throw error;
+  const made = await person.db
+    .from('cards')
+    .insert({ workspace_id: workspace, column_id: (data as { id: string }).id, title });
+  if (made.error) throw made.error;
+}
+
+/** Opens a workspace's board from the sidebar, in the page as it is: no reload. */
+async function openBoard(page: Page, name: string) {
+  await page.getByRole('link', { name, exact: true }).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
 }
 
 for (const theme of THEMES) {
@@ -76,6 +98,41 @@ for (const theme of THEMES) {
     await context.close();
   });
 }
+
+for (const dropped of [false, true])
+  test(`a board come back to shows what changed meanwhile${dropped ? ', when it was left before its catch-up' : ''}`, async ({
+    page,
+    context,
+  }) => {
+    const person = await makePerson('max');
+    const first = await makeWorkspace(person, 'Stargate');
+    await makeWorkspace(person, 'Atlantis');
+    await pin(person, first, 'Fix login');
+    await signIn(page, person);
+    const socket = await cuttable(page);
+    const elsewhere = await context.newPage();
+    for (const tab of [page, elsewhere]) {
+      await tab.goto(`/w/${first}`);
+      await expect(column(tab, 'Backlog').getByRole('listitem')).toHaveText(['Fix login']);
+    }
+
+    if (dropped) {
+      await socket.drop();
+      await expect(page.getByRole('status').filter({ hasText: PAUSED })).toBeVisible({ timeout: 20_000 });
+      await pin(person, first, 'Ship it');
+      await openBoard(page, 'Atlantis');
+      socket.restore();
+      await expect(page.getByText(PAUSED)).toBeHidden({ timeout: 20_000 });
+    } else {
+      await openBoard(page, 'Atlantis');
+      await pin(person, first, 'Ship it');
+    }
+
+    // Sent to those who listened, so its row is not still on its way as the board comes back.
+    await expect(column(elsewhere, 'Backlog').getByRole('listitem')).toHaveText(['Fix login', 'Ship it']);
+    await openBoard(page, 'Stargate');
+    await expect(column(page, 'Backlog').getByRole('listitem')).toHaveText(['Fix login', 'Ship it']);
+  });
 
 test('a workspace that went while a card was open says the workspace went, not the card', async ({ page }) => {
   const person = await makePerson('max');

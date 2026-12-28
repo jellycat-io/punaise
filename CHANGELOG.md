@@ -7,6 +7,11 @@ says when each number moves.
 
 ## [Unreleased]
 
+### Fixed
+
+- A board you leave and come back to shows what changed meanwhile, without a page reload.
+- A board and the notifications no longer miss what is written in the seconds before live updates start.
+
 ## [0.3.1] - 2026-12-26
 
 ### Changed

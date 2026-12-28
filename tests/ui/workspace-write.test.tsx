@@ -2,7 +2,7 @@
 // once, before the refresh that follows it.
 import { beforeEach, describe, expect, test } from 'bun:test';
 import { act, render, waitFor } from '@testing-library/react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { backend, card, column, ME, releaseReads, seed, WORKSPACE_ID } from './fake-backend.ts';
 
 // After the fakes: a static import would bind the real client before its mock is registered.
@@ -18,7 +18,7 @@ function renderWriter(writerWorkspace = WORKSPACE_ID) {
   let write: Write | null = null;
   let titles: string[] = [];
   function Writer() {
-    const board = useQuery(boardQuery(ME.id, WORKSPACE_ID));
+    const board = useQuery(boardQuery(useQueryClient(), ME.id, WORKSPACE_ID));
     titles = board.data?.cards.map((c) => c.title) ?? [];
     write = useWorkspaceWrite(writerWorkspace).write;
     return null;

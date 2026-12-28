@@ -22,14 +22,14 @@ const fix = card('Fix login', backlog.id, 1);
 
 /** Two parts of the page that write the same card, as the sheet and the palette do. */
 function renderWriters() {
+  const client = testQueryClient();
   const writers = new Map<string, Write>();
   function Writer({ name }: { name: string }) {
-    useQuery(cardQuery(WORKSPACE_ID, fix.id));
+    useQuery(cardQuery(client, WORKSPACE_ID, fix.id));
     const { write } = useCardWrite(WORKSPACE_ID, fix.id);
     writers.set(name, write);
     return null;
   }
-  const client = testQueryClient();
   render(
     <WithQuery client={client}>
       <Writer name="sheet" />

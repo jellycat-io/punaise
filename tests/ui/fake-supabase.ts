@@ -20,14 +20,17 @@ export function emitAuth(event: 'SIGNED_IN' | 'SIGNED_OUT' | 'TOKEN_REFRESHED', 
 
 type Status = 'SUBSCRIBED' | 'TIMED_OUT' | 'CHANNEL_ERROR' | 'CLOSED';
 type Handler = { table: string; listener: (payload: { new: Record<string, unknown> }) => void };
+type SystemMessage = { extension: string; status: string; message: string };
 
 /** A Realtime channel the test drives: it reports a status, or delivers a row, when told to. */
 export class FakeChannel {
   readonly handlers: Handler[] = [];
+  readonly systemListeners: ((message: SystemMessage) => void)[] = [];
   onStatus: ((status: Status, error?: Error) => void) | null = null;
   constructor(readonly name: string) {}
-  on(_type: string, filter: { table: string }, listener: Handler['listener']) {
-    this.handlers.push({ table: filter.table, listener });
+  on(type: string, filter: { table?: string }, listener: (payload: never) => void) {
+    if (type === 'system') this.systemListeners.push(listener as (message: SystemMessage) => void);
+    else this.handlers.push({ table: filter.table ?? '', listener: listener as Handler['listener'] });
     return this;
   }
   subscribe(callback?: (status: Status, error?: Error) => void) {
@@ -37,6 +40,15 @@ export class FakeChannel {
   /** Reports `status` as the server would. */
   report(status: Status) {
     this.onStatus?.(status, status === 'CHANNEL_ERROR' ? new Error('test') : undefined);
+  }
+  /** The channel joins, then the server says the database's rows reach it from now on. */
+  join() {
+    this.report('SUBSCRIBED');
+    this.system('ok');
+  }
+  /** Sends the server's word on the channel's subscription to the database. */
+  system(status: 'ok' | 'error') {
+    for (const listener of this.systemListeners) listener({ extension: 'postgres_changes', status, message: 'test' });
   }
   /** Delivers an INSERT of `row` into `table`. */
   insert(table: string, row: Record<string, unknown>) {

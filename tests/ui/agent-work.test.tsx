@@ -263,7 +263,7 @@ describe("a working agent's tile", () => {
     expect(tint() === null).toBe(true);
     const { loads } = backend;
     act(() => channel()?.report('CHANNEL_ERROR'));
-    act(() => channel()?.report('SUBSCRIBED'));
+    act(() => channel()?.join());
     await waitFor(() => expect(backend.loads).toBeGreaterThan(loads));
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(tint() === null).toBe(true);

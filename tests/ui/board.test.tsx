@@ -287,9 +287,35 @@ describe('board realtime', () => {
     expect(realtimeTrouble.get().size).toBe(1);
     // Written while the channel was down: no row arrives for it.
     backend.cards.push(card('Ship it', doing.id, 1));
-    act(() => boardChannel()?.report('SUBSCRIBED'));
+    act(() => boardChannel()?.join());
     expect(realtimeTrouble.get().size).toBe(0);
     await waitFor(() => expect(titlesIn('Doing')).toEqual(['Ship it']));
+  });
+
+  test('a channel back without its rows stays in trouble, and the board resyncs once they arrive', async () => {
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    act(() => boardChannel()?.report('CHANNEL_ERROR'));
+    backend.cards.push(card('Ship it', doing.id, 1));
+    const { loads } = backend;
+    act(() => boardChannel()?.report('SUBSCRIBED'));
+    act(() => boardChannel()?.system('error'));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(realtimeTrouble.get().size).toBe(1);
+    expect(backend.loads).toBe(loads);
+    act(() => boardChannel()?.system('ok'));
+    expect(realtimeTrouble.get().size).toBe(0);
+    await waitFor(() => expect(titlesIn('Doing')).toEqual(['Ship it']));
+  });
+
+  test('a joined channel the server sends no rows to is in trouble until it does', async () => {
+    renderBoard();
+    await screen.findByRole('heading', { name: 'Marrow' });
+    act(() => boardChannel()?.report('SUBSCRIBED'));
+    act(() => boardChannel()?.system('error'));
+    expect(realtimeTrouble.get().size).toBe(1);
+    act(() => boardChannel()?.system('ok'));
+    expect(realtimeTrouble.get().size).toBe(0);
   });
 
   test('a channel the server closed is replaced, and the board resyncs once the new one is in', async () => {
@@ -301,7 +327,7 @@ describe('board realtime', () => {
     backend.cards.push(card('Ship it', doing.id, 1));
     // Reopened after Supabase's first reconnect step, a second.
     await waitFor(() => expect(boardChannel()).not.toBe(first), { timeout: 3000 });
-    act(() => boardChannel()?.report('SUBSCRIBED'));
+    act(() => boardChannel()?.join());
     expect(realtimeTrouble.get().size).toBe(0);
     await waitFor(() => expect(titlesIn('Doing')).toEqual(['Ship it']));
   });
@@ -335,6 +361,24 @@ describe('a workspace that went', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
     expect(screen.queryByText('That card was deleted, or you can no longer see it.')).not.toBeInTheDocument();
     expect(location.pathname).toBe(`/w/${WORKSPACE_ID}/c/${first?.id}`);
+  });
+
+  test('stays "Page not found", focus included, while it is read again', async () => {
+    backend.workspaces = [];
+    renderBoard();
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Page not found' });
+    const [link] = screen.getAllByRole('link');
+    act(() => link?.focus());
+    const { loads } = backend;
+    backend.holdReads = true;
+    act(() => boardChannel()?.join());
+    await waitFor(() => expect(backend.loads).toBe(loads + 1));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(heading).toBeInTheDocument();
+    act(() => releaseReads());
+    await act(() => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(heading).toBeInTheDocument();
+    expect(link).toHaveFocus();
   });
 
   test('once its board was shown, the page leaves for `/` and says the workspace went, not the card', async () => {

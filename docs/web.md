@@ -63,9 +63,18 @@ again through `src/db/`, so there is one way to read. A burst of rows costs two 
 one waiting (`src/lib/coalesce.ts`). Besides that, the page reads who wrote a row and on which card, only
 to tint a working agent's tile.
 
-When a channel drops, a strip under the header says so. When it returns, everything it feeds is fetched
-again, because missed rows are never replayed. Supabase reopens most channels by itself; one the server
-closed is replaced here.
+Missed rows are never replayed, so everything a channel feeds is fetched again each time its rows start
+to arrive: when the page opens, and after a loss. The signal is the server's "Subscribed to PostgreSQL"
+message, not the channel's `SUBSCRIBED`, which can come seconds earlier when Realtime starts cold; the
+rows written in between are lost. A board therefore reads twice on opening.
+
+When a channel drops, or the server says it cannot send its rows, a strip under the header says so until
+they arrive again. Supabase reopens most channels by itself; one the server closed is replaced here.
+
+Only the workspace on screen is listened to. A board that is left stays in the cache, marked stale: on the
+way back it shows at once as it was, and is read again. If it was left while a read was answering, that
+second read waits for its rows to start. While a move is being saved, nothing reads the board, a return
+included; the last move's refresh does.
 
 ## Languages
 

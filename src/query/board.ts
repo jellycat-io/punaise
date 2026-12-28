@@ -175,31 +175,41 @@ export function useWorkspaceWrite(workspaceId: string): {
   };
 }
 
-export const boardQuery = (userId: string, workspaceId: string) => ({
+/**
+ * Realtime keeps the workspace's pages fresh while it listens to them, and marks them stale when it
+ * stops. While a move is pending nothing reads them, a page coming back included: the read would
+ * draw the tile back, and the last move's refresh reads them anyway.
+ */
+const freshness = (client: QueryClient, workspaceId: string) => () =>
+  movesPending(client, workspaceId) ? ('static' as const) : Infinity;
+
+export const boardQuery = (client: QueryClient, userId: string, workspaceId: string) => ({
   queryKey: keys.board(workspaceId),
   queryFn: () => fetchBoard(userId, workspaceId),
-  // Realtime keeps it fresh; a reconnect of the browser refetches it all the same.
-  staleTime: Infinity,
+  staleTime: freshness(client, workspaceId),
+  // A reconnect of the browser refetches it, whatever Realtime says.
   refetchOnReconnect: 'always' as const,
   // While the next workspace's board loads, the last one stays on screen.
   placeholderData: keepPreviousData,
 });
 
-export const cardQuery = (workspaceId: string, cardId: string | null) => ({
+export const cardQuery = (client: QueryClient, workspaceId: string, cardId: string | null) => ({
   queryKey: keys.card(workspaceId, cardId ?? ''),
   queryFn: () => fetchCard(cardId ?? ''),
   enabled: cardId !== null,
-  staleTime: Infinity,
+  staleTime: freshness(client, workspaceId),
   refetchOnReconnect: 'always' as const,
   // Until the next card's own data arrives, the card shown before stays.
   placeholderData: keepPreviousData,
 });
 
 /**
- * Refetches the workspace's pages when an activity row or a GitHub signal arrives, and once its
- * channel is back after a loss. A burst of rows costs two refetches: one running, one waiting.
- * `onWrites` gets the activity rows once the refetch they asked for has answered; rows missed
- * during a loss never reach it.
+ * Refetches the workspace's pages when an activity row or a GitHub signal arrives, and each time
+ * rows start to arrive: on opening and after a loss. A burst of rows costs two refetches: one
+ * running, one waiting. Once it stops listening, the pages it leaves in the cache are stale: they
+ * show at once on the way back, and are read again; one whose read was still answering when it was
+ * left is read again when rows start to arrive. `onWrites` gets the activity rows once the
+ * refetch they asked for has answered; rows it was not there for never reach it.
  */
 export function useWorkspaceRealtime(workspaceId: string, onWrites: (writes: Write[]) => void): void {
   const client = useQueryClient();
@@ -219,6 +229,7 @@ export function useWorkspaceRealtime(workspaceId: string, onWrites: (writes: Wri
     return () => {
       run.stop();
       refresh.current = null;
+      void client.invalidateQueries({ queryKey: keys.workspace(workspaceId), refetchType: 'none' });
     };
   }, [client, workspaceId]);
   const request = () => refresh.current?.request();

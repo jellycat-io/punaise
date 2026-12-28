@@ -9,6 +9,7 @@ import { backend, column, ME, notification, seed } from './fake-backend.ts';
 import { channels } from './fake-supabase.ts';
 
 const { WithQuery } = await import('./query.tsx');
+const { testQueryClient } = await import('./query-client.ts');
 const { useNotifications } = await import('@/query/notifications.ts');
 const { onAnnounce } = await import('@/lib/notify.ts');
 const { refused } = await import('@/db/refusal.ts');
@@ -62,6 +63,29 @@ describe('notifications over Realtime', () => {
       channel()?.insert('activity', { actor_id: ME.id, client_id: 'codex', card_creator: ME.id, kind: 'card.updated' }),
     );
     await waitFor(() => expect(hook.result.current.state?.unread).toBe(2));
+  });
+});
+
+describe('notifications and the channel starting', () => {
+  test('one written after the first read, before rows reach the page, shows once they do', async () => {
+    const hook = await mounted();
+    backend.unread = 1;
+    act(() => channel()?.join());
+    await waitFor(() => expect(hook.result.current.state?.unread).toBe(1));
+  });
+
+  test('one written while no page listened shows on the next', async () => {
+    const client = testQueryClient();
+    const kept = ({ children }: { children: ReactNode }) => <WithQuery client={client}>{children}</WithQuery>;
+    const first = renderHook(() => useNotifications(ME.id), { wrapper: kept });
+    await waitFor(() => expect(first.result.current.state).not.toBeNull());
+    act(() => channel()?.join());
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    first.unmount();
+    backend.unread = 1;
+    const next = renderHook(() => useNotifications(ME.id), { wrapper: kept });
+    act(() => channel()?.join());
+    await waitFor(() => expect(next.result.current.state?.unread).toBe(1));
   });
 });
 
