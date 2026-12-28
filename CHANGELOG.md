@@ -7,6 +7,8 @@ says when each number moves.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-28
+
 ### Fixed
 
 - A board you leave and come back to shows what changed meanwhile, without a page reload.
@@ -128,7 +130,8 @@ The first version: a card handed from Claude Code to Codex through MCP, tested w
   site footer with the version and the build's commit.
 - Security headers and a strict Content-Security-Policy written into the built page.
 
-[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.3.1...HEAD
+[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.3.2...HEAD
+[0.3.2]: https://github.com/jellycat-io/punaise/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/jellycat-io/punaise/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jellycat-io/punaise/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/jellycat-io/punaise/compare/v0.1.0...v0.2.0
