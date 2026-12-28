@@ -101,7 +101,7 @@ anywhere at runtime.
 
 ## State
 
-Production runs `ce96c19` (0.3.1), deployed on 2026-12-26, on the schema through the migration
+Production runs `0879844` (0.3.2), deployed on 2026-12-28, on the schema through the migration
 `usage`. New accounts are closed.
 
 Checked on that deployment: the commit in the bundle, the security headers, `/mcp` answering 401, an
