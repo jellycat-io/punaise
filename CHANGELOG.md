@@ -7,6 +7,8 @@ says when each number moves.
 
 ## [Unreleased]
 
+## [0.5.1] - 2027-01-01
+
 ### Fixed
 
 - A card released just as it enters another element lands where it is dropped. It could go back to its
@@ -175,7 +177,8 @@ The first version: a card handed from Claude Code to Codex through MCP, tested w
   site footer with the version and the build's commit.
 - Security headers and a strict Content-Security-Policy written into the built page.
 
-[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/jellycat-io/punaise/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/jellycat-io/punaise/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/jellycat-io/punaise/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/jellycat-io/punaise/compare/v0.3.2...v0.4.0
