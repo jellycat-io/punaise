@@ -7,6 +7,8 @@ says when each number moves.
 
 ## [Unreleased]
 
+## [0.4.0] - 2027-01-01
+
 ### Added
 
 - An agent can open a workspace for you, with its GitHub repository, once you tick "Create workspaces" for
@@ -147,7 +149,8 @@ The first version: a card handed from Claude Code to Codex through MCP, tested w
   site footer with the version and the build's commit.
 - Security headers and a strict Content-Security-Policy written into the built page.
 
-[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.3.2...HEAD
+[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/jellycat-io/punaise/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/jellycat-io/punaise/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/jellycat-io/punaise/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/jellycat-io/punaise/compare/v0.2.0...v0.3.0
