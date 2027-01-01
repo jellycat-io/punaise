@@ -7,6 +7,8 @@ says when each number moves.
 
 ## [Unreleased]
 
+## [0.4.1] - 2027-01-01
+
 ### Changed
 
 - An agent can also rename a workspace it opens and change its repository, without a second box to tick.
@@ -155,7 +157,8 @@ The first version: a card handed from Claude Code to Codex through MCP, tested w
   site footer with the version and the build's commit.
 - Security headers and a strict Content-Security-Policy written into the built page.
 
-[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/jellycat-io/punaise/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/jellycat-io/punaise/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/jellycat-io/punaise/compare/v0.3.2...v0.4.0
 [0.3.2]: https://github.com/jellycat-io/punaise/compare/v0.3.1...v0.3.2
 [0.3.1]: https://github.com/jellycat-io/punaise/compare/v0.3.0...v0.3.1
