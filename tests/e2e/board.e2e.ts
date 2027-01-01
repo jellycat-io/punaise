@@ -255,7 +255,7 @@ for (const theme of THEMES)
     await expectAccessible(page, `tiles with every detail (${theme})`);
   });
 
-test('a tile opens and drags from anywhere on it, and its claim keeps its tooltip', async ({ page, browserName }) => {
+test('a tile opens and drags from anywhere on it, and its claim keeps its tooltip', async ({ page }) => {
   const me = await makePerson('max');
   const workspaceId = await makeWorkspace(me, 'Stargate');
   const cards = await pinEveryDetail(me, workspaceId);
@@ -300,8 +300,6 @@ test('a tile opens and drags from anywhere on it, and its claim keeps its toolti
     // The slot where the card would land.
     await expect(column(page, name).locator('li[aria-hidden="true"]')).toBeVisible();
     await page.mouse.up();
-    // Playwright's WebKit ends some drags with no drop, so there the slot is as far as this goes.
-    if (browserName === 'webkit') continue;
     await expect(column(page, name).getByRole('button', { name: 'Write docs', exact: true })).toBeVisible();
     await expect(page.getByRole('dialog')).toBeHidden();
   }
@@ -325,6 +323,12 @@ test("a card dropped on a tall tile's upper half, below its title, lands before 
   // The slot where the card would land comes first in the column.
   await expect(column(page, 'Backlog').locator('ul > li').first()).toHaveAttribute('aria-hidden', 'true');
   await page.mouse.up();
+  await expect(items.getByRole('button')).toHaveText([
+    'Tidy up',
+    'Fix login before the token expires',
+    'Write docs',
+    'Log out',
+  ]);
 });
 
 test('the board reflows at 320 px: the page never scrolls sideways, the lane scrolls inside itself', async ({

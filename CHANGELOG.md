@@ -7,6 +7,11 @@ says when each number moves.
 
 ## [Unreleased]
 
+### Fixed
+
+- A card released just as it enters another element lands where it is dropped. It could go back to its
+  place, as seen in WebKit's engine.
+
 ## [0.5.0] - 2027-01-01
 
 ### Changed

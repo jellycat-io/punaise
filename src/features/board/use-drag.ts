@@ -166,10 +166,14 @@ export function useDrag<T extends object>(
       setDrag(null);
       setTarget(null);
     };
+    // WebKit sends no dragover for the move that enters an element: a release right then counts only
+    // if its dragenter was accepted too.
+    document.addEventListener('dragenter', over);
     document.addEventListener('dragover', over);
     document.addEventListener('drop', drop);
     document.addEventListener('mousemove', gone);
     return () => {
+      document.removeEventListener('dragenter', over);
       document.removeEventListener('dragover', over);
       document.removeEventListener('drop', drop);
       document.removeEventListener('mousemove', gone);
