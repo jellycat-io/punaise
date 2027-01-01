@@ -101,8 +101,8 @@ anywhere at runtime.
 
 ## State
 
-Production runs `0879844` (0.3.2), deployed on 2026-12-28, on the schema through the migration
-`usage`. New accounts are closed.
+Production runs `d7177bc` (0.4.0), deployed on 2027-01-01, on the schema through the migration
+`agent_workspaces`. New accounts are closed.
 
 Checked on that deployment: the commit in the bundle, the security headers, `/mcp` answering 401, an
 unauthenticated `POST /github/refresh` answering 401, an unsigned `POST /github/webhook`
