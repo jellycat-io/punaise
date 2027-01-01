@@ -54,6 +54,10 @@ const build = (c: CommandContext) => buildCommands(c, t, words);
 const ids = (c: CommandContext) => build(c).map((x) => x.id);
 const byId = (c: CommandContext, id: string) => build(c).find((x) => x.id === id);
 
+/** The command for milestone `m1`, from a board filtered by `milestones`. */
+const fromMilestones = (milestones: string[]) =>
+  byId(context({ board: { ...board, view: { ...EMPTY_VIEW, milestones } } }), 'filter-milestone:m1')?.action;
+
 describe('buildCommands', () => {
   test('off a board: workspaces, themes, notifications and the shortcuts, nothing for a board or card', () => {
     expect(ids(context())).toEqual([
@@ -143,10 +147,15 @@ describe('buildCommands', () => {
     expect(off).toMatchObject({ label: 'Remove filter: High', action: { view: { priorities: ['low'] } } });
   });
 
+  test('a milestone command adds to the picked ones, or takes its own away', () => {
+    expect(fromMilestones(['none', 'm2'])).toMatchObject({ view: { milestones: ['none', 'm2', 'm1'] } });
+    expect(fromMilestones(['m1', 'none'])).toMatchObject({ view: { milestones: ['none'] } });
+  });
+
   test('label, assignee and due filters carry the right view', () => {
     const c = context({ board });
     expect(byId(c, 'filter-label:l1')?.action).toMatchObject({ view: { labels: ['l1'] } });
-    expect(byId(c, 'filter-milestone:m1')?.action).toMatchObject({ view: { milestone: 'm1' } });
+    expect(byId(c, 'filter-milestone:m1')?.action).toMatchObject({ view: { milestones: ['m1'] } });
     expect(byId(c, 'filter-assignee:me')?.action).toMatchObject({ view: { assignee: 'me' } });
     expect(byId(c, 'filter-assignee:ben')?.action).toMatchObject({ view: { assignee: 'ben' } });
     expect(ids(c)).not.toContain('filter-assignee:ana');

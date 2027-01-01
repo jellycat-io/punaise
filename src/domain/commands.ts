@@ -249,8 +249,8 @@ export function buildCommands(context: CommandContext, t: Settings, cardWords: W
       filter(
         `filter-milestone:${milestone.id}`,
         t('commands.milestone', { name: milestone.name }),
-        view.milestone === milestone.id,
-        set({ milestone: view.milestone === milestone.id ? null : milestone.id }),
+        view.milestones.includes(milestone.id),
+        set({ milestones: toggle(view.milestones, milestone.id) }),
         keywordsOf(t, 'milestone'),
       );
     if (filtering(view))

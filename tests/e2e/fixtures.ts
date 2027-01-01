@@ -243,9 +243,52 @@ export async function connectedClient(page: Page, clientId: string): Promise<Sup
   return createClient(SUPABASE_URL, PUBLISHABLE_KEY, { accessToken: async () => token });
 }
 
+type AxeViolation = Awaited<ReturnType<AxeBuilder['analyze']>>['violations'][number];
+type AxeNode = AxeViolation['nodes'][number];
+
+/**
+ * Whether a violation is one of the two Base UI's menus make on purpose in WebKit, for VoiceOver. The
+ * rule, the element and its one failed check must all match, so another fault on it still counts.
+ */
+async function isBaseUiForVoiceOver(page: Page, rule: string, node: AxeNode): Promise<boolean> {
+  if (page.context().browser()?.browserType().name() !== 'webkit') return false;
+  const [failed, ...others] = [...node.any, ...node.all, ...node.none];
+  if (!failed || others.length > 0 || failed.id !== rule) return false;
+  const on = (target: AxeNode['target']) =>
+    target.length === 1 && typeof target[0] === 'string' ? page.locator(target[0]) : null;
+  const element = on(node.target);
+  if (!element) return false;
+  // aria-selected is invalid on a menu item, but VoiceOver needs it to follow the arrow keys while a
+  // submenu's search field keeps the focus. Only the highlighted item has it:
+  // https://github.com/mui/base-ui/blob/v1.10.0/packages/react/src/menu/store/MenuStore.ts
+  if (rule === 'aria-allowed-attr')
+    return (
+      (failed.data as { values?: string[] } | null)?.values?.join() === 'aria-selected="true"' &&
+      (await page.locator('[data-slot="dropdown-menu-search-input"]:focus').count()) === 1 &&
+      (await element.and(page.locator('[role^="menuitem"][data-highlighted]')).count()) === 1
+    );
+  // The focus guards of an open submenu sit inside its parent menu, where a button is not allowed;
+  // their role is the one expectAccessible explains. axe stops at them, so the menu's own items, those
+  // a screen reader reaches, are looked for here.
+  if (rule === 'aria-required-children') {
+    const offending = failed.relatedNodes ?? [];
+    if (offending.length === 0 || (await element.and(page.locator('[role="menu"]')).count()) !== 1) return false;
+    for (const { target } of offending) {
+      const guard = on(target);
+      if (!guard || (await guard.and(page.locator('[data-base-ui-focus-guard]')).count()) !== 1) return false;
+    }
+    const items = element
+      .getByRole('menuitem')
+      .or(element.getByRole('menuitemcheckbox'))
+      .or(element.getByRole('menuitemradio'));
+    return (await items.count()) > 0;
+  }
+  return false;
+}
+
 /**
  * Scans the page as it stands for WCAG 2.2 AA (and the A and AA criteria before it); any violation
- * fails.
+ * fails, save the two isBaseUiForVoiceOver names. Base UI's focus guards are left out of the scan.
  */
 export async function expectAccessible(page: Page, label: string): Promise<void> {
   // A sheet or tooltip fading in is half transparent: the scan reads the page once it has settled.
@@ -307,15 +350,16 @@ export async function expectAccessible(page: Page, label: string): Promise<void>
       .exclude('[data-base-ui-focus-guard]')
       .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
       .analyze();
-    const nodes = results.violations.flatMap((v) =>
-      v.nodes.map((n) => ({
-        rule: v.id,
-        impact: v.impact,
-        node: `${n.target.join(' ')}: ${n.failureSummary?.split('\n')[1]?.trim() ?? ''}`,
-        // Only a node in the page itself can be looked up; one in a frame or shadow root always counts.
-        selector: n.target.length === 1 && typeof n.target[0] === 'string' ? n.target[0] : null,
-      })),
-    );
+    const violations: { v: AxeViolation; n: AxeNode }[] = [];
+    for (const v of results.violations)
+      for (const n of v.nodes) if (!(await isBaseUiForVoiceOver(page, v.id, n))) violations.push({ v, n });
+    const nodes = violations.map(({ v, n }) => ({
+      rule: v.id,
+      impact: v.impact,
+      node: `${n.target.join(' ')}: ${n.failureSummary?.split('\n')[1]?.trim() ?? ''}`,
+      // Only a node in the page itself can be looked up; one in a frame or shadow root always counts.
+      selector: n.target.length === 1 && typeof n.target[0] === 'string' ? n.target[0] : null,
+    }));
     const { moved, inMoved } = await page.evaluate(
       (selectors) => {
         const watch = (globalThis as { axeMotion?: { targets: Element[]; note: (event: Event) => void } }).axeMotion;

@@ -18,7 +18,7 @@ export type AssigneeFilter = 'me' | 'none' | (string & {});
 export type CardView = {
   q: string;
   labels: string[];
-  milestone: MilestoneFilter | null;
+  milestones: MilestoneFilter[];
   assignee: AssigneeFilter | null;
   priorities: FilterPriority[];
   blocked: boolean;
@@ -31,7 +31,7 @@ export type CardView = {
 export const EMPTY_VIEW: CardView = {
   q: '',
   labels: [],
-  milestone: null,
+  milestones: [],
   assignee: null,
   priorities: [],
   blocked: false,
@@ -63,7 +63,7 @@ export function filtering(view: CardView): boolean {
   return (
     view.q.trim() !== '' ||
     view.labels.length > 0 ||
-    view.milestone !== null ||
+    view.milestones.length > 0 ||
     view.assignee !== null ||
     view.priorities.length > 0 ||
     view.blocked ||
@@ -81,8 +81,7 @@ export function filterCards<C extends FilterableCard>(
   return cards.filter((c) => {
     if (q && !c.title.toLowerCase().includes(q) && !c.description.toLowerCase().includes(q)) return false;
     if (view.labels.length && !c.labels.some((l) => view.labels.includes(l.label_id))) return false;
-    if (view.milestone === 'none' && c.milestone_id !== null) return false;
-    if (view.milestone && view.milestone !== 'none' && c.milestone_id !== view.milestone) return false;
+    if (view.milestones.length && !view.milestones.includes(c.milestone_id ?? 'none')) return false;
     if (view.assignee === 'me' && c.assignee_id !== context.me) return false;
     if (view.assignee === 'none' && c.assignee_id !== null) return false;
     if (view.assignee && view.assignee !== 'me' && view.assignee !== 'none' && c.assignee_id !== view.assignee)
@@ -142,11 +141,10 @@ const oneOf = <T extends string>(options: readonly T[], value: string | null): T
 export function parseView(search: string | URLSearchParams): CardView {
   const p = typeof search === 'string' ? new URLSearchParams(search) : search;
   const assignee = p.get('assignee');
-  const milestone = p.get('milestone');
   return {
     q: p.get('q') ?? '',
     labels: list(p.get('label')).filter((l) => UUID.test(l)),
-    milestone: milestone === 'none' || (milestone && UUID.test(milestone)) ? milestone : null,
+    milestones: list(p.get('milestone')).filter((m) => m === 'none' || UUID.test(m)),
     assignee: assignee === 'me' || assignee === 'none' || (assignee && UUID.test(assignee)) ? assignee : null,
     priorities: PRIORITY_ORDER.filter((x) => list(p.get('priority')).includes(x)),
     blocked: p.get('blocked') === '1',
@@ -161,7 +159,7 @@ export function viewSearch(view: CardView): string {
   const p = new URLSearchParams();
   if (view.q) p.set('q', view.q);
   if (view.labels.length) p.set('label', view.labels.join(','));
-  if (view.milestone) p.set('milestone', view.milestone);
+  if (view.milestones.length) p.set('milestone', view.milestones.join(','));
   if (view.assignee) p.set('assignee', view.assignee);
   if (view.priorities.length) p.set('priority', PRIORITY_ORDER.filter((x) => view.priorities.includes(x)).join(','));
   if (view.blocked) p.set('blocked', '1');

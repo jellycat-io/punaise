@@ -274,7 +274,7 @@ function viewOf(
     const named = milestones.filter(
       (m) => m.id === a.milestone || m.name.toLowerCase() === (a.milestone ?? '').trim().toLowerCase(),
     );
-    // One view holds one milestone: a name that several searched workspaces share needs one of them.
+    // The input names one milestone: a name that several searched workspaces share needs one of them.
     if (named.length > 1)
       throw new board.BoardError(
         `${named.length} workspaces have a milestone ${quote(a.milestone)}; give workspace_id`,
@@ -287,7 +287,7 @@ function viewOf(
       ...EMPTY_VIEW,
       q,
       labels: [...new Set(labels)],
-      milestone,
+      milestones: milestone ? [milestone] : [],
       assignee: assignee ?? null,
       priorities: a.priority ?? [],
       blocked: a.blocked ?? false,

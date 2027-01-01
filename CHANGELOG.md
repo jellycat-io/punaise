@@ -9,6 +9,10 @@ says when each number moves.
 
 ### Changed
 
+- The board's Filter menu is six rows, each opening its own list, and ticking no longer closes it. Labels
+  and milestones can be searched.
+- Filter by several milestones at once, "No milestone" included, as with labels. Links already shared keep
+  working.
 - The language switch is in the header, beside the theme, on pages without an account menu, and no longer
   in the footer.
 

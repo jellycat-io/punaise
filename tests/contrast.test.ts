@@ -293,7 +293,7 @@ test('an invalid control adds no red ring that would hide its focus ring', () =>
 });
 
 const ringed = (classes: string) =>
-  /(focus-visible|data-highlighted|data-selected):ring-2 \1:ring-ring \1:ring-inset/.test(classes);
+  /(\S*(?:focus-visible|data-highlighted|data-selected)):ring-2 \1:ring-ring \1:ring-inset/.test(classes);
 
 test('a highlighted item shows an inset ring, not only its --accent or --muted fill', () => {
   const unringed = parts.flatMap(([file, source]) =>

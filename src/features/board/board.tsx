@@ -578,7 +578,7 @@ export function Board({ workspaceId, cardId }: { workspaceId: string; cardId: st
           onOpenChange={setMilestonesOpen}
           onShow={(milestoneId) => {
             setMilestonesOpen(false);
-            changeView({ ...view, milestone: milestoneId });
+            changeView({ ...view, milestones: [milestoneId] });
           }}
         />
         <ArchivedCards

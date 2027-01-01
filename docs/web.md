@@ -138,6 +138,21 @@ The tint is the tile's only movement: its dot rests. The dot in the open card, w
 pulses for three seconds as it appears. Under reduced motion neither moves and the edge stays. Forced
 colours drop shadows, so the edge becomes a wider left border there, with no tint.
 
+## The board's filters
+
+`src/domain/card-filter.ts` filters and sorts for the board and for MCP, and reads and writes the query
+string. Labels, milestones and priorities are lists there, separated by commas (`milestone=none,<id>`);
+a card shows when it matches any value of a list and every filter that is on.
+
+The Filter menu (`src/features/board/filter-menu.tsx`) has a row per filter, each with a submenu. Labels
+and Milestones are searchable, through Base UI's menu filtering, which is a preview in 1.10: the submenu
+is then a dialog holding a search field and a menu. The field keeps the focus, the arrow keys move the
+highlight in the list, and Enter ticks. Escape goes back to the row, and so does the left arrow when the
+caret is at the start of the field.
+
+Below `sm` a submenu covers the menu, and its first row leads back. There, rows open on a press alone and
+hovering never moves the focus.
+
 ## The card sheet
 
 - **Width:** the full screen below `sm`, 576 px from `sm`, 896 px from `lg`.
@@ -176,7 +191,7 @@ keep these:
 | button | looks disabled when `aria-disabled` |
 | combobox | chips with an edge, and a named remove button |
 | command | the highlighted option is announced from the start; `finalFocus` passes through; the title sits inside the popup |
-| dropdown-menu | a link item |
+| dropdown-menu | a link item; the parts of a searchable menu; takes an `anchor` |
 | empty | the title is a real heading, at the level given |
 | popover | takes an `anchor` |
 | sidebar | no cookie; Cmd+B on a Mac and Ctrl+B elsewhere; a named trigger and mobile sheet |

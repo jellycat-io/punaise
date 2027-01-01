@@ -323,7 +323,7 @@ export default {
     filterOn: 'Filter: {{name}}',
     filterOff: 'Remove filter: {{name}}',
     blocked: 'Blocked',
-    waiting: 'Waiting on others',
+    waiting: 'Waiting on other cards',
     assignedToMe: 'Assigned to me',
     unassigned: 'Unassigned',
     assignedTo: 'Assigned to {{name}}',

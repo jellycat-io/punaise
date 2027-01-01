@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Menu as MenuPrimitive } from '@base-ui/react/menu';
 import { cn } from '@/lib/utils';
 import { ChevronRightIcon, CheckIcon } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
   return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />;
@@ -20,9 +21,11 @@ function DropdownMenuContent({
   alignOffset = 0,
   side = 'bottom',
   sideOffset = 4,
+  anchor,
   className,
   ...props
-}: MenuPrimitive.Popup.Props & Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset'>) {
+}: MenuPrimitive.Popup.Props &
+  Pick<MenuPrimitive.Positioner.Props, 'align' | 'alignOffset' | 'side' | 'sideOffset' | 'anchor'>) {
   return (
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
@@ -31,6 +34,7 @@ function DropdownMenuContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        anchor={anchor}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
@@ -233,6 +237,49 @@ function DropdownMenuSeparator({ className, ...props }: MenuPrimitive.Separator.
   );
 }
 
+/** Makes the menu or submenu it wraps searchable: an input in its popup filters the list's items. */
+const DropdownMenuSearch = MenuPrimitive.FilterProvider;
+
+/** The search field of a searchable menu. It keeps the focus while the arrow keys move the highlight. */
+function DropdownMenuSearchInput({ className, ...props }: MenuPrimitive.Input.Props) {
+  return (
+    <MenuPrimitive.Input
+      data-slot="dropdown-menu-search-input"
+      render={<Input />}
+      className={cn('focus-visible:ring-2', className)}
+      {...props}
+    />
+  );
+}
+
+/**
+ * The items of a searchable menu, which scroll below its field. The highlighted one never holds the
+ * focus, so it is marked by `data-highlighted`, which its tick, a span, carries too.
+ */
+function DropdownMenuList({ className, ...props }: MenuPrimitive.List.Props) {
+  return (
+    <MenuPrimitive.List
+      data-slot="dropdown-menu-list"
+      className={cn(
+        'min-h-0 flex-1 scroll-py-1 overflow-y-auto outline-none [&_div]:data-highlighted:bg-accent [&_div]:data-highlighted:text-accent-foreground [&_div]:data-highlighted:ring-2 [&_div]:data-highlighted:ring-ring [&_div]:data-highlighted:ring-inset',
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+/** What a searchable menu says when nothing matches. */
+function DropdownMenuEmpty({ className, ...props }: MenuPrimitive.Empty.Props) {
+  return (
+    <MenuPrimitive.Empty
+      data-slot="dropdown-menu-empty"
+      className={cn('px-1.5 py-2 text-sm text-muted-foreground', className)}
+      {...props}
+    />
+  );
+}
+
 function DropdownMenuShortcut({ className, ...props }: React.ComponentProps<'span'>) {
   return (
     <span
@@ -259,6 +306,10 @@ export {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSearch,
+  DropdownMenuSearchInput,
+  DropdownMenuList,
+  DropdownMenuEmpty,
   DropdownMenuShortcut,
   DropdownMenuSub,
   DropdownMenuSubTrigger,

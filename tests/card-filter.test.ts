@@ -52,15 +52,17 @@ describe('filterCards', () => {
     expect(run(cards, { q: '  login ' })).toEqual(['Fix Login', 'Other']);
   });
 
-  test('a milestone matches its cards, and none matches cards without one', () => {
+  test('milestones match any chosen one, and none matches cards without one', () => {
     const cards = [
       card({ title: 'one', milestone_id: M1 }),
       card({ title: 'two', milestone_id: M2 }),
       card({ title: 'bare' }),
     ];
-    expect(run(cards, { milestone: M1 })).toEqual(['one']);
-    expect(run(cards, { milestone: 'none' })).toEqual(['bare']);
-    expect(filtering(view({ milestone: M2 }))).toBe(true);
+    expect(run(cards, { milestones: [M1] })).toEqual(['one']);
+    expect(run(cards, { milestones: [M1, M2] })).toEqual(['one', 'two']);
+    expect(run(cards, { milestones: ['none'] })).toEqual(['bare']);
+    expect(run(cards, { milestones: ['none', M2] })).toEqual(['two', 'bare']);
+    expect(filtering(view({ milestones: [M2] }))).toBe(true);
   });
 
   test('labels match any chosen one', () => {
@@ -173,7 +175,7 @@ describe('the query string', () => {
     const full = view({
       q: 'login & signup',
       labels: [BUG, UI],
-      milestone: M1,
+      milestones: ['none', M1],
       assignee: 'me',
       priorities: ['urgent', 'high'],
       blocked: true,
@@ -183,7 +185,7 @@ describe('the query string', () => {
     });
     const search = viewSearch(full);
     expect(search).toBe(
-      `q=login+%26+signup&label=${BUG},${UI}&milestone=${M1}&assignee=me&priority=high,urgent&blocked=1&waiting=1&due=overdue&sort=priority`,
+      `q=login+%26+signup&label=${BUG},${UI}&milestone=none,${M1}&assignee=me&priority=high,urgent&blocked=1&waiting=1&due=overdue&sort=priority`,
     );
     expect(parseView(search)).toEqual({ ...full, priorities: ['high', 'urgent'] });
     expect(parseView(`?${search}`)).toEqual(parseView(search));
@@ -202,6 +204,13 @@ describe('the query string', () => {
     ).toEqual(view({ labels: [BUG], priorities: ['high'] }));
     expect(parseView(`assignee=${ANA}`).assignee).toBe(ANA);
     expect(parseView('assignee=none').assignee).toBe('none');
-    expect(parseView('milestone=none').milestone).toBe('none');
+    expect(parseView(`milestone=${M1},nope,none,${M1}`).milestones).toEqual([M1, 'none']);
+  });
+
+  test('a link that names one milestone keeps working, and writes back the same', () => {
+    for (const milestone of [M1, 'none']) {
+      expect(parseView(`milestone=${milestone}`)).toEqual(view({ milestones: [milestone] }));
+      expect(viewSearch(view({ milestones: [milestone] }))).toBe(`milestone=${milestone}`);
+    }
   });
 });

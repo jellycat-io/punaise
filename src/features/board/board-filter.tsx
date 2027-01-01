@@ -1,40 +1,24 @@
-// The board's filter row: a search field, the Filter menu (milestone, priority, blocked, waiting,
-// assignee, due, and labels picked in a popover it opens) and the Sort select, then a removable chip
-// per filter on, Clear filters, and a filtered milestone's progress. It only reads the URL's view.
-import { ArrowDownUp, ListFilter, Tags, X } from 'lucide-react';
+// The board's filter row: a search field, the Filter menu (filter-menu.tsx) and the Sort select, then
+// a removable chip per filter on, Clear filters, and each filtered milestone's progress. It only
+// reads the URL's view.
+import { ArrowDownUp, ListFilter, X } from 'lucide-react';
 import type { TFunction } from 'i18next';
-import { useCallback, useId, useRef, useState, type RefObject } from 'react';
+import { useId, useRef, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MultiSelect } from '@/components/multi-select';
 import { Tip } from '@/components/tip';
 import { Button } from '@/components/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuCheckboxItem,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverHeader, PopoverTitle } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { Label, MilestoneWithProgress, Profile } from '@/db/board.ts';
 import { milestoneDue, progressText } from '@/domain/milestone-words.ts';
-import { DUES, EMPTY_VIEW, PRIORITY_ORDER, SORTS, type CardView, type DueFilter } from '@/domain/card-filter.ts';
-import { LABEL_CLASSES } from '@/domain/label-palette.ts';
-import { dueLabel, priorityLabel, sortLabel } from '@/domain/card-words.ts';
-
-const ANY = 'any';
+import { EMPTY_VIEW, SORTS, type CardView } from '@/domain/card-filter.ts';
+import { priorityLabel, sortLabel } from '@/domain/card-words.ts';
+import { useIsNarrow } from '@/hooks/use-mobile.ts';
+import { FilterMenu } from './filter-menu.tsx';
 
 /** How a change reaches the URL: `replace` for the keystrokes after a search's first. */
 export type ViewChange = (view: CardView, options?: { replace?: boolean }) => void;
-
-const toggle = <T,>(list: T[], item: T, on: boolean) => (on ? [...list, item] : list.filter((x) => x !== item));
 
 /** One chip per filter on, each with the view it leaves when removed. */
 function chipsOf(
@@ -57,14 +41,13 @@ function chipsOf(
       without: { ...view, labels: view.labels.filter((l) => l !== id) },
     });
   }
-  if (view.milestone) {
-    const text =
-      view.milestone === 'none'
-        ? t('filter.chip.noMilestone')
-        : t('filter.chip.milestone', {
-            name: milestones.find((m) => m.id === view.milestone)?.name ?? t('filter.chip.deletedMilestone'),
-          });
-    chips.push({ key: 'milestone', text, without: { ...view, milestone: null } });
+  for (const id of view.milestones) {
+    const name = milestones.find((m) => m.id === id)?.name ?? t('filter.chip.deletedMilestone');
+    chips.push({
+      key: `milestone-${id}`,
+      text: id === 'none' ? t('filter.chip.noMilestone') : t('filter.chip.milestone', { name }),
+      without: { ...view, milestones: view.milestones.filter((m) => m !== id) },
+    });
   }
   for (const p of view.priorities)
     chips.push({
@@ -108,11 +91,8 @@ export function BoardFilter(props: {
   const { t } = useTranslation('board');
   const { t: tw } = useTranslation('words');
   const { view, onChange } = props;
-  const ids = { search: useId(), sort: useId(), chips: useId(), labels: useId() };
-  const [pickingLabels, setPickingLabels] = useState(false);
-  const filterButton = useRef<HTMLButtonElement>(null);
-  // Focus goes to the search inside the labels picker when it opens.
-  const labelField = useCallback(() => document.getElementById(ids.labels), [ids.labels]);
+  const narrow = useIsNarrow();
+  const ids = { search: useId(), sort: useId(), chips: useId() };
   // The first keystroke of a search pushes a history entry; the rest replace it, so Back clears
   // the search in one step. Leaving the field ends the run.
   const typing = useRef(false);
@@ -120,12 +100,7 @@ export function BoardFilter(props: {
   const wrote = useRef(view.q);
   const chipRow = useRef<HTMLUListElement>(null);
   const chips = chipsOf(t, tw, view, props.labels, props.milestones, props.members, props.me);
-  const open = props.milestones.filter((m) => m.closed_at === null);
-  const closed = props.milestones.filter((m) => m.closed_at !== null);
-  const shown = view.milestone ? props.milestones.find((m) => m.id === view.milestone) : undefined;
-  const others = props.members.filter((m) => m.id !== props.me);
-  const known = new Set(props.labels.map((l) => l.id));
-  const picked = view.labels.filter((id) => known.has(id)).length;
+  const shown = props.milestones.filter((m) => view.milestones.includes(m.id));
 
   function removeChip(at: number) {
     const chip = chips[at];
@@ -162,14 +137,15 @@ export function BoardFilter(props: {
             typing.current = false;
           }}
         />
-        <DropdownMenu>
+        {/* Where a submenu covers the menu, closing it puts a row under the resting pointer, which would
+            take the focus from the row that opened it. */}
+        <DropdownMenu highlightItemOnHover={!narrow}>
           <Tip
             label={t('filter.filter')}
             render={
               <DropdownMenuTrigger
                 render={
                   <Button
-                    ref={filterButton}
                     variant="outline"
                     size="icon"
                     className="relative shrink-0"
@@ -189,128 +165,8 @@ export function BoardFilter(props: {
               </span>
             )}
           </Tip>
-          <DropdownMenuContent className="max-h-[min(32rem,var(--available-height))] w-60">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{t('filter.labels')}</DropdownMenuLabel>
-              {props.labels.length === 0 ? (
-                <DropdownMenuItem disabled>{t('filter.noLabels')}</DropdownMenuItem>
-              ) : (
-                // A search over the labels does not fit in a menu, so it opens beside it.
-                <DropdownMenuItem onClick={() => setPickingLabels(true)}>
-                  <Tags aria-hidden="true" />
-                  {picked === 0 ? t('filter.pickLabels') : t('filter.pickLabelsOn', { count: picked })}
-                </DropdownMenuItem>
-              )}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup
-              value={view.milestone ?? ANY}
-              onValueChange={(value: string) => onChange({ ...view, milestone: value === ANY ? null : value })}
-            >
-              <DropdownMenuLabel>{t('filter.milestone')}</DropdownMenuLabel>
-              <DropdownMenuRadioItem value={ANY}>{t('filter.any')}</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="none">{t('filter.none')}</DropdownMenuRadioItem>
-              {open.map((m) => (
-                <DropdownMenuRadioItem key={m.id} value={m.id}>
-                  {m.name}
-                </DropdownMenuRadioItem>
-              ))}
-              {closed.length > 0 && (
-                <DropdownMenuLabel className="font-normal text-muted-foreground">
-                  {t('filter.closed')}
-                </DropdownMenuLabel>
-              )}
-              {closed.map((m) => (
-                <DropdownMenuRadioItem key={m.id} value={m.id}>
-                  {m.name}
-                  <span className="sr-only">{t('filter.closedSuffix')}</span>
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{t('filter.priority')}</DropdownMenuLabel>
-              {PRIORITY_ORDER.toReversed().map((p) => (
-                <DropdownMenuCheckboxItem
-                  key={p}
-                  checked={view.priorities.includes(p)}
-                  onCheckedChange={(on) => onChange({ ...view, priorities: toggle(view.priorities, p, on) })}
-                >
-                  {priorityLabel(tw, p)}
-                </DropdownMenuCheckboxItem>
-              ))}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>{t('filter.blocked')}</DropdownMenuLabel>
-              <DropdownMenuCheckboxItem
-                checked={view.blocked}
-                onCheckedChange={(on) => onChange({ ...view, blocked: on })}
-              >
-                {t('filter.blockedOnly')}
-              </DropdownMenuCheckboxItem>
-              <DropdownMenuCheckboxItem
-                checked={view.waiting}
-                onCheckedChange={(on) => onChange({ ...view, waiting: on })}
-              >
-                {t('filter.waiting')}
-              </DropdownMenuCheckboxItem>
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup
-              value={view.assignee === props.me ? 'me' : (view.assignee ?? ANY)}
-              onValueChange={(value: string) => onChange({ ...view, assignee: value === ANY ? null : value })}
-            >
-              <DropdownMenuLabel>{t('filter.assignee')}</DropdownMenuLabel>
-              <DropdownMenuRadioItem value={ANY}>{t('filter.anyone')}</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="me">{t('filter.me')}</DropdownMenuRadioItem>
-              <DropdownMenuRadioItem value="none">{t('filter.nobody')}</DropdownMenuRadioItem>
-              {others.map((m) => (
-                <DropdownMenuRadioItem key={m.id} value={m.id}>
-                  {m.display_name}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuRadioGroup
-              value={view.due ?? ANY}
-              onValueChange={(value: string) => onChange({ ...view, due: value === ANY ? null : (value as DueFilter) })}
-            >
-              <DropdownMenuLabel>{t('filter.due')}</DropdownMenuLabel>
-              <DropdownMenuRadioItem value={ANY}>{t('filter.anyTime')}</DropdownMenuRadioItem>
-              {DUES.map((d) => (
-                <DropdownMenuRadioItem key={d} value={d}>
-                  {dueLabel(tw, d)}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
+          <FilterMenu {...props} />
         </DropdownMenu>
-        <Popover open={pickingLabels} onOpenChange={setPickingLabels}>
-          <PopoverContent anchor={filterButton} align="end" initialFocus={labelField} finalFocus={filterButton}>
-            <PopoverHeader>
-              <PopoverTitle render={<label htmlFor={ids.labels} />}>{t('filter.byLabels')}</PopoverTitle>
-            </PopoverHeader>
-            <MultiSelect
-              id={ids.labels}
-              options={props.labels.map((l) => ({
-                value: l.id,
-                label: l.name,
-                mark: (
-                  <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${LABEL_CLASSES[l.color].dot}`} />
-                ),
-              }))}
-              value={view.labels}
-              // A deleted label's filter is not an option; it stays until its own chip removes it.
-              onChange={(labels) =>
-                onChange({ ...view, labels: [...view.labels.filter((id) => !known.has(id)), ...labels] })
-              }
-              count={(n) => (n === 0 ? t('filter.anyLabel') : t('filter.labelsOn', { count: n }))}
-              placeholder={t('filter.searchLabels')}
-              empty={t('filter.noLabelMatch')}
-            />
-          </PopoverContent>
-        </Popover>
         <label htmlFor={ids.sort} className="sr-only">
           {t('filter.sort')}
         </label>
@@ -370,15 +226,15 @@ export function BoardFilter(props: {
           </Button>
         </div>
       )}
-      {shown && (
-        <p className="text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">{shown.name}</span>
-          {shown.closed_at !== null && t('filter.closedSuffix')}
+      {shown.map((m) => (
+        <p key={m.id} className="text-sm text-muted-foreground">
+          <span className="font-medium text-foreground">{m.name}</span>
+          {m.closed_at !== null && t('filter.closedSuffix')}
           {' · '}
-          {progressText(tw, shown, props.hasDone)}
-          {milestoneDue(tw, shown, props.today) && ` · ${milestoneDue(tw, shown, props.today)}`}
+          {progressText(tw, m, props.hasDone)}
+          {milestoneDue(tw, m, props.today) && ` · ${milestoneDue(tw, m, props.today)}`}
         </p>
-      )}
+      ))}
       {view.sort !== 'manual' && (
         <p className="text-sm text-muted-foreground">
           {t('filter.sortedNote', { sort: sortLabel(tw, view.sort).toLowerCase() })}

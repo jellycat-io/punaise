@@ -176,6 +176,13 @@ that no longer holds is in git, not here.
 - **Filter and sort live in the URL**, so a view can be shared and Back undoes a change. Outside
   Manual sort, reordering is off and says why; moving to another column still works. MCP takes the
   same filters through the same code. (2026-12-23)
+- **The Filter menu is six rows, each opening a submenu:** Labels, Milestones, Priority, Assignee, Due,
+  Blocked. A row says what is on, and picking closes nothing. Why: every option in one long menu was hard
+  to read, and picking labels left the menu. Where a submenu has no room beside the menu, it covers it,
+  with a way back. (2027-01-01)
+- **Milestones filter as labels do:** several at once, searchable, a card in any of them shows, and "No
+  milestone" combines with the rest. Each picked one has its chip and its progress line. MCP's `milestone`
+  still names one. Why: one way to pick both, and work often spans two milestones. (2027-01-01)
 - **A tile's button holds its title and nothing else**, stretched over the whole tile, with the
   details as its description. Why: the visible text and the accessible name are then the same, which
   WCAG 2.5.3 asks for. (2026-12-25)
@@ -488,10 +495,15 @@ that no longer holds is in git, not here.
 
 - **Four layers:** unit tests, component tests with Testing Library, database tests against local
   Supabase, and Playwright flows with axe. Each has its folder. (2026-12-24)
-- **An axe violation fails the run, with no list of allowed ones.** One that has to stay goes to the
-  owner first, with its reason. The one exception is Base UI's focus guards, which have a role
-  and no name in WebKit on Apple platforms; the reason sits beside it in `tests/e2e/fixtures.ts`.
-  (2026-12-24)
+- **An axe violation fails the run, except what Base UI does on purpose for VoiceOver.** Its focus
+  guards, which have a role and no name in WebKit on Apple platforms, are left out of the scan. Two
+  more are allowed in WebKit alone: those guards inside the parent of an open submenu, and
+  `aria-selected` on the highlighted item while a submenu's search field has the focus. Why:
+  removing them would satisfy the checker at the expense of VoiceOver's readers. These two are
+  matched by rule and element, so a second fault there still fails, and the reasons sit in
+  `tests/e2e/fixtures.ts`. Any other that has to stay goes to the owner first, with its reason.
+  VoiceOver itself is not verified: a pass through the Filter menu with it would settle that.
+  (2026-12-24, the two in menus 2027-01-01)
 - **CI runs the end-to-end tests in Chromium, Firefox and WebKit.** Linux WebKit gives a clicked button
   the focus, as the other two do, so CI does not cover Safari's behaviour, where a click gives none.
   Only a run on a Mac does. (2026-12-24, the finding 2026-12-25)
