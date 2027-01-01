@@ -180,7 +180,7 @@ export default {
       legend: 'Your account',
       create_workspaces: {
         label: 'Create workspaces',
-        hint: 'open new workspaces in your name, with their GitHub repository. In each, it can work at once on the cards, comments and columns, until you change that in Connections',
+        hint: 'open new workspaces in your name, with their GitHub repository. In each, it can work on the cards, comments and columns, and change the name and the repository, until you limit that in Connections',
       },
     },
     actions: {

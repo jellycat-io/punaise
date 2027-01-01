@@ -184,7 +184,7 @@ export default {
       legend: 'Votre compte',
       create_workspaces: {
         label: 'Créer des espaces de travail',
-        hint: 'ouvrir de nouveaux espaces de travail en votre nom, avec leur dépôt GitHub. Dans chacun, il peut aussitôt travailler sur les cartes, les commentaires et les colonnes, jusqu’à ce que vous changiez cela dans Connexions',
+        hint: 'ouvrir de nouveaux espaces de travail en votre nom, avec leur dépôt GitHub. Dans chacun, il peut travailler sur les cartes, les commentaires et les colonnes, et changer le nom et le dépôt, jusqu’à ce que vous limitiez cela dans Connexions',
       },
     },
     actions: {

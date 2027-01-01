@@ -66,10 +66,15 @@ for (const theme of THEMES) {
     await card.getByRole('button', { name: /^Change access/ }).click();
     await expect(creates(page)).toBeFocused();
     await expectAccessible(page, `change access with the account permission (${theme})`);
-    await page.getByRole('group', { name: 'Lab' }).getByRole('checkbox', { name: 'Manage the workspace' }).click();
+    const boxes = page.getByRole('group', { name: 'Lab' });
+    await expect(boxes.getByRole('checkbox', { name: 'Manage the workspace' })).toBeChecked();
+    await expect(boxes.getByRole('checkbox', { name: 'Report token usage' })).not.toBeChecked();
+    await boxes.getByRole('checkbox', { name: 'Claim cards' }).click();
     await page.getByRole('button', { name: /^Save/ }).click();
     await expect(card.getByRole('button', { name: /^Change access/ })).toBeVisible();
-    await expect(card.getByText('Manage the workspace')).toBeVisible();
+    const row = card.getByRole('listitem').filter({ hasText: 'Lab' });
+    await expect(row.getByText('Manage the workspace')).toBeVisible();
+    await expect(row.getByText('Claim cards')).toBeHidden();
 
     await page.goto(`/w/${lab!.id}/settings`);
     const history = page.getByRole('region', { name: 'History' });

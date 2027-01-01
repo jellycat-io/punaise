@@ -44,7 +44,15 @@ type Made = {
   note?: string;
 };
 
-const ON_CREATION: GrantAction[] = ['read', 'create', 'comment', 'claim', 'manage_cards', 'manage_board'];
+const ON_CREATION: GrantAction[] = [
+  'read',
+  'create',
+  'comment',
+  'claim',
+  'manage_cards',
+  'manage_board',
+  'manage_workspace',
+];
 const NOT_ALLOWED = 'this client may not create workspaces';
 const NAME_TAKEN = 'the person already has a workspace with that name';
 const LIMIT = 20;
@@ -165,26 +173,62 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('a client’s workspaces', () =>
       expect(made.columns.map((c) => c.name)).toEqual(['Backlog', 'In progress', 'Review', 'Done']);
       expect((await mcp.json<Made[]>('list_workspaces')).map((w) => w.id)).toEqual([made.id]);
 
-      // Each of the six actions it got, used at once.
+      // Each of the seven actions it got, used at once.
       const card = await mcp.json<{ id: string }>('create_card', { workspace_id: made.id, title: 'First card' });
       await mcp.json('comment_on_card', { card: card.id, body: 'Started.' });
       await mcp.json('claim_card', { card: card.id });
       await mcp.json('update_card', { card: card.id, title: 'The first card' });
       await mcp.json('create_column', { workspace_id: made.id, name: 'Blocked' });
       expect(await mcp.json('read_card', { card: card.id })).toMatchObject({ title: 'The first card' });
+      const corrected = { name: 'Shaders', repository: 'salty-max/shaders' };
+      expect(await mcp.json('update_workspace', { workspace_id: made.id, ...corrected })).toMatchObject(corrected);
 
-      // Exactly those: neither the management of the workspace nor the token counts.
+      // Exactly those: not the token counts.
       const [grant, ...others] = await grantsOf(max, clientId);
       expect(others).toEqual([]);
       expect([...(grant?.actions ?? [])].toSorted()).toEqual(ON_CREATION.toSorted());
-      expect(await mcp.refusal('update_workspace', { workspace_id: made.id, name: 'Mine' })).toBe(
-        'update workspace: not found, or not granted',
-      );
+      expect(grant?.actions).not.toContain('report_usage');
 
       // The person owns it, and the web sees which client opened it.
       const [seen] = await board.listWorkspaces(max.db);
       expect(seen).toMatchObject({ created_by: max.id, client_id: clientId, client_name: 'Claude Code' });
       expect(await board.myRole(max.db, made.id, max.id)).toBe('owner');
+    });
+
+    test('managing what it opened gives it no other workspace, no name already taken and no deletion', async () => {
+      const max = await testUser('max');
+      const [atelier, marrow] = [
+        await board.createWorkspace(max.db, 'Atelier'),
+        await board.createWorkspace(max.db, 'Marrow'),
+      ];
+      const { clientId, token, db } = await creator(
+        max,
+        [marrow.id],
+        ON_CREATION.filter((a) => a !== 'manage_workspace'),
+      );
+      const mcp = await connect(token);
+      const { id } = await mcp.json('create_workspace', { name: 'Lab' });
+
+      const notGranted = 'update workspace: not found, or not granted';
+      for (const other of [atelier, marrow]) {
+        expect(await mcp.refusal('update_workspace', { workspace_id: other.id, name: 'Mine' })).toBe(notGranted);
+        const direct = await db
+          .from('workspaces')
+          .update({ name: 'Mine', repository: 'a/b' })
+          .eq('id', other.id)
+          .select();
+        expect(direct.data).toEqual([]);
+      }
+      expect(await mcp.refusal('update_workspace', { workspace_id: id, name: 'atelier' })).toContain(NAME_TAKEN);
+      expect((await db.from('workspaces').update({ name: 'Marrow ' }).eq('id', id)).error?.message).toContain(
+        NAME_TAKEN,
+      );
+      expect((await db.from('workspaces').delete().eq('id', id).select()).data).toEqual([]);
+      expect(await names(max)).toEqual(['Atelier', 'Lab', 'Marrow']);
+
+      // Taken back in Connections, it is gone at the next call.
+      await editClientGrants(max.db, clientId, [{ workspaceId: id, actions: ['read'] }]);
+      expect(await mcp.refusal('update_workspace', { workspace_id: id, name: 'Mine' })).toBe(notGranted);
     });
 
     test('the default columns follow the language asked for', async () => {
@@ -211,7 +255,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('a client’s workspaces', () =>
     test('without the permission it is refused, and told who can give it', async () => {
       const max = await testUser('max');
       const marrow = await board.createWorkspace(max.db, 'Marrow');
-      const { token } = await consentedClient(max, 'Codex', marrow.id, [...ON_CREATION, 'manage_workspace']);
+      const { token } = await consentedClient(max, 'Codex', marrow.id, ON_CREATION);
       const mcp = await connect(token);
       expect(await mcp.refusal('create_workspace', { name: 'Lab' })).toBe(
         'create workspace: this client may not create workspaces; the person can allow it in Connections, Change access',
@@ -320,7 +364,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('a client’s workspaces', () =>
       expect((await db.from('mcp_account_grants').select('action')).data).toEqual([]);
     });
 
-    test('straight to the API it meets the same rules: author and client stamped, its six actions, no more', async () => {
+    test('straight to the API it meets the same rules: author and client stamped, its seven actions, no more', async () => {
       const [max, eve] = [await testUser('max'), await testUser('eve')];
       const { clientId, db } = await creator(max);
       const forged = await db
@@ -333,13 +377,14 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('a client’s workspaces', () =>
       expect(await names(eve)).toEqual([]);
 
       const id = made?.id ?? '';
-      const renamed = await db.from('workspaces').update({ name: 'Lab 2' }).eq('id', id).select();
-      expect(renamed.data).toEqual([]);
+      const change = { name: 'Lab 2', repository: 'salty-max/lab' };
+      const renamed = await db.from('workspaces').update(change).eq('id', id).select();
+      expect(renamed.data).toEqual([expect.objectContaining(change)]);
       const deleted = await db.from('workspaces').delete().eq('id', id).select();
       expect(deleted.data).toEqual([]);
       const invited = await db.from('memberships').insert({ workspace_id: id, user_id: eve.id });
       expect(invited.error?.message).toContain('row-level security');
-      expect(await names(max)).toEqual(['Lab']);
+      expect(await names(max)).toEqual(['Lab 2']);
     });
 
     test('without the permission a direct insert, an upsert and a GraphQL mutation create nothing', async () => {

@@ -494,9 +494,10 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     {
       description:
         'Creates a workspace (a board with its four default columns) in the name of the person, who owns it. This ' +
-        'client can work in it at once. Returns the same fields as list_workspaces, with its `link` and `created`: ' +
-        'false when this client had already opened a workspace of that name, which comes back as it stands. Create one ' +
-        'only when the person asks for it. Needs the person to allow this client to create workspaces, in Connections.',
+        'client can work in it at once, and rename it or change its repository with update_workspace. Returns the ' +
+        'same fields as list_workspaces, with its `link` and `created`: false when this client had already opened a ' +
+        'workspace of that name, which comes back as it stands. Create one only when the person asks for it. Needs ' +
+        'the person to allow this client to create workspaces, in Connections.',
       inputSchema: {
         name: workspaceName,
         repository: repositoryInput.optional(),
@@ -535,7 +536,7 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
       description:
         'Renames a workspace, sets its GitHub repository, or both; `repository: null` clears it. Every member sees ' +
         'the change and who made it. Returns the same fields as list_workspaces. Needs the manage_workspace grant, in ' +
-        'a workspace the person owns.',
+        'a workspace the person owns; this client gets it in the workspaces it opens.',
       inputSchema: {
         workspace_id: z.string().uuid(),
         name: workspaceName.optional(),
