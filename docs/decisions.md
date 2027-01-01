@@ -140,8 +140,8 @@ that no longer holds is in git, not here.
   dialog asks for the workspace's name to be typed. (2026-12-20)
 - **Settings are a page, `/w/<id>/settings`**, not a dialog: a page has an address and does not stack
   a confirmation on another dialog. (2026-12-20)
-- **A workspace may name one GitHub repository**, set by an owner or a client allowed to. It is a pointer: the board links to
-  it, and Punaise asks GitHub nothing about it. (2026-12-23)
+- **A workspace may name one GitHub repository**, set by an owner or a client allowed to. It is a
+  pointer: the board links to it, and Punaise asks GitHub nothing about it. (2026-12-23)
 - **A workspace that is gone says so and leaves for `/`**, after reloading the list, so `/` never
   opens the one just lost. (2026-12-24)
 - **A workspace's deletion sends nothing over Realtime**, because a delete event is not filtered by the
