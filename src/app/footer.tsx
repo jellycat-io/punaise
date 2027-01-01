@@ -3,10 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { docPath } from '@/features/docs/slugs.ts';
 import { Fact } from '@/features/legal/legal-page.tsx';
 import { PUBLISHER } from '@/features/legal/publisher.ts';
-import { isPublic, withLocale, type Locale } from '@/i18n/locale.ts';
-import { LANGUAGE_NAMES, switchLocale, useAlternates } from './language.ts';
+import { useAlternates } from './language.ts';
 import { AppLink } from './link.tsx';
-import { currentPath, useLocale } from './navigation.ts';
 import type { Route } from './routes.ts';
 
 /** The public repository, linked from the footer and the landing page. */
@@ -44,45 +42,14 @@ function Version() {
 }
 
 /**
- * The page in the other language, named in that language. A public page's twin is a real link; an
- * app page has one address, so it switches in place from a button.
- */
-function LanguageLink({ locale }: { locale: Locale }) {
-  const other: Locale = locale === 'fr' ? 'en' : 'fr';
-  if (!isPublic(currentPath())) {
-    return (
-      <button type="button" lang={other} className={linkClass} onClick={() => void switchLocale(other)}>
-        {LANGUAGE_NAMES[other]}
-      </button>
-    );
-  }
-  return (
-    <a
-      href={withLocale(currentPath(), other) + location.search}
-      hrefLang={other}
-      lang={other}
-      className={linkClass}
-      onClick={(event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey) return;
-        event.preventDefault();
-        void switchLocale(other);
-      }}
-    >
-      {LANGUAGE_NAMES[other]}
-    </a>
-  );
-}
-
-/**
- * The site footer, one quiet line on every page, signed in or not: the docs, the legal notices, the source
- * and the other language first, then the publisher, which truncates on a narrow screen, and the
- * version, shown from `sm` up. Where the links don't fit on one line (French at 320 px), it
- * wraps instead of cutting a link off. Navigation lives in the sidebar. Its height is published as
- * `--footer-height`, so a toast at the bottom of the window sits above it.
+ * The site footer, one quiet line on every page, signed in or not: the docs, the legal notices and the
+ * source first, then the publisher, which truncates on a narrow screen, and the version, shown from
+ * `sm` up. Where the links don't fit on one line, it wraps instead of cutting a link off. Navigation
+ * lives in the sidebar. Its height is published as `--footer-height`, so a toast at the bottom of the
+ * window sits above it.
  */
 export function Footer({ route }: { route: Route }) {
   const { t } = useTranslation();
-  const locale = useLocale();
   useAlternates(route);
   const ref = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -126,9 +93,6 @@ export function Footer({ route }: { route: Route }) {
               {t('footer.source')}
               <span className="sr-only"> {t('footer.sourceWhere')}</span>
             </a>
-          </li>
-          <li>
-            <LanguageLink locale={locale} />
           </li>
         </ul>
       </nav>

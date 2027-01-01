@@ -45,7 +45,12 @@ for (const theme of THEMES) {
     await page.emulateMedia({ colorScheme: theme });
     const answer = { current: 'silent' as 'silent' | 'answer' | 'refuse' };
     const workspace = await expiredOnBoard(page, answer);
+    // No language switch while the session may still load, as its account menu has one.
+    const languages = page.getByRole('banner').getByRole('group', { name: 'Language' });
+    await expect(page.getByRole('banner').getByRole('group', { name: 'Theme' })).toBeVisible();
+    await expect(languages).toHaveCount(0);
     await stepUntil(page, () => expect(reconnecting(page)).toBeVisible({ timeout: 200 }));
+    await expect(languages).toBeVisible();
     await expect(page).toHaveTitle('Reconnecting · Punaise');
     await expect(
       page.getByRole('status').filter({ hasText: 'The page will come back as soon as the connection does.' }),

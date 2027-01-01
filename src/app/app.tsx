@@ -119,7 +119,10 @@ function Shell({ handedOver }: { handedOver: boolean }) {
   // back to `/` with an error, which the sign-in page says. While the session loads, the shell.
   const landing = route.name === 'home' && session === null && !signInErrorFromUrl(location.href);
 
-  // A signed-out reader of a docs page gets the landing page's header: Sign in and both languages.
+  // Without the sidebar there is no account menu, so the header holds the languages, as the landing
+  // page's does. Not while a session may still load: its account menu is about to show.
+  const languages = !shell && (session !== undefined || reconnecting);
+  // A signed-out reader of a docs page gets the landing page's Sign in too.
   const visitor = session === null && route.name === 'doc';
 
   const content = (
@@ -134,23 +137,19 @@ function Shell({ handedOver }: { handedOver: boolean }) {
         >
           <span className="sr-only forced-colors:not-sr-only">{t('shell.home')}</span>
         </AppLink>
-        {visitor ? (
-          // Where they do not fit beside Sign in, the language and theme controls wrap below it.
-          <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
+        {/* Where they do not fit beside Sign in, the language and theme controls wrap below it. */}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 sm:gap-3">
+          {visitor && (
             <AppLink to="/sign-in" className={buttonVariants({ size: 'sm', variant: 'ghost' })}>
               {t('signIn.link')}
             </AppLink>
-            <div className="flex items-center gap-2 sm:gap-3">
-              <LanguageControl />
-              <ThemeControl />
-            </div>
-          </div>
-        ) : (
-          <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
-            {shell && <Notifications userId={shell.user.id} />}
+          )}
+          {shell && <Notifications userId={shell.user.id} />}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {languages && <LanguageControl />}
             <ThemeControl />
           </div>
-        )}
+        </div>
       </header>
       {shell && <RealtimeStatus />}
       <main

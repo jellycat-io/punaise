@@ -380,8 +380,9 @@ that no longer holds is in git, not here.
 - **Its state is kept in local storage, not a cookie**, since no server reads it. (2026-12-20)
 - **The theme control stays in the header**, because signed-out pages need it too. (2026-12-20)
 - **An avatar loads only from GitHub's avatar host**, with initials otherwise. (2026-12-20)
-- **One slim footer on every page:** a muted line with the notices, the docs, the source and the other
-  language. It wraps only where the links don't fit. (2026-12-23)
+- **One slim footer on every page:** a muted line with the docs, the notices and the source, then the
+  publisher and the version. It wraps only where the links don't fit. (2026-12-23, without the language
+  2027-01-01)
 - **Toasts sit at the bottom right from `md`, above the footer**, and at the top below it. A success
   lasts six seconds, or ten with an action such as Undo; an error stays until closed, and the page makes room so it never covers a
   control. A failure already shown beside its form gets no toast, and each message is said once.
@@ -475,8 +476,9 @@ that no longer holds is in git, not here.
   which would be noise in a shared link. An app page opened from a French public page stays French, so
   signing in from `/fr/sign-in` lands in French. A French browser is moved to the French public page, and
   whoever chose English never is. (2026-12-24)
-- **The language is chosen in the account menu, the footer and the landing page's header, and kept per
-  browser**, as the theme is. (2026-12-24)
+- **The language is chosen in the account menu, or in the header beside the theme on a page without
+  one, and kept per browser**, as the theme is. Why not the footer: it is a setting, so it sits with the
+  other one, once per page. (2026-12-24, the header on every such page 2027-01-01)
 - **Database refusals are shown in the reader's language.** Each has a code; agents read its English.
   (2026-12-24)
 - **French uses "vous", infinitive buttons, "12:50" and French typography.** (2026-12-24)

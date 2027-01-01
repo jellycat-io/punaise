@@ -93,6 +93,9 @@ missing key fails the type check.
   asked for. Whoever chose English is never moved.
 - **Switching** stores the choice in that browser. An app page changes in place; a public page goes to
   its twin.
+- **The switch** is in the account menu. A page without one, the consent page included, has it in the
+  header beside the theme (`src/app/language-control.tsx`): links to the twins on a public page, buttons
+  on any other.
 - **Links are written without a prefix.** `AppLink` and `navigate()` add `/fr` where it belongs.
 - **Database refusals** have a code (`src/db/refusal.ts`) and a sentence in each language. Agents read
   the English. `tests/refusals.test.ts` checks that every `raise` in the migrations has a code or is

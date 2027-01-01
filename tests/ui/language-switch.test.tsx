@@ -54,4 +54,20 @@ describe('language switch', () => {
     expect(screen.getByRole('link', { name: 'FR Français' })).toHaveAttribute('aria-current', 'true');
     expect(screen.getByRole('link', { name: 'EN English' })).toHaveAttribute('href', '/?from=test');
   });
+
+  test('on an app page with no account menu, the header control is two buttons that switch in place', async () => {
+    const user = userEvent.setup();
+    setAppLocale('en');
+    go('/oauth/consent?authorization_id=1');
+    const entries = history.length;
+    render(<LanguageControl />);
+    expect(screen.queryByRole('link')).toBeNull();
+    expect(screen.getByRole('button', { name: 'EN English' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'FR Français' }));
+    await waitFor(() => expect(document.documentElement.lang).toBe('fr'));
+    expect(location.pathname + location.search).toBe('/oauth/consent?authorization_id=1');
+    expect(history.length).toBe(entries);
+    expect(localStorage.getItem(LOCALE_KEY)).toBe('fr');
+    expect(screen.getByRole('button', { name: 'FR Français' })).toHaveAttribute('aria-pressed', 'true');
+  });
 });

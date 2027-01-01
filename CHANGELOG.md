@@ -7,6 +7,11 @@ says when each number moves.
 
 ## [Unreleased]
 
+### Changed
+
+- The language switch is in the header, beside the theme, on pages without an account menu, and no longer
+  in the footer.
+
 ## [0.4.1] - 2027-01-01
 
 ### Changed

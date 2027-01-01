@@ -128,7 +128,7 @@ test('a language switch whose catalogues are all gone reloads once, says no fail
     await new Promise((resolve) => setTimeout(resolve, 1500));
     await route.continue();
   });
-  await page.getByRole('contentinfo').getByRole('link', { name: 'Français' }).click();
+  await page.getByRole('banner').getByRole('link', { name: 'FR Français' }).click();
   await expect(page.getByRole('heading', { name: 'Se connecter à Punaise', level: 1 })).toBeVisible();
   expect(loads()).toBe(1);
   expect(sawFailed).toBe(false);
