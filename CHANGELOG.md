@@ -7,6 +7,12 @@ says when each number moves.
 
 ## [Unreleased]
 
+### Changed
+
+- An agent can also rename a workspace it opens and change its repository, without a second box to tick.
+  You can take that back in Connections. This goes for agents already allowed to create workspaces too;
+  the workspaces they already opened keep the access they have.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added

@@ -126,8 +126,11 @@ that no longer holds is in git, not here.
 - **A client opens, renames or points a workspace at a repository only with a permission its person
   ticked.** "Create workspaces" is given for the account, "Manage the workspace" per workspace and only
   where the person is an owner; both are off by default, and clients already connected gain neither. In
-  a workspace it opened, a client gets every grant but `manage_workspace` and `report_usage`. Why: an
-  agent that starts a project needs its board. (2027-01-01)
+  a workspace it opened, a client gets every grant but `report_usage`. Why: an agent that starts a
+  project needs its board, and having chosen the name and the repository it can correct them; token
+  counts are about the person's own usage, so they stay a choice made per workspace. This holds for
+  every workspace a client opens from then on, whenever it was allowed to, and a workspace already
+  opened keeps the grants it has. (2027-01-01)
 - **No client deletes a workspace, links the GitHub App or touches members.** Why: an agent reads text
   other people wrote, and a deletion can't be undone. (2027-01-01)
 - **A client may have opened 20 workspaces that still exist**, per person. Deleting one frees a place.

@@ -55,8 +55,8 @@ links the GitHub App or touches members. `docs/board.md` has the full table.
 workspace yet to hold it: `create_workspaces`, in `mcp_account_grants`, off at first. With it, a client opens
 a workspace in your name, with its repository if it has one.
 
-- You own the workspace. The client gets `read`, `create`, `comment`, `claim`, `manage_cards` and
-  `manage_board` there, written by the database in the same transaction, and never `manage_workspace` nor
+- You own the workspace. The client gets `read`, `create`, `comment`, `claim`, `manage_cards`,
+  `manage_board` and `manage_workspace` there, written by the database in the same transaction, and never
   `report_usage`. You take them back in Connections like any other.
 - A client can't reuse the name of a workspace you already have, whatever its case, its spaces or its invisible
   characters. Otherwise it could open a copy of a board it has no access to and send another agent there.

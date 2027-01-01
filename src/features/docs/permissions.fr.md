@@ -23,7 +23,7 @@ La page coche d’abord Lire, Commenter, Prendre en charge des cartes et Gérer 
 
 ## Créer des espaces de travail
 
-**Créer des espaces de travail** est une autorisation sur votre compte, pas sur un espace de travail. Avec elle, un agent ouvre un espace de travail en votre nom, avec son dépôt GitHub s’il en a un, et vous en êtes propriétaire. Dans cet espace, il obtient aussitôt six actions :
+**Créer des espaces de travail** est une autorisation sur votre compte, pas sur un espace de travail. Avec elle, un agent ouvre un espace de travail en votre nom, avec son dépôt GitHub s’il en a un, et vous en êtes propriétaire. Dans cet espace, il obtient aussitôt sept actions :
 
 - Lire
 - Commenter
@@ -31,8 +31,9 @@ La page coche d’abord Lire, Commenter, Prendre en charge des cartes et Gérer 
 - Gérer les cartes
 - Créer
 - Gérer le tableau
+- Gérer l’espace de travail
 
-Il n’obtient jamais ainsi Gérer l’espace de travail ni Transmettre la consommation de tokens. Vous pouvez modifier ou retirer ces six actions sur la page Connexions.
+Il n’obtient jamais ainsi Transmettre la consommation de tokens. Vous pouvez modifier ou retirer ces sept actions sur la page Connexions.
 
 Un agent ne peut pas reprendre le nom d’un espace de travail que vous avez déjà. Il peut en avoir ouvert au plus 20 qui existent encore ; en supprimer un libère une place. Décocher la case empêche d’en créer d’autres, et ceux qu’il a ouverts gardent leur accès jusqu’à ce que vous le décochiez aussi.
 

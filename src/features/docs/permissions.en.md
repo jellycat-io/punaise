@@ -23,7 +23,7 @@ The page ticks Read, Comment, Claim cards and Manage cards to start with, and le
 
 ## Creating workspaces
 
-**Create workspaces** is a permission on your account, not on one workspace. With it, an agent opens a workspace in your name, with its GitHub repository if it has one, and you are its owner. In that workspace it gets six actions at once:
+**Create workspaces** is a permission on your account, not on one workspace. With it, an agent opens a workspace in your name, with its GitHub repository if it has one, and you are its owner. In that workspace it gets seven actions at once:
 
 - Read
 - Comment
@@ -31,8 +31,9 @@ The page ticks Read, Comment, Claim cards and Manage cards to start with, and le
 - Manage cards
 - Create
 - Manage the board
+- Manage the workspace
 
-It never gets Manage the workspace nor Report token usage that way. You can change or remove the six on the Connections page.
+It never gets Report token usage that way. You can change or remove the seven on the Connections page.
 
 An agent cannot use the name of a workspace you already have. It can have opened at most 20 that still exist; deleting one frees a place. Unticking the box stops new workspaces, and those it opened keep their access until you untick that too.
 

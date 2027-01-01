@@ -48,7 +48,7 @@ workspace, with no check to forget.
 | Restore a card | any member | no |
 | Delete a card | its author or a workspace owner | no |
 | Create a workspace | any person | `create_workspaces`, on the person's account |
-| Rename the workspace, set its repository | a workspace owner | `manage_workspace`, for a workspace owner's client |
+| Rename the workspace, set its repository | a workspace owner | `manage_workspace`, for a workspace owner's client; a client gets it in a workspace it opens |
 | Delete the workspace, link the GitHub App | a workspace owner | no |
 
 Over MCP, `read` is needed beside the grant in the table, except to claim a named card, renew a claim,
