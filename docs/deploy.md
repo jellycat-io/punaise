@@ -101,7 +101,7 @@ anywhere at runtime.
 
 ## State
 
-Production runs `72208ab` (0.5.0), deployed on 2027-01-01, on the schema through the migration
+Production runs `d32faae` (0.5.1), deployed on 2027-01-01, on the schema through the migration
 `creator_manages_workspace`. New accounts are closed.
 
 Checked on that deployment: the commit in the bundle, the security headers, `/mcp` answering 401, an
