@@ -850,7 +850,9 @@ function BoardColumn(props: {
       aria-labelledby={headingId}
       hidden={props.hidden}
       data-column-id={props.column.id}
-      // Any other drag, a file say, is refused here instead of opening in place of the board.
+      // Any other drag, a file say, is refused here instead of opening in place of the board. On
+      // entering too: WebKit sends no dragover for that move.
+      onDragEnter={(event) => event.preventDefault()}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => event.preventDefault()}
       // The drop target is tinted: --primary at 5% mixed into the column's own colour.

@@ -312,6 +312,20 @@ test('a tile opens and drags from anywhere on it, and its claim keeps its toolti
   }
 });
 
+test('a column takes over a drag from outside', async ({ page }) => {
+  const me = await makePerson('max');
+  const workspaceId = await makeWorkspace(me, 'Stargate');
+  await signIn(page, me);
+  await page.goto(`/w/${workspaceId}`);
+  for (const type of ['dragenter', 'dragover', 'drop']) {
+    const prevented = await column(page, 'Done').evaluate(
+      (el, name) => !el.dispatchEvent(new Event(name, { bubbles: true, cancelable: true })),
+      type,
+    );
+    expect(prevented, type).toBe(true);
+  }
+});
+
 test("a card dropped on a tall tile's upper half, below its title, lands before it", async ({ page }) => {
   const me = await makePerson('max');
   const workspaceId = await makeWorkspace(me, 'Stargate');

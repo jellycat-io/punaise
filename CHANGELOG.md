@@ -11,6 +11,8 @@ says when each number moves.
 
 - A card released just as it enters another element lands where it is dropped. It could go back to its
   place, as seen in WebKit's engine.
+- A column takes over a file dragged from outside as it enters, not only as it moves, so that a release
+  right then doesn't open the file in place of the board.
 
 ## [0.5.0] - 2027-01-01
 
