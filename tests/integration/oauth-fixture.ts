@@ -2,7 +2,7 @@
 // register (DCR), authorize, approve as the signed-in user, exchange the code (PKCE).
 import { SQL } from 'bun';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { setClientGrants, type GrantAction } from '../../src/db/grants.ts';
+import { setClientGrants, type AccountAction, type GrantAction } from '../../src/db/grants.ts';
 
 export const SUPABASE_URL = process.env.SUPABASE_URL ?? 'http://127.0.0.1:54321';
 export const DB_URL = process.env.SUPABASE_DB_URL ?? 'postgresql://postgres:postgres@127.0.0.1:54322/postgres';
@@ -250,18 +250,20 @@ export async function join(workspaceId: string, userId: string): Promise<void> {
 
 /**
  * A client registered as `name` and authorized by the user through the consent page's own write
- * (`setClientGrants`), granted `actions` on `workspaces`: its id and access token.
+ * (`setClientGrants`), granted `actions` on `workspaces` and `account` on the person's account: its
+ * id and access token.
  */
 export async function consentedClient(
   user: { db: SupabaseClient },
   name: string,
   workspaces: string | string[],
   actions: GrantAction[],
+  account: AccountAction[] = [],
 ): Promise<{ clientId: string; token: string }> {
   const clientId = await registerClient(name);
   const workspaceIds = Array.isArray(workspaces) ? workspaces : [workspaces];
   const token = await authorize(clientId, user.db, () =>
-    setClientGrants(user.db, { clientId, clientName: name, workspaceIds, actions }),
+    setClientGrants(user.db, { clientId, clientName: name, workspaceIds, actions, account }),
   );
   return { clientId, token };
 }
@@ -284,12 +286,13 @@ export function claims(jwt: string): Record<string, unknown> {
 
 /**
  * Two raw connections acting as `user`, on the web or through `clientId` (RLS, triggers and
- * `auth.uid()` as PostgREST sets them), so a test decides how two transactions interleave.
+ * `auth.uid()` as PostgREST sets them), so a test decides how two transactions interleave. `open`
+ * takes another client, or null for the web, when the two differ.
  */
 export async function twoSessions(user: { id: string }, clientId?: string) {
   const sql = new SQL(DB_URL, { max: 2 });
-  const token = JSON.stringify({ sub: user.id, role: 'authenticated', ...(clientId ? { client_id: clientId } : {}) });
-  const open = async () => {
+  const open = async (through: string | null = clientId ?? null) => {
+    const token = JSON.stringify({ sub: user.id, role: 'authenticated', ...(through ? { client_id: through } : {}) });
     const tx = await sql.reserve();
     await tx`begin`;
     await tx`select set_config('request.jwt.claims', ${token}, true)`;

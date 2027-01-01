@@ -209,11 +209,11 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('MCP handoff', () => {
     );
   });
 
-  test('the grant actions are read, create, comment, the two management grants, claim and report_usage', async () => {
+  test('the grant actions are read, create, comment, the three management grants, claim and report_usage', async () => {
     const db = new SQL(DB_URL);
     try {
       const [row] = await db`select enum_range(null::public.grant_action)::text as actions`;
-      expect(row.actions).toBe('{read,create,comment,manage_cards,manage_board,claim,report_usage}');
+      expect(row.actions).toBe('{read,create,comment,manage_cards,manage_board,claim,report_usage,manage_workspace}');
     } finally {
       await db.close();
     }

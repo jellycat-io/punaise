@@ -46,6 +46,16 @@ export default {
     repositorySet: 'Dépôt défini sur {{repository}}.',
     repositoryCleared: 'Dépôt retiré.',
   },
+  workspaceHistory: {
+    heading: 'Historique',
+    loading: 'Chargement de l’historique',
+    failed: 'L’historique n’a pas pu être chargé.',
+    created: 'a créé l’espace de travail',
+    renamed: 'l’a renommé de {{from}} en {{to}}',
+    repositorySet: 'a défini le dépôt {{to}}',
+    repositoryCleared: 'a effacé le dépôt',
+    createdOn: 'Création de l’espace de travail',
+  },
   danger: {
     heading: 'Zone dangereuse',
     text: 'Supprimer l’espace de travail efface ses colonnes, cartes, commentaires, liens et activité, et retire l’accès de chaque membre et de chaque client connecté. C’est irréversible.',
@@ -170,6 +180,13 @@ export default {
     confirm: 'Saisissez votre adresse e-mail pour confirmer',
   },
   grant: {
+    account: {
+      legend: 'Votre compte',
+      create_workspaces: {
+        label: 'Créer des espaces de travail',
+        hint: 'ouvrir de nouveaux espaces de travail en votre nom, avec leur dépôt GitHub. Dans chacun, il peut aussitôt travailler sur les cartes, les commentaires et les colonnes, jusqu’à ce que vous changiez cela dans Connexions',
+      },
+    },
     actions: {
       read: { label: 'Lire', hint: 'lister, rechercher et lire les cartes' },
       comment: { label: 'Commenter', hint: 'ajouter des commentaires, des passations et des liens GitHub' },
@@ -186,6 +203,10 @@ export default {
         label: 'Gérer le tableau',
         hint: 'ajouter, renommer, réordonner et supprimer les colonnes vides, désigner la colonne des cartes terminées et celle des cartes prêtes, et modifier les étiquettes et les jalons',
       },
+      manage_workspace: {
+        label: 'Gérer l’espace de travail',
+        hint: 'le renommer, et définir ou effacer son dépôt GitHub, ce que chaque membre verra. Seulement si vous en êtes propriétaire',
+      },
       report_usage: {
         label: 'Transmettre la consommation de tokens',
         hint: 'envoyer le nombre de tokens qu’une session utilise pendant qu’elle a une carte en charge, par modèle. Chaque membre voit les tokens de la carte par modèle, son coût estimé et la date du dernier relevé, et l’activité de la carte indique qui l’a prise en charge. Uniquement avec le plugin Claude Code',
@@ -198,9 +219,10 @@ export default {
     claim:
       'Un client qui se présente comme <name>{{name}}</name> demande l’accès. N’importe quelle application peut prendre ce nom\u00a0: ne l’autorisez que si vous venez de le connecter vous-même.',
     scope:
-      'Il agira en votre nom, uniquement sur les espaces de travail que vous choisissez et pour les actions que vous cochez. Tout ce qu’il fait apparaît sur le tableau avec la mention «\u00a0{{via}}\u00a0». Vous pouvez le révoquer à tout moment dans Connexions.',
+      'Il agira en votre nom et ne pourra faire que ce que vous autorisez ci-dessous. Tout ce qu’il fait apparaît sur le tableau avec la mention «\u00a0{{via}}\u00a0». Vous pouvez le révoquer à tout moment dans Connexions.',
     workspaces: 'Espaces de travail',
-    noWorkspace: 'Créez d’abord un espace de travail.',
+    noWorkspace:
+      'Vous n’avez pas encore d’espace de travail. Ce client peut en ouvrir un si vous l’autorisez ci-dessous.',
     nonePicked: 'Aucun choisi',
     picked_one: '{{count}} espace de travail choisi',
     picked_other: '{{count}} espaces de travail choisis',
@@ -208,14 +230,17 @@ export default {
     noMatch: 'Aucun espace de travail ne correspond.',
     actions: 'Actions',
     returnsTo: 'Retour vers {{uri}}',
-    incomplete: 'Choisissez au moins un espace de travail et cochez une action pour autoriser.',
+    again:
+      'Ce client a déjà un accès. Autoriser le remplace par ce que vous choisissez ici. Pour n’en changer qu’une partie, utilisez Modifier l’accès dans Connexions.',
+    incompleteNoWorkspace: 'Cochez la case pour autoriser, ou créez d’abord un espace de travail.',
+    incomplete:
+      'Choisissez au moins un espace de travail et cochez une action, ou autorisez-le à créer des espaces de travail.',
     deny: 'Refuser',
     authorize: 'Autoriser',
   },
   connections: {
     title: 'Connexions',
-    intro:
-      'Les clients MCP que vous avez autorisés. Chacun ne voit que les espaces de travail et les actions listés ici.',
+    intro: 'Les clients MCP que vous avez autorisés. Chacun ne peut faire que ce qui est listé ici.',
     loading: 'Chargement des connexions',
     none: 'Aucun client autorisé.',
     revoke: 'Révoquer',
@@ -231,8 +256,8 @@ export default {
     label: 'Accès de {{name}}',
     loading: 'Chargement des espaces de travail',
     noAccess: 'aucun accès',
-    empty: 'Cochez au moins une action, ou révoquez le client.',
-    note: 'Un espace de travail sans action cochée est retiré. Une action retirée cesse de fonctionner au prochain appel du client.',
+    empty: 'Cochez au moins une case, ou révoquez le client.',
+    note: 'Un espace de travail sans action cochée est retiré. Une action retirée cesse de fonctionner au prochain appel du client. Les espaces de travail qu’il a créés gardent leur propre accès jusqu’à ce que vous le décochiez.',
     cancel: 'Annuler',
     save: 'Enregistrer',
     saveFor: 'l’accès de {{name}}',

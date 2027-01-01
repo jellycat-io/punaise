@@ -11,6 +11,7 @@ export const ACTIONS: GrantAction[] = [
   'manage_cards',
   'create',
   'manage_board',
+  'manage_workspace',
   'report_usage',
 ];
 

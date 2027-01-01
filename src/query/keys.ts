@@ -16,6 +16,8 @@ export const keys = {
   allCosts: ['costs'] as const,
   costs: (workspaceId: string) => ['costs', workspaceId] as const,
   settings: (workspaceId: string) => ['workspace', workspaceId, 'settings'] as const,
+  /** Under `settings`: what changes a workspace's name or repository adds to its history. */
+  history: (workspaceId: string) => ['workspace', workspaceId, 'settings', 'history'] as const,
   github: (workspaceId: string) => ['workspace', workspaceId, 'github'] as const,
   githubChoices: (nonce: string) => ['github-choices', nonce] as const,
   consent: (authorizationId: string) => ['consent', authorizationId] as const,

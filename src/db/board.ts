@@ -125,7 +125,8 @@ export function repositoryFrom(input: string | null | undefined, what: string): 
 /**
  * A new workspace, with its GitHub repository when one is given (`owner/name` or its URL). Its
  * default columns are named in `language`, sent as the insert's Accept-Language, which the
- * database reads; always sent, so a browser's own header never picks the names.
+ * database reads; always sent, so a browser's own header never picks the names. A client gets back
+ * the workspace of that name it already opened for this person, if there is one.
  */
 export async function createWorkspace(
   db: Db,
@@ -143,27 +144,47 @@ export async function createWorkspace(
 /** The longest workspace name the database accepts (`workspaces_name_check`). */
 export const WORKSPACE_NAME_MAX = 80;
 
-/** A workspace's new name: the web's own, by a workspace owner. The rename leaves an activity row. */
-export async function renameWorkspace(db: Db, workspaceId: string, name: string): Promise<Workspace> {
-  return must(
-    await db.from('workspaces').update({ name }).eq('id', workspaceId).select().maybeSingle(),
-    'rename workspace',
-  );
-}
-
 /**
- * Sets a workspace's GitHub repository (`owner/name` or its URL), or clears it with null or a blank
- * value: the web's own, by a workspace owner, as a rename. Each change leaves an activity row.
+ * Changes a workspace's name, its GitHub repository (`owner/name` or its URL, null or blank to clear
+ * it), or both in one write: by a workspace owner, and for a client with the `manage_workspace`
+ * grant. Each change leaves an activity row.
  */
-export async function setWorkspaceRepository(
+export async function updateWorkspace(
   db: Db,
   workspaceId: string,
-  repository: string | null,
+  change: { name?: string | undefined; repository?: string | null | undefined },
+  what = 'update workspace',
 ): Promise<Workspace> {
-  const value = repositoryFrom(repository, 'set the repository');
+  const fields = {
+    ...(change.name === undefined ? {} : { name: change.name }),
+    ...(change.repository === undefined ? {} : { repository: repositoryFrom(change.repository, what) }),
+  };
+  return must(await db.from('workspaces').update(fields).eq('id', workspaceId).select().maybeSingle(), what);
+}
+
+export const renameWorkspace = (db: Db, workspaceId: string, name: string): Promise<Workspace> =>
+  updateWorkspace(db, workspaceId, { name }, 'rename workspace');
+
+export const setWorkspaceRepository = (db: Db, workspaceId: string, repository: string | null): Promise<Workspace> =>
+  updateWorkspace(db, workspaceId, { repository }, 'set the repository');
+
+/** The activity kinds that make a workspace's history: its creation, its names and its repositories. */
+export const WORKSPACE_HISTORY = ['workspace.created', 'workspace.renamed', 'workspace.repository_changed'] as const;
+
+/** How many entries a workspace's history shows. */
+export const HISTORY_MAX = 50;
+
+/** The workspace's latest history entries, newest first, each with who made it and through which client. */
+export async function listWorkspaceHistory(db: Db, workspaceId: string): Promise<Activity[]> {
   return must(
-    await db.from('workspaces').update({ repository: value }).eq('id', workspaceId).select().maybeSingle(),
-    'set the repository',
+    await db
+      .from('activity')
+      .select(`*, ${ACTOR}`)
+      .eq('workspace_id', workspaceId)
+      .in('kind', [...WORKSPACE_HISTORY])
+      .order('id', { ascending: false })
+      .limit(HISTORY_MAX),
+    'read the history',
   );
 }
 

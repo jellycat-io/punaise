@@ -9,7 +9,7 @@ import app from '../package.json' with { type: 'json' };
 import type { Database } from '../src/db/database.types.ts';
 import * as board from '../src/db/board.ts';
 import { claimTakesUsage, reportUsage, type ModelUsage } from '../src/db/usage.ts';
-import { cardLink, parseCardRef } from '../src/domain/card-ref.ts';
+import { cardLink, parseCardRef, workspaceLink } from '../src/domain/card-ref.ts';
 import { DUES, EMPTY_VIEW, PRIORITY_ORDER, SORTS, type CardView } from '../src/domain/card-filter.ts';
 import { isEvidenceUrl, unmetCriteria } from '../src/domain/criteria.ts';
 import { openBlockers } from '../src/domain/dependencies.ts';
@@ -56,6 +56,8 @@ const labelsInput = z
   .array(z.string().min(1).max(100))
   .max(board.LABELS_PER_CARD)
   .describe('Labels of the workspace, by name or id');
+const workspaceName = z.string().trim().min(1).max(board.WORKSPACE_NAME_MAX);
+const repositoryInput = z.string().trim().min(1).max(2000).describe('The GitHub repository, as owner/name or its URL');
 const reasonInput = z.string().trim().min(1).max(board.BLOCKED_REASON_MAX).describe('Why the card is blocked');
 const handoffItems = (what: string) => z.array(z.string().trim().min(1).max(1000)).max(30).describe(what);
 
@@ -464,6 +466,17 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
     };
   };
 
+  /** A workspace as the tools return it. */
+  const workspaceOut = async (w: board.Workspace) => ({
+    id: w.id,
+    name: w.name,
+    repository: w.repository,
+    columns: (await board.listColumns(db, w.id)).map(columnOut),
+    members: (await board.listMembers(db, w.id)).map(memberOut),
+    labels: (await board.listLabels(db, w.id)).map(labelOut),
+    milestones: (await board.listMilestones(db, w.id)).filter((m) => m.closed_at === null).map(milestoneOut),
+  });
+
   server.registerTool(
     'list_workspaces',
     {
@@ -473,18 +486,70 @@ function tools(server: McpServer, caller: Caller, config: McpConfig): void {
         'and their GitHub repository (owner/name, or null).',
       annotations: { readOnlyHint: true },
     },
-    run('list_workspaces', async () =>
-      Promise.all(
-        (await board.listWorkspaces(db)).map(async (w) => ({
-          id: w.id,
-          name: w.name,
-          repository: w.repository,
-          columns: (await board.listColumns(db, w.id)).map(columnOut),
-          members: (await board.listMembers(db, w.id)).map(memberOut),
-          labels: (await board.listLabels(db, w.id)).map(labelOut),
-          milestones: (await board.listMilestones(db, w.id)).filter((m) => m.closed_at === null).map(milestoneOut),
-        })),
-      ),
+    run('list_workspaces', async () => Promise.all((await board.listWorkspaces(db)).map(workspaceOut))),
+  );
+
+  server.registerTool(
+    'create_workspace',
+    {
+      description:
+        'Creates a workspace (a board with its four default columns) in the name of the person, who owns it. This ' +
+        'client can work in it at once. Returns the same fields as list_workspaces, with its `link` and `created`: ' +
+        'false when this client had already opened a workspace of that name, which comes back as it stands. Create one ' +
+        'only when the person asks for it. Needs the person to allow this client to create workspaces, in Connections.',
+      inputSchema: {
+        name: workspaceName,
+        repository: repositoryInput.optional(),
+        language: z
+          .enum(['en', 'fr'])
+          .optional()
+          .describe("The default columns' language: the one the person writes in. English by default"),
+      },
+      annotations: { idempotentHint: true },
+    },
+    run(
+      'create_workspace',
+      async (a: { name: string; repository?: string | undefined; language?: 'en' | 'fr' | undefined }) => {
+        const id = crypto.randomUUID();
+        const wanted = board.repositoryFrom(a.repository, 'create workspace');
+        const w = await board.createWorkspace(db, a.name, wanted, a.language, id);
+        const created = w.id === id;
+        const differs = !created && wanted !== null && wanted.toLowerCase() !== w.repository?.toLowerCase();
+        return {
+          ...(await workspaceOut(w)),
+          link: workspaceLink(config.appUrl, w.id),
+          created,
+          ...(differs
+            ? {
+                note: `This workspace already existed and its repository is ${w.repository ?? 'not set'}, not ${wanted}.`,
+              }
+            : {}),
+        };
+      },
+    ),
+  );
+
+  server.registerTool(
+    'update_workspace',
+    {
+      description:
+        'Renames a workspace, sets its GitHub repository, or both; `repository: null` clears it. Every member sees ' +
+        'the change and who made it. Returns the same fields as list_workspaces. Needs the manage_workspace grant, in ' +
+        'a workspace the person owns.',
+      inputSchema: {
+        workspace_id: z.string().uuid(),
+        name: workspaceName.optional(),
+        repository: repositoryInput.nullable().optional(),
+      },
+      annotations: { idempotentHint: true },
+    },
+    run(
+      'update_workspace',
+      async (a: { workspace_id: string; name?: string | undefined; repository?: string | null | undefined }) => {
+        if (a.name === undefined && a.repository === undefined)
+          throw new board.BoardError('update workspace: nothing to change');
+        return workspaceOut(await board.updateWorkspace(db, a.workspace_id, a));
+      },
     ),
   );
 

@@ -6,10 +6,10 @@ import { Bone, BoneLines, Loading } from '@/components/loading';
 import { Button } from '@/components/ui/button';
 import { MultiSelect } from '@/components/multi-select';
 import { useTitle } from '@/app/title.ts';
-import { setClientGrants, type GrantAction } from '@/db/grants.ts';
+import { listAccountGrants, listGrants, setClientGrants, type GrantAction } from '@/db/grants.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { toggle } from '@/lib/toggle.ts';
-import { ActionCheckboxes } from './action-checkboxes.tsx';
+import { AccountCheckbox, ActionCheckboxes } from './action-checkboxes.tsx';
 import { DEFAULT_ACTIONS } from './actions.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
 import { keys } from '@/query/keys.ts';
@@ -58,37 +58,51 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const loadFailure = useHeldFailure(query.error, query.isFetching, authorizationId ?? '');
-  useTitle(...(!authorizationId || loadFailure ? [false as const] : [t('consent.title')]));
   const redirect = query.data && 'redirect' in query.data ? query.data.redirect : null;
   useEffect(() => {
     if (redirect) location.assign(redirect);
   }, [redirect]);
   const loaded = query.data && 'details' in query.data ? query.data : null;
   const details = loaded?.details ?? null;
-  // Read once the details are in; a failure shows beside them, not instead of them. The page sits
+  // What the choice rests on, read once the details are in: the person's workspaces, and whether the
+  // client already holds something this consent would replace. Nothing can be authorized without it,
+  // since leaving out a workspace the page never showed would take its access away. The page sits
   // outside the shell, so it reads the list itself.
   const listed = useQuery({
     queryKey: keys.consentWorkspaces(authorizationId ?? ''),
-    queryFn: () => listWorkspaces(supabase),
+    queryFn: async () => {
+      const [list, grants, account] = await Promise.all([
+        listWorkspaces(supabase),
+        listGrants(supabase),
+        listAccountGrants(supabase),
+      ]);
+      return { workspaces: list, again: [...grants, ...account].some((g) => g.client_id === details?.clientId) };
+    },
     enabled: details !== null,
     staleTime: Infinity,
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const workspaces = listed.data ?? [];
+  const loadFailure = useHeldFailure(
+    query.error ?? listed.error,
+    query.isFetching || listed.isFetching,
+    `${authorizationId}:${details ? 'list' : 'details'}`,
+  );
+  useTitle(...(!authorizationId || loadFailure ? [false as const] : [t('consent.title')]));
+  const workspaces = listed.data?.workspaces ?? [];
   const [picked, setChosen] = useState<Set<string> | null>(null);
   // The one workspace there is starts chosen.
   const chosen = picked ?? new Set(workspaces.length === 1 && workspaces[0] ? [workspaces[0].id] : []);
   const [actions, setActions] = useState<Set<GrantAction>>(new Set(DEFAULT_ACTIONS));
-  const [failure, setError] = useState<string | null>(null);
-  const error = failure ?? (listed.error ? sayError(listed.error) : null);
+  const [creates, setCreates] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   if (!authorizationId || loadFailure instanceof NotFoundError) return <PageNotFound signedIn />;
-  if (loadFailure) return <PageFailed error={loadFailure} onRetry={() => query.refetch()} />;
-  if (!details)
+  if (loadFailure)
+    return <PageFailed error={loadFailure} onRetry={() => (details ? listed.refetch() : query.refetch())} />;
+  if (!details || !listed.data)
     return (
       <Loading
         label={t('consent.loading')}
@@ -122,7 +136,8 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
       </Loading>
     );
 
-  const incomplete = chosen.size === 0 || actions.size === 0;
+  const noWorkspace = workspaces.length === 0;
+  const incomplete = chosen.size === 0 ? !creates : actions.size === 0;
 
   async function deny() {
     if (!details) return;
@@ -142,6 +157,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
         clientName: details.clientName,
         workspaceIds: [...chosen],
         actions: [...actions],
+        account: creates ? ['create_workspaces'] : [],
       });
       const { error: e } = await supabase.auth.oauth.approveAuthorization(details.authorizationId);
       if (e) throw e;
@@ -171,13 +187,14 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
         </div>
       </div>
 
+      {listed.data.again && <p className="rounded-lg border p-3 text-sm">{t('consent.again')}</p>}
+
       <div className="space-y-2">
         <label htmlFor={`${id}-ws`} className="block text-xs font-semibold text-muted-foreground uppercase">
           {t('consent.workspaces')}
         </label>
-        {workspaces.length === 0 ? (
-          // Said only once the list is in: not while it loads, nor when it failed.
-          listed.data && <p className="text-sm text-muted-foreground">{t('consent.noWorkspace')}</p>
+        {noWorkspace ? (
+          <p className="text-sm text-muted-foreground">{t('consent.noWorkspace')}</p>
         ) : (
           <MultiSelect
             id={`${id}-ws`}
@@ -191,12 +208,16 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
         )}
       </div>
 
-      <ActionCheckboxes
-        idPrefix={id}
-        legend={t('consent.actions')}
-        selected={actions}
-        onToggle={(a) => setActions(toggle(actions, a))}
-      />
+      {/* With no workspace, an action would apply to nothing. */}
+      {!noWorkspace && (
+        <ActionCheckboxes
+          idPrefix={id}
+          legend={t('consent.actions')}
+          selected={actions}
+          onToggle={(a) => setActions(toggle(actions, a))}
+        />
+      )}
+      <AccountCheckbox idPrefix={id} checked={creates} onToggle={() => setCreates(!creates)} />
 
       <p className="text-xs break-all text-muted-foreground">{t('consent.returnsTo', { uri: details.redirectUri })}</p>
       {error && (
@@ -206,7 +227,7 @@ export function Consent({ authorizationId }: { authorizationId: string | null })
       )}
       {incomplete && (
         <p id={`${id}-incomplete`} className="text-sm text-muted-foreground">
-          {t('consent.incomplete')}
+          {noWorkspace ? t('consent.incompleteNoWorkspace') : t('consent.incomplete')}
         </p>
       )}
       <div className="flex justify-end gap-2">

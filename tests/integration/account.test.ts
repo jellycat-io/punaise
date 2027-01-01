@@ -117,6 +117,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('account', () => {
       .is('card_id', null)
       .order('id');
     expect(log).toEqual([
+      { kind: 'workspace.created', actor_id: null, data: { name: 'Shared' } },
       { kind: 'owner.changed', actor_id: null, data: { to: other.id } },
       { kind: 'member.deleted', actor_id: null, data: {} },
     ]);

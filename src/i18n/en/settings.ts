@@ -45,6 +45,16 @@ export default {
     repositorySet: 'Repository set to {{repository}}.',
     repositoryCleared: 'Repository cleared.',
   },
+  workspaceHistory: {
+    heading: 'History',
+    loading: 'Loading the history',
+    failed: 'The history could not load.',
+    created: 'created the workspace',
+    renamed: 'renamed it from {{from}} to {{to}}',
+    repositorySet: 'set the repository to {{to}}',
+    repositoryCleared: 'cleared the repository',
+    createdOn: 'Workspace created',
+  },
   danger: {
     heading: 'Danger zone',
     text: 'Deleting the workspace removes its columns, cards, comments, links and activity, and every member’s and connected client’s access to it. This cannot be undone.',
@@ -166,6 +176,13 @@ export default {
     confirm: 'Type your email address to confirm',
   },
   grant: {
+    account: {
+      legend: 'Your account',
+      create_workspaces: {
+        label: 'Create workspaces',
+        hint: 'open new workspaces in your name, with their GitHub repository. In each, it can work at once on the cards, comments and columns, until you change that in Connections',
+      },
+    },
     actions: {
       read: { label: 'Read', hint: 'list, search and read cards' },
       comment: { label: 'Comment', hint: 'add comments, handoffs and GitHub links' },
@@ -182,6 +199,10 @@ export default {
         label: 'Manage the board',
         hint: 'add, rename, reorder and delete empty columns, mark the done and ready columns, and edit labels and milestones',
       },
+      manage_workspace: {
+        label: 'Manage the workspace',
+        hint: 'rename it and set or clear its GitHub repository, as every member will see. Only where you are an owner',
+      },
       report_usage: {
         label: 'Report token usage',
         hint: "send how many tokens a session uses while it holds a card, by model. Every member sees the card's tokens by model, its estimated cost and when the last count came, and its activity shows who claimed it. Claude Code's plugin only",
@@ -194,9 +215,9 @@ export default {
     claim:
       'A client that calls itself <name>{{name}}</name> is asking for access. Any app can pick that name, so authorize it only if you just connected it yourself.',
     scope:
-      'It will act as you, only on the workspaces you pick and the actions you tick. Everything it does shows on the board as “{{via}}”. You can revoke it at any time in Connections.',
+      'It will act as you, and can do only what you allow below. Everything it does shows on the board as “{{via}}”. You can revoke it at any time in Connections.',
     workspaces: 'Workspaces',
-    noWorkspace: 'Create a workspace first.',
+    noWorkspace: 'You have no workspace yet. This client can open one if you allow it below.',
     nonePicked: 'None picked',
     picked_one: '{{count}} workspace picked',
     picked_other: '{{count}} workspaces picked',
@@ -204,13 +225,16 @@ export default {
     noMatch: 'No workspace matches.',
     actions: 'Actions',
     returnsTo: 'Returns to {{uri}}',
-    incomplete: 'Pick at least one workspace and tick one action to authorize.',
+    again:
+      'This client already has access. Authorizing replaces it with what you choose here. To change only a part, use Change access in Connections.',
+    incompleteNoWorkspace: 'Tick the box to authorize, or create a workspace first.',
+    incomplete: 'Pick at least one workspace and tick one action, or allow it to create workspaces.',
     deny: 'Deny',
     authorize: 'Authorize',
   },
   connections: {
     title: 'Connections',
-    intro: 'MCP clients you authorized. Each one sees only the workspaces and actions listed here.',
+    intro: 'MCP clients you authorized. Each one can do only what is listed here.',
     loading: 'Loading the connections',
     none: 'No client authorized.',
     revoke: 'Revoke',
@@ -226,8 +250,8 @@ export default {
     label: 'Access for {{name}}',
     loading: 'Loading the workspaces',
     noAccess: 'no access',
-    empty: 'Tick at least one action, or revoke the client.',
-    note: 'A workspace with no action ticked is removed. A removed action stops working at the client’s next call.',
+    empty: 'Tick at least one box, or revoke the client.',
+    note: 'A workspace with no action ticked is removed. A removed action stops working at the client’s next call. Workspaces it created keep their own access until you untick it.',
     cancel: 'Cancel',
     save: 'Save',
     saveFor: 'access for {{name}}',

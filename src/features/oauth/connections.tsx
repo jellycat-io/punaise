@@ -6,7 +6,15 @@ import { ClientIcon } from '@/components/client-badge.tsx';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useTitle } from '@/app/title.ts';
-import { listClientUse, listGrants, revokeClient, type ClientUse, type Grant } from '@/db/grants.ts';
+import {
+  listAccountGrants,
+  listClientUse,
+  listGrants,
+  revokeClient,
+  type AccountGrant,
+  type ClientUse,
+  type Grant,
+} from '@/db/grants.ts';
 import { clientSource } from '@/domain/clients.ts';
 import { ago, day, moment } from '@/domain/when.ts';
 import { notifySuccess } from '@/lib/notify.ts';
@@ -18,7 +26,7 @@ import { useErrorMessage } from '@/lib/errors.ts';
 import { useMe } from '@/app/me.ts';
 import { keys } from '@/query/keys.ts';
 
-/** The MCP clients this user authorized, per workspace, and the way to cut them off. */
+/** The MCP clients this user authorized, on their account and per workspace, and the way to cut them off. */
 export function Connections() {
   const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
@@ -28,15 +36,17 @@ export function Connections() {
   const query = useQuery({
     queryKey: keys.connections(userId),
     queryFn: async () => {
-      const [grants, uses] = await Promise.all([
+      const [grants, account, uses] = await Promise.all([
         listGrants(supabase),
+        listAccountGrants(supabase),
         // The dates only tell clients apart: without them the list and Revoke still work.
         listClientUse(supabase).catch((): ClientUse[] => []),
       ]);
-      return { grants, uses: new Map(uses.map((c) => [c.client_id, c])) };
+      return { grants, account, uses: new Map(uses.map((c) => [c.client_id, c])) };
     },
   });
   const grants: Grant[] | null = query.data?.grants ?? null;
+  const account: AccountGrant[] = query.data?.account ?? [];
   const uses = query.data?.uses ?? new Map<string, ClientUse>();
   // A load that failed with nothing listed is the page's; a refused revoke shows beside the list.
   const [error, setError] = useState<string | null>(null);
@@ -73,16 +83,15 @@ export function Connections() {
   }
 
   // Last used first, never used last, then the latest connected: the client in use is on top.
-  const clients = [...new Map((grants ?? []).map((g) => [g.client_id, g.client_name])).entries()].toSorted(
-    ([a], [b]) => {
-      const ua = uses.get(a);
-      const ub = uses.get(b);
-      return (
-        (ub?.last_used_at ?? '').localeCompare(ua?.last_used_at ?? '') ||
-        (ub?.connected_at ?? '').localeCompare(ua?.connected_at ?? '')
-      );
-    },
-  );
+  const named = new Map([...account, ...(grants ?? [])].map((g) => [g.client_id, g.client_name]));
+  const clients = [...named.entries()].toSorted(([a], [b]) => {
+    const ua = uses.get(a);
+    const ub = uses.get(b);
+    return (
+      (ub?.last_used_at ?? '').localeCompare(ua?.last_used_at ?? '') ||
+      (ub?.connected_at ?? '').localeCompare(ua?.connected_at ?? '')
+    );
+  });
 
   if (loadFailure) return <PageFailed error={loadFailure} onRetry={load} />;
 
@@ -114,9 +123,12 @@ export function Connections() {
           ))}
         </Loading>
       )}
-      {grants?.length === 0 && <p className="text-sm text-muted-foreground">{t('connections.none')}</p>}
+      {grants !== null && clients.length === 0 && (
+        <p className="text-sm text-muted-foreground">{t('connections.none')}</p>
+      )}
       {clients.map(([clientId, name]) => {
         const use = uses.get(clientId);
+        const creates = account.some((g) => g.client_id === clientId);
         const hint = clientSource(tw, use?.redirect_uris ?? null);
         return (
           <section
@@ -150,12 +162,19 @@ export function Connections() {
                 clientId={clientId}
                 clientName={name}
                 grants={grants?.filter((g) => g.client_id === clientId) ?? []}
+                creates={creates}
                 onSaved={() => void saved(clientId, name)}
                 onCancel={() => close(clientId)}
               />
             ) : (
               <>
                 <ul className="space-y-1 text-sm">
+                  {creates && (
+                    <li className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-medium">{t('grant.account.legend')}</span>
+                      <Badge variant="secondary">{t('grant.account.create_workspaces.label')}</Badge>
+                    </li>
+                  )}
                   {grants
                     ?.filter((g) => g.client_id === clientId)
                     .map((g) => (

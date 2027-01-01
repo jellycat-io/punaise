@@ -1,5 +1,6 @@
 // Renaming, deleting and naming the repository of workspaces against local Supabase (`bun run
-// test:db`): only an owner on the web may do any of it, and a delete leaves nothing behind.
+// test:db`): only an owner may do any of it, a client only with the grant
+// for it and never the delete, which leaves nothing behind.
 // Skipped unless PUNAISE_DB=1.
 import { SQL } from 'bun';
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -141,7 +142,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('workspaces', () => {
     expect((await board.listWorkspaces(owner.db)).map((w) => w.name)).toEqual(['Shared']);
   });
 
-  test('an MCP client can neither rename nor delete, even its owner’s workspace', async () => {
+  test('without the grant to manage it, an MCP client can neither rename nor delete, even its owner’s workspace', async () => {
     const max = await testUser('max');
     const { workspace, agent } = await filled(max, 'Marrow');
     const before = await rows(workspace.id);
@@ -253,7 +254,7 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('workspaces', () => {
       expect((await board.listWorkspaces(owner.db))[0]?.repository).toBe('jellycat-io/punaise');
     });
 
-    test('an MCP client cannot set it, but reads it', async () => {
+    test('without the grant to manage it, an MCP client cannot set it, but reads it', async () => {
       const max = await testUser('max');
       const { workspace, agent } = await filled(max, 'Marrow');
       await board.setWorkspaceRepository(max.db, workspace.id, 'jellycat-io/punaise');

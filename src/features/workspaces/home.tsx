@@ -35,14 +35,16 @@ export function Home({ userId, onForward }: { userId: string; onForward: (worksp
   }, [reload]);
 
   // Never from a list whose last load failed: it may still hold a workspace that went.
-  const target = fresh && workspaces && !error ? pickWorkspace(workspaces, rememberedWorkspace(userId)) : null;
+  // Nor while the person is naming a workspace: one a client opens meanwhile waits for the dialog.
+  const target =
+    fresh && workspaces && !error && !creating ? pickWorkspace(workspaces, rememberedWorkspace(userId)) : null;
   useEffect(() => {
     if (!target) return;
     if (!retrying.current) onForward(target);
     navigate(boardPath(target), { replace: true });
   }, [target, onForward]);
 
-  const empty = fresh && !error && workspaces?.length === 0;
+  const empty = creating || (fresh && !error && workspaces?.length === 0);
   useTitle(...(failure ? [false as const] : [empty ? t('home.emptyTitle') : null]));
   // A retry that failed again keeps its button, and focus with it.
   useEffect(() => {

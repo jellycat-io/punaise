@@ -10,6 +10,7 @@ import type { CardUsage } from '@/db/usage.ts';
 import { refused } from '@/db/refusal.ts';
 import type { Notification } from '@/db/notifications.ts';
 import type {
+  Activity,
   BoardCard,
   Card,
   CardDetail,
@@ -112,6 +113,11 @@ export const backend = {
   archived: [] as Card[],
   /** The cards a sheet can read, by id; any other is not found. */
   details: new Map<string, CardDetail>(),
+  /** The person's role in every workspace. */
+  role: 'owner' as 'owner' | 'member',
+  /** The workspace's history, newest first. */
+  history: [] as Activity[],
+  failHistory: false,
   /** How often a card was read. */
   cardLoads: 0,
   /** While true, a card's read and the board's cards wait until `releaseReads()`. */
@@ -128,8 +134,21 @@ export const backend = {
 
 /** A board with `columns` and their cards, as the database would hold it. */
 export function seed(columns: Column[], boardCards: BoardCard[]): void {
-  backend.workspaces = [{ id: WORKSPACE_ID, name: 'Marrow', created_by: ME.id, created_at: iso, repository: null }];
+  backend.workspaces = [
+    {
+      id: WORKSPACE_ID,
+      name: 'Marrow',
+      created_by: ME.id,
+      created_at: iso,
+      repository: null,
+      client_id: null,
+      client_name: null,
+    },
+  ];
   backend.columns = columns;
+  backend.role = 'owner';
+  backend.history = [];
+  backend.failHistory = false;
   backend.cards = boardCards;
   backend.refuseNext = null;
   backend.labels = [];
@@ -268,7 +287,11 @@ mock.module('@/db/board.ts', () => ({
     if (backend.failWorkspaces) throw new Error('network');
     return structuredClone(backend.workspaces);
   },
-  myRole: async () => 'owner',
+  myRole: async () => backend.role,
+  listWorkspaceHistory: async () => {
+    if (backend.failHistory) throw new Error('network');
+    return structuredClone(backend.history);
+  },
   listColumns: async (_db: unknown, workspaceId: string) =>
     structuredClone(backend.columns.filter((c) => c.workspace_id === workspaceId)).toSorted(
       (a, b) => a.position - b.position,
@@ -350,6 +373,8 @@ mock.module('@/db/board.ts', () => ({
         created_by: ME_ID,
         created_at: iso,
         repository: repository ?? null,
+        client_id: null,
+        client_name: null,
       };
       backend.workspaces.push(added);
       return structuredClone(added);

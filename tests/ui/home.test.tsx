@@ -1,7 +1,7 @@
 // A signed-in `/`: it replaces itself with the last workspace opened, else the first, and an
 // account with none sees the empty state and its Create workspace dialog.
 import { describe, expect, test } from 'bun:test';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { backend, ME, WORKSPACE_ID } from './fake-backend.ts';
 import { testQueryClient } from './query-client.ts';
@@ -20,6 +20,8 @@ const workspace = (id: string, name: string): Workspace => ({
   created_by: ME.id,
   created_at: '2026-12-24T10:00:00.000Z',
   repository: null,
+  client_id: null,
+  client_name: null,
 });
 
 function renderHome(workspaces: Workspace[], forwarded: string[] = [], client = testQueryClient()) {
@@ -71,5 +73,19 @@ describe('signed-in home', () => {
     renderHome([workspace(WORKSPACE_ID, 'Marrow')], forwarded, client);
     await waitFor(() => expect(location.pathname).toBe(`/w/${WORKSPACE_ID}`));
     expect(forwarded).toEqual([WORKSPACE_ID]);
+  });
+
+  test('a workspace that appears while another is being named waits for the dialog to close', async () => {
+    const user = userEvent.setup();
+    const client = testQueryClient();
+    renderHome([], [], client);
+    await user.click(await screen.findByRole('button', { name: 'Create workspace' }));
+    await user.type(await screen.findByRole('textbox', { name: 'Name' }), 'Mine');
+    backend.workspaces = [workspace(WORKSPACE_ID, 'By an agent')];
+    await act(() => client.refetchQueries({ queryKey: keys.workspaces(ME.id) }));
+    expect(location.pathname).toBe('/');
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Mine');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(location.pathname).toBe(`/w/${WORKSPACE_ID}`));
   });
 });

@@ -1,6 +1,6 @@
 // A workspace's settings page (`/w/<id>/settings`): its name and GitHub repository, changed in
 // place, the GitHub App's installations, its labels, and a danger zone that deletes it behind a
-// dialog asking for the name. The labels are any member's; the rest is a workspace owner's, and the
+// dialog asking for the name. The labels and the history are any member's; the rest is a workspace owner's, and the
 // database refuses anyone else (docs/decisions.md, "Workspaces").
 import { ArrowLeft } from 'lucide-react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -38,6 +38,7 @@ import { notifySuccess } from '@/lib/notify.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { GithubAppSettings } from './github-app-settings.tsx';
 import { useLeaveGoneWorkspace } from './gone.ts';
+import { WorkspaceHistory } from './history.tsx';
 import { LabelSettings } from './label-settings.tsx';
 import { PageFailed, PageNotFound } from '@/components/page-state.tsx';
 import { useHeldFailure } from '@/query/held-failure.ts';
@@ -78,7 +79,10 @@ function useWorkspace(workspaceId: string) {
     failure: useHeldFailure(query.error && !query.data ? query.error : null, query.isFetching, workspaceId),
     retry: () => client.refetchQueries({ queryKey }),
     /** The name or repository a form saved, without a second load. */
-    renamed: (workspace: Workspace) => set(workspace),
+    renamed: (workspace: Workspace) => {
+      set(workspace);
+      void client.invalidateQueries({ queryKey: keys.history(workspaceId) });
+    },
     /** A write found the workspace gone, or no longer the person's to change: the page leaves. */
     vanished: () => set(null),
   };
@@ -125,16 +129,29 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
           <RepositoryForm workspace={workspace} onSaved={renamed} onVanished={vanished} />
           <GithubAppSettings workspaceId={workspace.id} repository={workspace.repository} />
           <LabelSettings workspaceId={workspace.id} />
+          <WorkspaceHistory workspace={workspace} />
           <DangerZone workspace={workspace} onVanished={vanished} />
         </>
       ) : (
         <>
           <p className="text-sm text-muted-foreground">{t('workspaceSettings.ownerOnly')}</p>
           <LabelSettings workspaceId={workspace.id} />
+          <WorkspaceHistory workspace={workspace} />
         </>
       )}
     </div>
   );
+}
+
+/**
+ * A field that starts at `saved` and follows it when someone else changes it, unless the person has
+ * typed something else meanwhile.
+ */
+function useSavedField(saved: string) {
+  const [field, setField] = useState({ value: saved, saved });
+  const current = field.saved === saved ? field : { value: field.value === field.saved ? saved : field.value, saved };
+  if (current !== field) setField(current);
+  return [current.value, (value: string) => setField({ value, saved })] as const;
 }
 
 function RenameForm(props: {
@@ -146,7 +163,7 @@ function RenameForm(props: {
   const { t } = useTranslation('settings');
   const { workspace, onRenamed } = props;
   const { reload } = useWorkspaces();
-  const [name, setName] = useState(workspace.name);
+  const [name, setName] = useSavedField(workspace.name);
   const [error, setError] = useState<string | null>(null);
   const renaming = useMutation({ mutationFn: (next: string) => renameWorkspace(supabase, workspace.id, next) });
   const ids = { heading: useId(), name: useId(), error: useId() };
@@ -213,7 +230,7 @@ function RepositoryForm(props: {
   const sayError = useErrorMessage();
   const { t } = useTranslation('settings');
   const { workspace, onSaved } = props;
-  const [value, setValue] = useState(workspace.repository ?? '');
+  const [value, setValue] = useSavedField(workspace.repository ?? '');
   const [error, setError] = useState<string | null>(null);
   const saving = useMutation({
     mutationFn: (repository: string | null) => setWorkspaceRepository(supabase, workspace.id, repository),

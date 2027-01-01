@@ -1,7 +1,8 @@
 // The person's notifications and unread count, kept current: an activity row that names them as
 // a card's author or assignee arrives over Realtime (RLS applies there too) and refetches through
 // the same coalescing as the board, so a burst costs two refetches and one announcement. A refetch
-// reads every page loaded, newest first.
+// reads every page loaded, newest first. The same channel tells of a workspace created, renamed or
+// moved to another repository, so the pages that show its name follow.
 import { type InfiniteData, useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,7 @@ import {
   unreadNotificationCount,
   type Notification,
 } from '@/db/notifications.ts';
+import { WORKSPACE_HISTORY } from '@/db/board.ts';
 import { coalesce, type Coalesced } from '@/lib/coalesce.ts';
 import { useErrorMessage } from '@/lib/errors.ts';
 import { announceSuccess } from '@/lib/notify.ts';
@@ -28,6 +30,7 @@ type ActivityRow = {
   card_assignee?: string | null;
   actor_id?: string | null;
   client_id?: string | null;
+  workspace_id?: string;
   kind?: string;
   data?: { completes?: boolean } | null;
 };
@@ -120,18 +123,44 @@ export function useNotifications(userId: string) {
   }, [client, userId]);
   const reload = useCallback(() => refresh.current?.request(), []);
 
+  const refreshWorkspaces = useRef<Coalesced | null>(null);
+  useEffect(() => {
+    const run = coalesce(() =>
+      Promise.all([
+        refetchAfter(client, keys.workspaces(userId)),
+        refetchAfter(client, keys.connections(userId), { activeOnly: true }),
+      ]),
+    );
+    refreshWorkspaces.current = run;
+    return () => {
+      run.stop();
+      refreshWorkspaces.current = null;
+    };
+  }, [client, userId]);
+
   // Only rows that may concern this person: naming them as the card's author or assignee, and
   // not their own web work. The database decides the rest.
   useRealtime(
     `notifications:${userId}`,
     [{ table: 'activity' }],
     (_table, row: ActivityRow) => {
+      if (WORKSPACE_HISTORY.some((kind) => kind === row.kind)) {
+        refreshWorkspaces.current?.request();
+        if (row.workspace_id) void client.invalidateQueries({ queryKey: keys.settings(row.workspace_id) });
+        return;
+      }
       const own = row.actor_id === userId && !row.client_id;
       const quietChecklist =
         (row.kind === 'checklist.item_checked' || row.kind === 'checklist.item_removed') && !row.data?.completes;
       if (!own && !quietChecklist && (row.card_creator === userId || row.card_assignee === userId)) reload();
     },
-    reload,
+    () => {
+      reload();
+      refreshWorkspaces.current?.request();
+      void client.invalidateQueries({
+        predicate: ({ queryKey: [kind, , part] }) => kind === 'workspace' && part === 'settings',
+      });
+    },
   );
 
   // One older page per ask: a second click while it loads joins it. A fetch already running is

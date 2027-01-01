@@ -12,6 +12,12 @@ type FakeSession = typeof session;
 type AuthListener = (event: string, next: FakeSession | null) => void;
 const authListeners = new Set<AuthListener>();
 
+/** What Supabase's OAuth server answers the consent page, and what the page decided. */
+export const oauth = {
+  client: { id: '00000000-0000-4000-8000-0000000000c1', name: 'Claude Code' },
+  decisions: [] as string[],
+};
+
 /** Signs `next` in (or out, with null) as Supabase's client would tell its listeners. */
 export function emitAuth(event: 'SIGNED_IN' | 'SIGNED_OUT' | 'TOKEN_REFRESHED', next: FakeSession | null): void {
   auth.session = next;
@@ -65,6 +71,20 @@ mock.module('@/lib/supabase.ts', () => ({
   supabase: {
     auth: {
       getSession: async () => ({ data: { session: auth.session }, error: null }),
+      oauth: {
+        getAuthorizationDetails: async () => ({
+          data: { client: oauth.client, redirect_uri: 'http://127.0.0.1/callback' },
+          error: null,
+        }),
+        approveAuthorization: async () => {
+          oauth.decisions.push('approve');
+          return { data: {}, error: null };
+        },
+        denyAuthorization: async () => {
+          oauth.decisions.push('deny');
+          return { data: {}, error: null };
+        },
+      },
       onAuthStateChange: (listener: AuthListener) => {
         authListeners.add(listener);
         listener('INITIAL_SESSION', auth.session);

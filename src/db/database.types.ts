@@ -509,14 +509,14 @@ isOneToOne: false
                   ]
                 },"grant_audit": {
                   Row: {
-                    "actions": (Database["public"]['Enums']["grant_action"])[],"client_id": string,"client_name": string,"created_at": string,"id": number,"kind": string,"previous": (Database["public"]['Enums']["grant_action"])[],"user_id": string,"workspace_id": string | null,"workspace_name": string
+                    "account_action": Database["public"]['Enums']["account_action"] | null,"actions": (Database["public"]['Enums']["grant_action"])[],"client_id": string,"client_name": string,"created_at": string,"id": number,"kind": string,"previous": (Database["public"]['Enums']["grant_action"])[],"user_id": string,"workspace_id": string | null,"workspace_name": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actions"?: (Database["public"]['Enums']["grant_action"])[],"client_id": string,"client_name": string,"created_at"?: string,"id"?: never,"kind": string,"previous"?: (Database["public"]['Enums']["grant_action"])[],"user_id": string,"workspace_id"?: string | null,"workspace_name": string
+                    "account_action"?: Database["public"]['Enums']["account_action"] | null,"actions"?: (Database["public"]['Enums']["grant_action"])[],"client_id": string,"client_name": string,"created_at"?: string,"id"?: never,"kind": string,"previous"?: (Database["public"]['Enums']["grant_action"])[],"user_id": string,"workspace_id"?: string | null,"workspace_name"?: string | null
                   }
                   Update: {
-                    "actions"?: (Database["public"]['Enums']["grant_action"])[],"client_id"?: string,"client_name"?: string,"created_at"?: string,"id"?: never,"kind"?: string,"previous"?: (Database["public"]['Enums']["grant_action"])[],"user_id"?: string,"workspace_id"?: string | null,"workspace_name"?: string
+                    "account_action"?: Database["public"]['Enums']["account_action"] | null,"actions"?: (Database["public"]['Enums']["grant_action"])[],"client_id"?: string,"client_name"?: string,"created_at"?: string,"id"?: never,"kind"?: string,"previous"?: (Database["public"]['Enums']["grant_action"])[],"user_id"?: string,"workspace_id"?: string | null,"workspace_name"?: string | null
                   }
                   Relationships: [
                     {
@@ -556,6 +556,26 @@ isOneToOne: false
       columns: ["workspace_id"]
 isOneToOne: false
       referencedRelation: "workspaces"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"mcp_account_grants": {
+                  Row: {
+                    "action": Database["public"]['Enums']["account_action"],"client_id": string,"client_name": string,"created_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": Database["public"]['Enums']["account_action"],"client_id": string,"client_name": string,"created_at"?: string,"user_id"?: string
+                  }
+                  Update: {
+                    "action"?: Database["public"]['Enums']["account_action"],"client_id"?: string,"client_name"?: string,"created_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "mcp_account_grants_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
       referencedColumns: ["id"]
     }
                   ]
@@ -751,14 +771,14 @@ isOneToOne: false
                   ]
                 },"workspaces": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"id": string,"name": string,"repository": string | null
+                    "client_id": string | null,"client_name": string | null,"created_at": string,"created_by": string | null,"id": string,"name": string,"repository": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"repository"?: string | null
+                    "client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"repository"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"repository"?: string | null
+                    "client_id"?: string | null,"client_name"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"repository"?: string | null
                   }
                   Relationships: [
                     {
@@ -1089,7 +1109,9 @@ isOneToOne: false
       } },
 "create_workspace":
 { Args: { "id"?: string,"name": string,"repository"?: string }; Returns: {
-              "created_at": string,
+              "client_id": string | null,
+"client_name": string | null,
+"created_at": string,
 "created_by": string | null,
 "id": string,
 "name": string,
@@ -1108,7 +1130,7 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "edit_client_grants":
-{ Args: { "client": string,"grants": Json }; Returns: undefined
+{ Args: { "account"?: (Database["public"]['Enums']["account_action"])[],"client": string,"grants": Json }; Returns: undefined
                            },
 "export_my_data":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -1303,6 +1325,9 @@ isOneToOne: false
 "report_usage":
 { Args: { "claim": string,"closing"?: boolean,"usage": Json }; Returns: Json
                            },
+"revoke_client_grants":
+{ Args: { "client": string }; Returns: undefined
+                           },
 "set_card_labels":
 { Args: { "add"?: (string)[],"card": string,"remove"?: (string)[] }; Returns: {
               "card_id": string,
@@ -1320,7 +1345,7 @@ isOneToOne: false
         isSetofReturn: true
       } },
 "set_client_grants":
-{ Args: { "actions": (Database["public"]['Enums']["grant_action"])[],"client": string,"client_name": string,"workspaces": (string)[] }; Returns: undefined
+{ Args: { "account"?: (Database["public"]['Enums']["account_action"])[],"actions": (Database["public"]['Enums']["grant_action"])[],"client": string,"client_name": string,"workspaces": (string)[] }; Returns: undefined
                            },
 "set_done_column":
 { Args: { "target"?: string,"ws": string }; Returns: {
@@ -1411,7 +1436,7 @@ isOneToOne: false
       } }
           }
           Enums: {
-            "activity_source": "github","card_priority": "none"|"low"|"medium"|"high"|"urgent","checklist_kind": "task"|"criterion","checks_state": "passing"|"failing"|"running"|"none","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board"|"claim"|"report_usage","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member","pr_state": "open"|"draft"|"merged"|"closed"
+            "account_action": "create_workspaces","activity_source": "github","card_priority": "none"|"low"|"medium"|"high"|"urgent","checklist_kind": "task"|"criterion","checks_state": "passing"|"failing"|"running"|"none","grant_action": "read"|"create"|"comment"|"manage_cards"|"manage_board"|"claim"|"report_usage"|"manage_workspace","label_color": "gray"|"red"|"orange"|"yellow"|"green"|"blue"|"purple"|"pink","link_kind": "issue"|"pr"|"branch"|"commit","member_role": "owner"|"member","pr_state": "open"|"draft"|"merged"|"closed"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -1531,7 +1556,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "activity_source": ["github"],"card_priority": ["none", "low", "medium", "high", "urgent"],"checklist_kind": ["task", "criterion"],"checks_state": ["passing", "failing", "running", "none"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board", "claim", "report_usage"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"],"pr_state": ["open", "draft", "merged", "closed"]
+            "account_action": ["create_workspaces"],"activity_source": ["github"],"card_priority": ["none", "low", "medium", "high", "urgent"],"checklist_kind": ["task", "criterion"],"checks_state": ["passing", "failing", "running", "none"],"grant_action": ["read", "create", "comment", "manage_cards", "manage_board", "claim", "report_usage", "manage_workspace"],"label_color": ["gray", "red", "orange", "yellow", "green", "blue", "purple", "pink"],"link_kind": ["issue", "pr", "branch", "commit"],"member_role": ["owner", "member"],"pr_state": ["open", "draft", "merged", "closed"]
           }
         }
 } as const

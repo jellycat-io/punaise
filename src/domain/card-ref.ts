@@ -12,7 +12,11 @@ export function parseCardRef(ref: string): string | null {
   return whole.test(text) ? text.toLowerCase() : null;
 }
 
+/** A workspace's board. */
+export const workspaceLink = (appUrl: string, workspaceId: string): string =>
+  `${appUrl.replace(/\/+$/, '')}/w/${workspaceId}`;
+
 /** The link the board shows for a card, the one a handoff gives to the next session. */
 export function cardLink(appUrl: string, workspaceId: string, cardId: string): string {
-  return `${appUrl.replace(/\/+$/, '')}/w/${workspaceId}/c/${cardId}`;
+  return `${workspaceLink(appUrl, workspaceId)}/c/${cardId}`;
 }

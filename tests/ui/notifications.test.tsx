@@ -4,6 +4,7 @@
 // a refused mark-read reads the list back.
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { act, renderHook, waitFor } from '@testing-library/react';
+import { useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { backend, column, ME, notification, seed } from './fake-backend.ts';
 import { channels } from './fake-supabase.ts';
@@ -11,6 +12,7 @@ import { channels } from './fake-supabase.ts';
 const { WithQuery } = await import('./query.tsx');
 const { testQueryClient } = await import('./query-client.ts');
 const { useNotifications } = await import('@/query/notifications.ts');
+const { keys } = await import('@/query/keys.ts');
 const { onAnnounce } = await import('@/lib/notify.ts');
 const { refused } = await import('@/db/refusal.ts');
 
@@ -54,6 +56,45 @@ describe('notifications over Realtime', () => {
     });
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(backend.notificationLoads).toBe(loads);
+  });
+
+  test.each(['workspace.created', 'workspace.renamed', 'workspace.repository_changed'])(
+    'a %s row reads the workspaces again, and not the notifications',
+    async (kind) => {
+      const client = testQueryClient();
+      let reads = 0;
+      client.setQueryDefaults(keys.workspaces(ME.id), { staleTime: Infinity });
+      const hook = renderHook(
+        () => {
+          useQuery({ queryKey: keys.workspaces(ME.id), queryFn: () => (reads += 1) });
+          return useNotifications(ME.id);
+        },
+        { wrapper: ({ children }) => <WithQuery client={client}>{children}</WithQuery> },
+      );
+      await waitFor(() => expect(hook.result.current.state).not.toBeNull());
+      await waitFor(() => expect(reads).toBe(1));
+      const loads = backend.notificationLoads;
+      act(() => channel()?.insert('activity', { actor_id: ME.id, client_id: OTHER, workspace_id: OTHER, kind }));
+      await waitFor(() => expect(reads).toBe(2));
+      expect(backend.notificationLoads).toBe(loads);
+    },
+  );
+
+  test('rows that start to arrive read an open settings page again, history included', async () => {
+    const client = testQueryClient();
+    let reads = 0;
+    const hook = renderHook(
+      () => {
+        useQuery({ queryKey: keys.history(OTHER), queryFn: () => (reads += 1), staleTime: Infinity });
+        return useNotifications(ME.id);
+      },
+      { wrapper: ({ children }) => <WithQuery client={client}>{children}</WithQuery> },
+    );
+    await waitFor(() => expect(hook.result.current.state).not.toBeNull());
+    await waitFor(() => expect(reads).toBeGreaterThan(0));
+    const before = reads;
+    act(() => channel()?.join());
+    await waitFor(() => expect(reads).toBe(before + 1));
   });
 
   test("an agent working under the person's account does reload them", async () => {

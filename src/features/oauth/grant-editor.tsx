@@ -1,5 +1,6 @@
-// Connections' in-place edit of one client's grants: every workspace of the person's, each a
-// group of the consent page's action checkboxes. A workspace with nothing ticked is removed.
+// Connections' in-place edit of one client's grants: the account permission, then every workspace of
+// the person's, each a group of the consent page's action checkboxes. A workspace with nothing
+// ticked is removed.
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Bone, Loading } from '@/components/loading';
@@ -8,20 +9,22 @@ import { useWorkspaces } from '@/app/workspaces.ts';
 import { editClientGrants, type Grant, type GrantAction } from '@/db/grants.ts';
 import { supabase } from '@/lib/supabase.ts';
 import { toggle } from '@/lib/toggle.ts';
-import { ActionCheckboxes } from './action-checkboxes.tsx';
-import { ACTIONS } from './actions.ts';
+import { AccountCheckbox, ActionCheckboxes } from './action-checkboxes.tsx';
 import { useErrorMessage } from '@/lib/errors.ts';
 
 export function GrantEditor({
   clientId,
   clientName,
   grants,
+  creates,
   onSaved,
   onCancel,
 }: {
   clientId: string;
   clientName: string;
   grants: Grant[];
+  /** Whether the client may create workspaces now. */
+  creates: boolean;
   onSaved: () => void;
   onCancel: () => void;
 }) {
@@ -29,14 +32,19 @@ export function GrantEditor({
   const { t } = useTranslation('settings');
   const listed = useWorkspaces();
   const workspaces = listed.workspaces;
-  const [chosen, setChosen] = useState<Map<string, Set<GrantAction>>>(
-    () => new Map(grants.map((g) => [g.workspace_id, new Set(g.actions)])),
-  );
+  // What the person changed here, over what the client holds: a workspace it opens meanwhile keeps
+  // its access unless the person touches it.
+  const [changed, setChanged] = useState<Map<string, Set<GrantAction>>>(new Map());
+  const actionsOn = (workspaceId: string): Set<GrantAction> =>
+    changed.get(workspaceId) ?? new Set(grants.find((g) => g.workspace_id === workspaceId)?.actions);
+  const [createsNow, setCreatesNow] = useState<boolean | null>(null);
+  const mayCreate = createsNow ?? creates;
   const [failure, setError] = useState<string | null>(null);
   // The shell's list failing matters here only while nothing of it is listed.
   const error = failure ?? (workspaces === null ? listed.error : null);
   const [busy, setBusy] = useState(false);
   const id = useId();
+  const form = useRef<HTMLFormElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
 
   // Without the workspaces there is nothing to tick, so focus goes to Cancel.
@@ -45,30 +53,27 @@ export function GrantEditor({
     if (unlisted) cancel.current?.focus();
   }, [unlisted]);
 
-  // Opening the editor moves focus to its first checkbox once the workspaces are there, or to
-  // Cancel when there are none.
-  // Once only: the shell's list may refetch while the person works in the editor.
-  const first = workspaces?.[0]?.id;
+  // Opening the editor moves focus to its first checkbox once the workspaces are there. Once only:
+  // the shell's list may refetch while the person works in the editor.
   const listedYet = workspaces !== null;
   const focused = useRef(false);
   useEffect(() => {
     if (!listedYet || focused.current) return;
     focused.current = true;
-    if (first) document.getElementById(`${id}-${first}-action-${ACTIONS[0]}`)?.focus();
-    else cancel.current?.focus();
-  }, [listedYet, first, id]);
+    form.current?.querySelector<HTMLElement>('[role="checkbox"]')?.focus();
+  }, [listedYet]);
 
   const kept = (workspaces ?? [])
-    .map((w) => ({ workspaceId: w.id, actions: [...(chosen.get(w.id) ?? [])] }))
+    .map((w) => ({ workspaceId: w.id, actions: [...actionsOn(w.id)] }))
     .filter((g) => g.actions.length > 0);
-  const empty = workspaces !== null && kept.length === 0;
+  const empty = workspaces !== null && kept.length === 0 && !mayCreate;
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (empty || busy) return;
     setBusy(true);
     try {
-      await editClientGrants(supabase, clientId, kept);
+      await editClientGrants(supabase, clientId, kept, mayCreate ? ['create_workspaces'] : []);
       onSaved();
     } catch (e) {
       setBusy(false);
@@ -78,6 +83,7 @@ export function GrantEditor({
 
   return (
     <form
+      ref={form}
       onSubmit={(e) => void save(e)}
       aria-label={t('grantEditor.label', { name: clientName })}
       className="space-y-4"
@@ -96,8 +102,16 @@ export function GrantEditor({
           ))}
         </Loading>
       )}
+      {workspaces !== null && (
+        <AccountCheckbox
+          idPrefix={id}
+          className="space-y-2 rounded-lg border p-3"
+          checked={mayCreate}
+          onToggle={() => setCreatesNow(!mayCreate)}
+        />
+      )}
       {workspaces?.map((w) => {
-        const actions = chosen.get(w.id) ?? new Set<GrantAction>();
+        const actions = actionsOn(w.id);
         return (
           <ActionCheckboxes
             key={w.id}
@@ -110,7 +124,7 @@ export function GrantEditor({
               </>
             }
             selected={actions}
-            onToggle={(a) => setChosen(new Map(chosen).set(w.id, toggle(actions, a)))}
+            onToggle={(a) => setChanged(new Map(changed).set(w.id, toggle(actions, a)))}
           />
         );
       })}

@@ -108,6 +108,7 @@ export default {
   grantForeignWorkspace: 'you can grant a client only workspaces you belong to',
   grantNoAction: 'each workspace needs at least one action',
   grantLastWorkspace: 'keep at least one workspace, or revoke the client',
+  grantNothingLeft: 'keep at least one permission, or revoke the client',
   clientGone: 'that client no longer exists',
   clientNotGranted: 'that client holds no grant of yours',
   githubOwnerLinks: 'only a workspace owner links the GitHub App',

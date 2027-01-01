@@ -203,8 +203,8 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('editing grants', () => {
     expect(moved.error?.message).toContain('a grant keeps its person, client and workspace');
     expect(await actionsBy(max, clientId)).toEqual({ [marrow.id]: ['read'] });
 
-    // No workspace left, or one with no action: refused, with Revoke as the way to drop all.
-    await expect(editClientGrants(max.db, clientId, [])).rejects.toThrow('keep at least one workspace');
+    // Nothing left, or one with no action: refused, with Revoke as the way to drop all.
+    await expect(editClientGrants(max.db, clientId, [])).rejects.toThrow('keep at least one permission');
     await expect(editClientGrants(max.db, clientId, [{ workspaceId: marrow.id, actions: [] }])).rejects.toThrow(
       'each workspace needs at least one action',
     );

@@ -104,6 +104,8 @@ beforeEach(() => {
     created_by: ME.id,
     created_at: '2026-12-24T10:00:00.000Z',
     repository: null,
+    client_id: null,
+    client_name: null,
   });
 });
 

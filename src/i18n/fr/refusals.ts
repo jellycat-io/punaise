@@ -108,6 +108,7 @@ export default {
   grantForeignWorkspace: 'vous ne pouvez autoriser un client que sur vos propres espaces de travail',
   grantNoAction: 'chaque espace de travail demande au moins une action',
   grantLastWorkspace: 'gardez au moins un espace de travail, ou révoquez le client',
+  grantNothingLeft: 'gardez au moins une autorisation, ou révoquez le client',
   clientGone: 'ce client n’existe plus',
   clientNotGranted: 'ce client n’a aucune autorisation de votre part',
   githubOwnerLinks: 'seul un propriétaire de l’espace de travail lie l’App GitHub',

@@ -61,7 +61,11 @@ const NOT_FOR_THE_WEB = new Set([
   'picking up a card needs the read and claim grants on this workspace',
   'read costs from the web app',
   'repositories are a list of at most 1,000',
+  'revoke a client from the web app',
   'taking over a claim is done on the web',
+  'the person already has a workspace with that name; they can give this client access to it in Connections, Change access',
+  'this client already opened % workspaces for the person, the most it may; ask them to delete one, or to create this one on the website',
+  'this client may not create workspaces; the person can allow it in Connections, Change access',
   'unlink the GitHub App from the web app',
 ]);
 
@@ -81,7 +85,7 @@ const WRITTEN = {
 
 // Named constraints no person or agent meets as a refusal: positions and keys the query layer sets,
 // author and actor keys the stamping triggers fill, the GitHub caches' keys and checks, and the
-// activity row's shape.
+// shape of the activity and grant audit rows, which only triggers write.
 const CONSTRAINTS_NOT_REFUSED = new Set([
   'activity_actor_id_fkey',
   'activity_source_alone',
@@ -97,6 +101,8 @@ const CONSTRAINTS_NOT_REFUSED = new Set([
   'github_pr_missing_pkey',
   'github_pr_status_checks_known',
   'github_pr_status_pkey',
+  'grant_audit_kind_check',
+  'grant_audit_one_subject',
   'milestones_position_bounded',
   'milestones_workspace_id_id_key',
   'workspaces_created_by_fkey',
