@@ -110,6 +110,17 @@ begin
   return found;
 end $$;
 
+-- Holds all a client has of the caller's, the permission above first and then its grants, in the
+-- order of their key: whatever changes a client's access starts here, and `touch_client` and an
+-- account's deletion take the grants in that order too, so none of them waits on another in turn.
+create function private.hold_client_access(client uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.hold_create_permission(client);
+  perform 1 from public.mcp_grants g where g.user_id = auth.uid() and g.client_id = client
+  order by g.workspace_id for update;
+end $$;
+
 -- Refuses a client without the permission. With it, its creations follow one another.
 create function private.lock_workspace_creation() returns void
 language plpgsql security definer set search_path = '' as $$
@@ -119,14 +130,18 @@ begin
   end if;
 end $$;
 
--- What two workspace names are compared by: case, spaces of any kind and characters that print
--- nothing do not tell them apart. Those go first, since one between a letter and its accent would
--- keep the two from composing. Letters of two alphabets that look alike stay different.
+-- What two workspace names are compared by: case, and characters that print nothing or a blank, do
+-- not tell them apart. First go the controls, the format characters, the variation selectors and the
+-- fillers, since one between a letter and its accent would keep the two from composing; then every
+-- blank becomes one space, the Hangul filler and the empty braille cell included. The few format
+-- characters that print a sign stay, and so do letters of two alphabets that look alike.
 create function private.name_key(name text) returns text
 language sql immutable set search_path = '' as $$
   select lower(btrim(regexp_replace(normalize(regexp_replace(name,
-    '[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0\U000E0000-\U000E0FFF]',
-    '', 'g'), nfkc), '\s+', ' ', 'g')))
+    '[\u0001-\u0008\u000E-\u001F\u007F-\u0084\u0086-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180F'
+    '\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFE00-\uFE0F\uFEFF\uFFF0-\uFFFB\U00013430-\U0001343F'
+    '\U0001BCA0-\U0001BCA3\U0001D173-\U0001D17A\U000E0000-\U000E0FFF]',
+    '', 'g'), nfkc), '[\s\u0085\u1160\u1680\u2028\u2029\u2800]+', ' ', 'g')))
 $$;
 
 -- A client may not give a workspace the name of another the person belongs to, so none passes for
@@ -289,7 +304,7 @@ create function public.set_client_grants(
 language plpgsql security invoker set search_path = '' as $$
 begin
   if private.is_web() then
-    perform private.hold_create_permission(set_client_grants.client);
+    perform private.hold_client_access(set_client_grants.client);
   end if;
   delete from public.mcp_account_grants g
   where g.user_id = auth.uid() and g.client_id = set_client_grants.client
@@ -324,7 +339,7 @@ begin
   if not private.is_web() then
     raise exception 'change a client''s grants from the web app';
   end if;
-  perform private.hold_create_permission(edit_client_grants.client);
+  perform private.hold_client_access(edit_client_grants.client);
   if not exists (
     select 1 from public.mcp_grants g where g.user_id = auth.uid() and g.client_id = edit_client_grants.client
   ) and not exists (
@@ -380,14 +395,15 @@ begin
   where not (public.mcp_grants.actions @> excluded.actions and excluded.actions @> public.mcp_grants.actions);
 end $$;
 
--- Everything a client holds goes at once. The account permission first, in a statement of its own:
--- that delete waits for a creation in flight, so the next one sees the grant it wrote.
+-- Everything a client holds goes at once. The lock waits for a creation in flight, in a statement of
+-- its own, so the deletes see the grant it wrote.
 create function public.revoke_client_grants(client uuid) returns void
 language plpgsql security invoker set search_path = '' as $$
 begin
   if not private.is_web() then
     raise exception 'revoke a client from the web app';
   end if;
+  perform private.hold_client_access(client);
   delete from public.mcp_account_grants g where g.user_id = auth.uid() and g.client_id = client;
   delete from public.mcp_grants g where g.user_id = auth.uid() and g.client_id = client;
 end $$;
@@ -402,7 +418,8 @@ begin
     raise exception 'only an MCP client records its use';
   end if;
   -- The locks make a revoke in flight finish first, so a stamp never outlives the last grant.
-  perform 1 from public.mcp_grants g where g.user_id = auth.uid() and g.client_id = client for key share;
+  perform 1 from public.mcp_grants g where g.user_id = auth.uid() and g.client_id = client
+  order by g.workspace_id for key share;
   if not found then
     perform 1 from public.mcp_account_grants g where g.user_id = auth.uid() and g.client_id = client for key share;
     if not found then
@@ -465,10 +482,13 @@ end $$;
 create trigger memberships_forget_grants after delete on public.memberships
 for each row execute function private.forget_member_grants();
 
--- As before, after three locks, so that no workspace is left with no member, which no one could open
--- or delete: a client's creation in flight ends first; two members of one workspace leave it one
--- after the other, the second seeing it has become theirs; and the profile's row holds back any
--- other creation, whose membership refers to it.
+-- As before, in an order that leaves no workspace without a member, which no one could open or
+-- delete. A client's creation in flight ends first. Two members of one workspace leave it one after
+-- the other, the second seeing it has become theirs. The profile's row holds back any other
+-- creation, whose membership refers to it, and the workspaces of the person alone are looked for
+-- again once it is held. It comes after the workspaces and the grants because a comment or a
+-- `touch_client` in flight holds one of those while it waits for the profile. The grants come before
+-- any workspace goes, since its cascade would take them one workspace at a time.
 create or replace function public.delete_my_account() returns void
 language plpgsql volatile security definer set search_path = '' as $$
 declare
@@ -482,6 +502,11 @@ begin
   perform 1 from public.workspaces w
   where exists (select 1 from public.memberships m where m.workspace_id = w.id and m.user_id = me)
   order by w.id for no key update;
+  perform 1 from public.mcp_grants g where g.user_id = me
+  order by g.client_id, g.workspace_id for update;
+  delete from public.workspaces w
+  where exists (select 1 from public.memberships m where m.workspace_id = w.id and m.user_id = me)
+    and not exists (select 1 from public.memberships m where m.workspace_id = w.id and m.user_id <> me);
   perform 1 from public.profiles p where p.id = me for update;
 
   delete from public.workspaces w
@@ -658,10 +683,10 @@ begin
   );
 end $$;
 
-revoke all on function private.guard_account_grant, private.log_account_grant, private.hold_create_permission,
+revoke all on function private.guard_account_grant, private.log_account_grant, private.hold_create_permission, private.hold_client_access,
   private.lock_workspace_creation, private.name_key, private.refuse_name_clash, private.log_workspace_created,
   private.may_create_workspaces, private.forget_member_grants from public, anon;
-grant execute on function private.guard_account_grant, private.log_account_grant, private.hold_create_permission,
+grant execute on function private.guard_account_grant, private.log_account_grant, private.hold_create_permission, private.hold_client_access,
   private.lock_workspace_creation, private.name_key, private.refuse_name_clash, private.log_workspace_created,
   private.may_create_workspaces, private.forget_member_grants to authenticated;
 revoke all on function public.set_client_grants, public.edit_client_grants, public.revoke_client_grants

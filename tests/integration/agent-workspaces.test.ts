@@ -65,6 +65,12 @@ async function asOwner<T>(query: (db: SQL) => Promise<T>): Promise<T> {
   }
 }
 
+/** One character from each range that prints nothing: controls, format characters, selectors, fillers. */
+const INVISIBLE = Array.from(
+  '\u0001\u001f\u007f\u0086\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u180b\u180e\u200b\u202e\u2060\u2069\u206f' +
+    '\ufe0f\ufeff\ufff0\ufff9\ufffb\u{13430}\u{1bca0}\u{1d173}\u{e0001}\u{e0041}\u{e0100}',
+);
+
 /** `n` workspaces to insert, named `prefix 0` and up. */
 const many = (n: number, prefix: string) => Array.from({ length: n }, (_, i) => ({ name: `${prefix} ${i}` }));
 
@@ -419,10 +425,11 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('a client’s workspaces', () =>
       for (const name of [
         'Atelier\t',
         'Atelier\u00a0',
-        'Ate\u200blier',
-        'Atelier\ufe0f',
-        '\u2067Atelier\u2069',
-        'Atelier\u{e0041}',
+        'Atelier\u0085',
+        'Atelier\u2029',
+        'Atelier\u2800',
+        'Atelier\u3164',
+        ...INVISIBLE.map((c) => `Ate${c}lier`),
         '\uff21telier',
         'Cafe\u200b\u0301',
       ])
@@ -675,6 +682,44 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('a client’s workspaces', () =>
         expect(await orphans(name)).toBe(0);
         const left = await asOwner(async (db) => await db`select 1 from public.workspaces where name = ${name}`);
         expect(left.length).toBe(0);
+      },
+    );
+
+    // A write as its foreign keys take their rows, or as `touch_client` does: what the deletion needs
+    // too, one row after the other, then the profile. The deletion must wait for the first without
+    // holding the next.
+    test.each(['workspaces', 'mcp_grants'])(
+      'a write holding a row of %s can still reach the profile of an account being deleted',
+      async (table) => {
+        const max = await testUser('max');
+        const ids = [
+          (await board.createWorkspace(max.db, 'Lab')).id,
+          (await board.createWorkspace(max.db, 'Atelier')).id,
+        ];
+        await consentedClient(max, 'Claude Code', ids, ['read', 'comment']);
+        const [first, second] = ids.toSorted();
+        const { sql, open } = await twoSessions(max);
+        const other = new SQL(DB_URL, { max: 1 });
+        try {
+          const [writing, deleting] = [await other.reserve(), await open(null)];
+          await writing`begin`;
+          const hold = (ws = '') =>
+            table === 'workspaces'
+              ? writing`select 1 from public.workspaces where id = ${ws} for key share`
+              : writing`select 1 from public.mcp_grants where user_id = ${max.id} and workspace_id = ${ws} for key share`;
+          await hold(first);
+          const gone = deleting`select public.delete_my_account()`;
+          expect(await stillWaiting(gone)).toBe(true);
+          if (table === 'mcp_grants') await hold(second);
+          await writing`select 1 from public.profiles where id = ${max.id} for key share`;
+          await writing`commit`;
+          await gone;
+          await deleting`commit`;
+          writing.release();
+          deleting.release();
+        } finally {
+          await Promise.all([sql.close(), other.close()]);
+        }
       },
     );
 

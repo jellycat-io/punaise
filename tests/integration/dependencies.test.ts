@@ -460,12 +460,26 @@ describe.skipIf(process.env.PUNAISE_DB !== '1')('dependencies', () => {
 
   test('card_ready costs one index range scan per candidate (explain analyze, on a seeded board)', async () => {
     const max = await testUser('max');
-    const { ws, backlog, card } = await marrow(max);
-    const blockers = await Promise.all(Array.from({ length: 20 }, (_, i) => card(`B${i}`, backlog.id)));
-    const waiters = await Promise.all(Array.from({ length: 200 }, (_, i) => card(`W${i}`)));
-    for (const [i, w] of waiters.entries()) {
-      for (const b of blockers.slice(0, (i % 5) + 1)) await board.addDependency(max.db, ws.id, w.id, b.id);
-    }
+    const { ws, backlog, ready } = await marrow(max);
+    // Seeded in bulk: a request per row, some 800, takes longer than the test may on a busy machine.
+    const seed = async (count: number, prefix: string, columnId: string) => {
+      const rows = Array.from({ length: count }, (_, i) => ({
+        workspace_id: ws.id,
+        column_id: columnId,
+        title: `${prefix}${i}`,
+        position: i,
+      }));
+      const { data, error } = await max.db.from('cards').insert(rows).select('id');
+      if (error) throw error;
+      return data;
+    };
+    const blockers = await seed(20, 'B', backlog.id);
+    const waiters = await seed(200, 'W', ready.id);
+    const links = waiters.flatMap((w, i) =>
+      blockers.slice(0, (i % 5) + 1).map((b) => ({ workspace_id: ws.id, card_id: w.id, blocker_id: b.id })),
+    );
+    const linked = await max.db.from('card_dependencies').insert(links);
+    if (linked.error) throw linked.error;
     const sql = new SQL(DB_URL);
     try {
       const plan = await sql.begin(async (tx) => {
