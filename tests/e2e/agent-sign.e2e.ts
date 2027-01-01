@@ -24,6 +24,9 @@ const tints = (page: Page) => page.evaluate(() => (window as unknown as { tints:
 const style = (page: Page, title: string, property: string) =>
   tile(page, title).evaluate((li, name) => getComputedStyle(li).getPropertyValue(name), property);
 
+/** The channel a Realtime frame is for: `[join ref, ref, topic, event, payload]`. */
+const topicOf = (payload: string | Buffer) => (JSON.parse(String(payload)) as unknown[])[2] as string;
+
 /** The board of a person whose card a client of theirs may claim, with every tint it draws recorded. */
 async function boardWithAgent(page: Page) {
   const person = await makePerson('max');
@@ -49,14 +52,23 @@ async function boardWithAgent(page: Page) {
           }
     }).observe(document, { childList: true, subtree: true });
   });
-  // Rows reach the page only once its channel is in.
+  // Rows reach the board only once its own channel is in. The notifications' channel may be first, and
+  // so may a board channel already left: in development React mounts twice, and each mount joins.
   const joined = page
     .waitForEvent('websocket', (socket) => socket.url().includes('/realtime/'))
-    .then((socket) =>
-      socket.waitForEvent('framereceived', {
-        predicate: ({ payload }) => String(payload).includes('Subscribed to PostgreSQL'),
-      }),
-    );
+    .then((socket) => {
+      const left = new Set<string>();
+      socket.on('framesent', ({ payload }) => {
+        if (String(payload).includes('phx_leave')) left.add(topicOf(payload));
+      });
+      return socket.waitForEvent('framereceived', {
+        predicate: ({ payload }) => {
+          if (!String(payload).includes('Subscribed to PostgreSQL')) return false;
+          const topic = topicOf(payload);
+          return topic.startsWith(`realtime:activity:${workspace}:`) && !left.has(topic);
+        },
+      });
+    });
   await page.goto(`/w/${workspace}`);
   await expect(tile(page, 'Dial from the DHD')).toBeVisible();
   await joined;

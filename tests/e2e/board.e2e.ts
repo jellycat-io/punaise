@@ -128,8 +128,13 @@ for (const theme of THEMES)
       navigator.clipboard.writeText = () => Promise.reject(new Error('refused'));
       document.execCommand = () => false;
     });
-    await openNewBoard(page);
-    await pin(page, 'Fix login');
+    // Made through the API: pinned in the page, its toasts would leave one by one during the scans.
+    const me = await makePerson('max');
+    const workspaceId = await makeWorkspace(me, 'Marrow');
+    const { error } = await me.db.rpc('create_card', { ws: workspaceId, title: 'Fix login' });
+    if (error) throw error;
+    await signIn(page, me);
+    await page.goto(`/w/${workspaceId}`);
     await tile(page, 'Fix login').click();
     for (const width of [1280, 320]) {
       await page.setViewportSize({ width, height: 800 });
@@ -141,6 +146,8 @@ for (const theme of THEMES)
       await page.getByRole('button', { name: 'Copy', exact: true }).click();
       await expect(page.getByText('Your browser refused again.')).toBeVisible();
       await expect(page.getByRole('textbox', { name: 'Text for the agent' })).toBeFocused();
+      // The message moves the button from under the pointer, which WebKit notices only during the scan.
+      await page.mouse.move(0, 0);
       await expectAccessible(page, `hand to agent, copy refused (${theme}, ${width})`);
       await expectNoSidewaysScroll(page);
       await page.keyboard.press('Escape');
