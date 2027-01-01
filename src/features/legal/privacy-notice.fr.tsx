@@ -58,9 +58,9 @@ export function PrivacyNoticeFr() {
             visible que par vous et disparaît quand vous révoquez le client. Même base légale.
           </li>
           <li>
-            L’historique de vos autorisations&nbsp;: chaque accès d’un client à un espace de travail que vous avez
-            accordé, modifié ou retiré. Il n’est visible que par vous et disparaît avec votre compte. Pour garder une
-            trace de ce que vous avez permis. Même base légale.
+            L’historique de vos autorisations&nbsp;: chaque fois que l’accès d’un client à un espace de travail, ou à la
+            création d’espaces de travail sur votre compte, a été accordé, modifié ou retiré. Il n’est visible que par
+            vous et disparaît avec votre compte. Pour garder une trace de ce que vous avez permis. Même base légale.
           </li>
           <li>
             Si la personne propriétaire d’un espace de travail y relie l’application GitHub&nbsp;: les comptes et dépôts

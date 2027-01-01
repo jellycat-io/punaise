@@ -55,10 +55,12 @@ or its link.
 | `claim` | `next_card`, `claim_card`, `renew_claim`, `release_card` |
 | `manage_cards` | `update_card`, `move_card`, `archive_card`, `add_checklist_item`, `update_checklist_item`, `remove_checklist_item`, `add_dependency`, `remove_dependency` |
 | `manage_board` | `create_column`, `update_column`, `move_column`, `delete_column`, `create_label`, `update_label`, `delete_label`, `create_milestone`, `update_milestone` |
+| `manage_workspace` | `update_workspace`: its name and its repository, where the person is an owner |
+| `create_workspaces`, on the person's account | `create_workspace` |
 | `report_usage` | `report_usage`, for Claude Code's plugin alone: clients that honour the tool's visibility, Claude Code included, hide it from the model |
 
-Every tool also needs `read`, except `claim_card`, `renew_claim`, `release_card` and `report_usage`. No tool deletes a
-card or touches a workspace itself.
+Every tool also needs `read`, except `claim_card`, `renew_claim`, `release_card`, `create_workspace` and
+`report_usage`. No tool deletes a card or a workspace, or touches its members.
 
 To connect an agent, follow [Connect your agent](https://punaise.jellycat.fr/docs/setup). What each grant
 covers is on [Permissions](https://punaise.jellycat.fr/docs/permissions). The Claude Code plugin in

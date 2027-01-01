@@ -7,6 +7,23 @@ says when each number moves.
 
 ## [Unreleased]
 
+### Added
+
+- An agent can open a workspace for you, with its GitHub repository, once you tick "Create workspaces" for
+  it. It can work there at once, and you can change that in Connections. At most 20 per agent, and never
+  under a name you already use.
+- An agent can rename a workspace you own and set or clear its repository, once you tick "Manage the
+  workspace" there. Both boxes start unticked, and agents already connected gain nothing by themselves.
+- A workspace's settings show its history: who created it, renamed it or changed its repository, and
+  through which agent.
+- The sidebar shows a workspace created or renamed elsewhere without a page reload.
+- The consent page says when the agent already has access, which authorizing again replaces.
+
+### Fixed
+
+- Deleting an account while one of its agents is creating a workspace no longer leaves that workspace
+  behind with no owner.
+
 ## [0.3.2] - 2026-12-28
 
 ### Fixed

@@ -63,6 +63,11 @@ again through `src/db/`, so there is one way to read. A burst of rows costs two 
 one waiting (`src/lib/coalesce.ts`). Besides that, the page reads who wrote a row and on which card, only
 to tint a working agent's tile.
 
+A workspace created, renamed or pointed at another repository is a row too, so the notifications' channel,
+open on every signed-in page, refreshes the sidebar, Connections and that workspace's settings. A field of
+the settings follows the new value unless the person has typed in it. `/` opens a first workspace that
+appears while it is shown, but not while the dialog naming another is open.
+
 Missed rows are never replayed, so everything a channel feeds is fetched again each time its rows start
 to arrive: when the page opens, and after a loss. The signal is the server's "Subscribed to PostgreSQL"
 message, not the channel's `SUBSCRIBED`, which can come seconds earlier when Realtime starts cold; the

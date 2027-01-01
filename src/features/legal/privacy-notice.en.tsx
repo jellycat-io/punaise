@@ -54,8 +54,9 @@ export function PrivacyNoticeEn() {
             when you revoke the client. Same basis.
           </li>
           <li>
-            Your grant history: each time you gave, changed or removed a client&apos;s access to a workspace. Only you
-            see it, and it goes with your account. To keep a record of what you allowed. Same basis.
+            Your grant history: each time a client&apos;s access to a workspace, or to creating workspaces on your
+            account, was given, changed or removed. Only you see it, and it goes with your account. To keep a record of
+            what you allowed. Same basis.
           </li>
           <li>
             If a workspace owner links the GitHub App: the GitHub accounts and repositories GitHub showed them, which of

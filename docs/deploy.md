@@ -112,6 +112,11 @@ Checked on an earlier one, and not since: MCP from end to end with the debug cli
 registration, consent, reading a card and commenting on it), and the firewall answering 429 past 60
 requests a minute.
 
+## Going back to an earlier web version
+
+Versions before 0.4.0 run on the current schema, but their Connections page shows no permission to create
+workspaces and their Revoke leaves it. Going back to one of them means emptying `mcp_account_grants` too.
+
 ## Before opening sign-ups
 
 Each of these is settled before `disable_signup` goes back to `false`.

@@ -123,14 +123,25 @@ that no longer holds is in git, not here.
 
 ## Workspaces
 
-- **Only an owner renames or deletes a workspace, on the website, never through an agent.** No tool
-  exists for it, and the policies refuse a client's token on PostgREST too. (2026-12-25)
+- **A client opens, renames or points a workspace at a repository only with a permission its person
+  ticked.** "Create workspaces" is given for the account, "Manage the workspace" per workspace and only
+  where the person is an owner; both are off by default, and clients already connected gain neither. In
+  a workspace it opened, a client gets every grant but `manage_workspace` and `report_usage`. Why: an
+  agent that starts a project needs its board. (2027-01-01)
+- **No client deletes a workspace, links the GitHub App or touches members.** Why: an agent reads text
+  other people wrote, and a deletion can't be undone. (2027-01-01)
+- **A client may have opened 20 workspaces that still exist**, per person. Deleting one frees a place.
+  Why: a looping agent stops, and the person keeps the way out. (2027-01-01)
+- **A client can't reuse the name of a workspace the person already has; the website can.** Why: a copy
+  would let it pass off its own board as one it has no access to. (2027-01-01)
+- **A workspace's settings show its history** to every member: created, renamed, repository changed, by
+  whom and through which client. (2027-01-01)
 - **Deleting is permanent and takes everything in the workspace**, other members' words included. The
   dialog asks for the workspace's name to be typed. (2026-12-20)
 - **Settings are a page, `/w/<id>/settings`**, not a dialog: a page has an address and does not stack
   a confirmation on another dialog. (2026-12-20)
-- **A workspace may name one GitHub repository**, set by an owner. It is a pointer: the board links to
-  it, and Punaise asks GitHub nothing about it. MCP returns it, read-only. (2026-12-23)
+- **A workspace may name one GitHub repository**, set by an owner or a client allowed to. It is a pointer: the board links to
+  it, and Punaise asks GitHub nothing about it. (2026-12-23)
 - **A workspace that is gone says so and leaves for `/`**, after reloading the list, so `/` never
   opens the one just lost. (2026-12-24)
 - **A workspace's deletion sends nothing over Realtime**, because a delete event is not filtered by the

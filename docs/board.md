@@ -47,7 +47,9 @@ workspace, with no check to forget.
 | Columns, label palette, milestones | any member | `manage_board`, except deleting a milestone |
 | Restore a card | any member | no |
 | Delete a card | its author or a workspace owner | no |
-| Rename or delete the workspace, set its repository | a workspace owner | no |
+| Create a workspace | any person | `create_workspaces`, on the person's account |
+| Rename the workspace, set its repository | a workspace owner | `manage_workspace`, for a workspace owner's client |
+| Delete the workspace, link the GitHub App | a workspace owner | no |
 
 Over MCP, `read` is needed beside the grant in the table, except to claim a named card, renew a claim,
 release one or report its tokens. A client's grant never gives more than its person has.
@@ -229,15 +231,20 @@ actor.
 | Columns | `column.created`, `renamed`, `moved`, `deleted`, `done_set`, `done_cleared`, `ready_set`, `ready_cleared` |
 | Labels | `label.created`, `changed`, `deleted` |
 | Milestones | `milestone.created`, `changed`, `moved`, `closed`, `reopened`, `deleted` |
-| Workspace | `workspace.renamed`, `workspace.repository_changed`, `member.deleted`, `owner.changed`, `github.installation_linked`, `installation_unlinked`, `installation_removed` |
+| Workspace | `workspace.created`, `workspace.renamed`, `workspace.repository_changed`, `member.deleted`, `owner.changed`, `github.installation_linked`, `installation_unlinked`, `installation_removed` |
 
 Notifications read this table (`private.notifications`), under two partial indexes whose list of
 kinds must match the function word for word. A new kind that notifies changes all three.
+
+`workspace.created`, `workspace.renamed` and `workspace.repository_changed` make the History list in the
+workspace's settings, its 50 latest, for every member. A workspace with no `workspace.created` row shows
+its creation date alone.
 
 ## Limits
 
 | What | At most |
 | --- | --- |
+| Workspaces one client opened for a person, and that still exist | 20 |
 | Columns, labels, milestones per workspace | 20, 50, 50 |
 | Labels per card | 10 |
 | Checklist items, acceptance criteria per card | 100, 20 |
